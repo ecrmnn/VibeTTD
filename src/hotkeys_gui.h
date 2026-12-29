@@ -49,6 +49,10 @@ private:
 		Hotkey *hotkey = nullptr; ///< The hotkey the row is about, or \c nullptr for the title of a list.
 		uint16_t keycode = 0; ///< The keycode the row is about, or 0 when the hotkey is not bound to any key. Hotkeys have a row for each keycode.
 
+		/**
+		 * Compare with another row.
+		 * @return \c true iff both rows are about the same keycode of the same hotkey.
+		 */
 		bool operator==(const Row &) const = default;
 	};
 

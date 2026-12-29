@@ -23,11 +23,23 @@ struct Hotkey {
 	Hotkey(uint16_t default_keycode, const std::string &name, StringID description, int num, int description_param = 0);
 	Hotkey(const std::vector<uint16_t> &default_keycodes, const std::string &name, StringID description, int num, int description_param = 0);
 
-	/** @copydoc Hotkey(uint16_t, const std::string &, StringID, int, int) */
+	/**
+	 * Create a new Hotkey object with a single default keycode.
+	 * @param default_keycode The default keycode for this hotkey, or 0 when it is not bound by default.
+	 * @param name The name of this hotkey.
+	 * @param description What this hotkey does.
+	 * @param num Number of this hotkey, should be unique within the hotkey list.
+	 */
 	template <typename EnumType> requires is_scoped_enum_v<EnumType>
 	Hotkey(uint16_t default_keycode, const std::string &name, StringID description, EnumType num) : Hotkey(default_keycode, name, description, to_underlying(num)) {}
 
-	/** @copydoc Hotkey(const std::vector<uint16_t> &, const std::string &, StringID, int, int) */
+	/**
+	 * Create a new Hotkey object with multiple default keycodes.
+	 * @param default_keycodes The default keycodes for this hotkey.
+	 * @param name The name of this hotkey.
+	 * @param description What this hotkey does.
+	 * @param num Number of this hotkey, should be unique within the hotkey list.
+	 */
 	template <typename EnumType> requires is_scoped_enum_v<EnumType>
 	Hotkey(const std::vector<uint16_t> &default_keycodes, const std::string &name, StringID description, EnumType num) : Hotkey(default_keycodes, name, description, to_underlying(num)) {}
 

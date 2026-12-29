@@ -49,6 +49,7 @@
 #endif
 
 #ifndef MAPVK_VSC_TO_VK
+/** Let MapVirtualKey translate a scancode to a virtual key code. */
 #define MAPVK_VSC_TO_VK     (1)
 #endif
 

@@ -1506,7 +1506,11 @@
      <li>m3 bits 7..4: <a href="#OwnershipInfo">owner</a> of tram</li>
      <li>m4: <a href="#RoadType">Roadtype</a></li>
      <li>m5 bit 4: pbs reservation state for railway</li>
-     <li>m5 bits 7 clear: tunnel entrance/exit</li>
+     <li>m5 bits 7 clear: tunnel entrance/exit
+      <ul>
+       <li>m2 bit 0: set for the two ends of a subway ramp, whose other end is on the next tile on the other layer of the map (VibeTTD)</li>
+      </ul>
+     </li>
      <li>m5 bit 7 set: bridge ramp
       <ul>
        <li>m6 bits 5..2: <a name="BridgeType">bridge type</a>:

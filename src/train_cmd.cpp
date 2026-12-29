@@ -93,7 +93,7 @@ void CheckTrainsLengths()
 			for (const Train *u = v->GetMovingFront(), *w = v->GetMovingNext(); w != nullptr; u = w, w = w->GetMovingNext()) {
 				if (u->track != Track::Depot) {
 					if ((w->track != Track::Depot &&
-							std::max(abs(u->x_pos - w->x_pos), abs(u->y_pos - w->y_pos)) != u->CalcNextVehicleOffset()) ||
+							std::max(abs(u->x_pos - w->x_pos), abs(SurfaceVirtY(u->y_pos) - SurfaceVirtY(w->y_pos))) != u->CalcNextVehicleOffset()) ||
 							(w->track == Track::Depot && TicksToLeaveDepot(u) <= 0)) {
 						ShowErrorMessage(GetEncodedString(STR_BROKEN_VEHICLE_LENGTH, v->index, v->owner), {}, WarningLevel::Critical);
 
@@ -3317,7 +3317,7 @@ static uint CheckTrainCollision(Vehicle *v, Train *moving_front)
 	if (v->First() == moving_front->First()) return 0;
 
 	int x_diff = v->x_pos - moving_front->x_pos;
-	int y_diff = v->y_pos - moving_front->y_pos;
+	int y_diff = SurfaceVirtY(v->y_pos) - SurfaceVirtY(moving_front->y_pos);
 
 	/* Do fast calculation to check whether trains are not in close vicinity
 	 * and quickly reject trains distant enough for any collision.
@@ -3330,8 +3330,10 @@ static uint CheckTrainCollision(Vehicle *v, Train *moving_front)
 	int min_diff = (Train::From(v)->gcache.cached_veh_length + 1) / 2 + (moving_front->gcache.cached_veh_length + 1) / 2 - 1;
 	if (x_diff * x_diff + y_diff * y_diff > min_diff * min_diff) return 0;
 
-	/* Happens when there is a train under bridge next to bridge head */
-	if (abs(v->z_pos - moving_front->z_pos) > 5) return 0;
+	/* Happens when there is a train under bridge next to bridge head.
+	 * Trains on different layers of the map only get here when they are both inside the same subway ramp. */
+	bool same_layer = v->y_pos - moving_front->y_pos == y_diff;
+	if (same_layer && abs(v->z_pos - moving_front->z_pos) > 5) return 0;
 
 	return TrainsCrashed(moving_front->First(), Train::From(v)->First());
 }
@@ -3378,6 +3380,26 @@ static bool CheckTrainCollision(Train *moving_front)
 }
 
 /**
+ * Let a vehicle continue on the other layer of the map when it crosses the edge between the two tiles of a subway ramp.
+ * @param v The vehicle, which must be inside a tunnel or on a bridge.
+ * @param[in,out] gp The new position of the vehicle, which is changed when the vehicle has to go to the other layer.
+ */
+static void ChangeLayerInSubwayRamp(Train *v, GetNewVehiclePosResult &gp)
+{
+	if (!IsSubwayRampTile(v->tile)) return;
+
+	TileIndex other_end = GetOtherTunnelEnd(v->tile);
+	if (gp.new_tile == v->tile || gp.new_tile == other_end) return;
+
+	gp.y += IsUndergroundTile(gp.new_tile) ? -UndergroundVirtOffset() : UndergroundVirtOffset();
+	gp.new_tile = TileVirtXY(gp.x, gp.y);
+	assert(gp.new_tile == v->tile || gp.new_tile == other_end);
+
+	/* The vehicle is hidden, so nobody sees that it changes its height at once. */
+	v->z_pos = GetTilePixelZ(gp.new_tile);
+}
+
+/**
  * Move a vehicle chain one movement stop forwards.
  * @param v First vehicle to move.
  * @param nomove Stop moving this and all following vehicles.
@@ -3396,6 +3418,7 @@ bool TrainController(Train *v, Vehicle *nomove, bool reverse)
 		bool update_signals_crossing = false; // will we update signals or crossing state?
 
 		GetNewVehiclePosResult gp = GetNewVehiclePos(v);
+		if (v->track == Track::Wormhole) ChangeLayerInSubwayRamp(v, gp);
 		if (v->track != Track::Wormhole) {
 			/* Not inside tunnel */
 			if (gp.old_tile == gp.new_tile) {
@@ -4302,7 +4325,8 @@ void Train::OnNewEconomyDay()
 
 		/* update destination */
 		if (this->current_order.IsType(OT_GOTO_STATION)) {
-			TileIndex tile = Station::Get(this->current_order.GetDestination().ToStationID())->train_station.tile;
+			const Station *st = Station::Get(this->current_order.GetDestination().ToStationID());
+			TileIndex tile = st->train_station.IsEmpty() ? st->underground_station.tile : st->train_station.tile;
 			if (tile != INVALID_TILE) this->dest_tile = tile;
 		}
 

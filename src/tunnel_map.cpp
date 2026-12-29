@@ -23,6 +23,12 @@ TileIndex GetOtherTunnelEnd(TileIndex tile)
 {
 	DiagDirection dir = GetTunnelBridgeDirection(tile);
 	TileIndexDiff delta = TileOffsByDiagDir(dir);
+
+	if (IsSubwayRamp(tile)) {
+		/* The other end is one tile further, on the other layer of the map. */
+		return IsUndergroundTile(tile) ? SurfaceTile(tile + delta) : UndergroundTile(tile + delta);
+	}
+
 	int z = GetTileZ(tile);
 
 	dir = ReverseDiagDir(dir);
@@ -30,6 +36,7 @@ TileIndex GetOtherTunnelEnd(TileIndex tile)
 		tile += delta;
 	} while (
 		!IsTunnelTile(tile) ||
+		IsSubwayRamp(tile) ||
 		GetTunnelBridgeDirection(tile) != dir ||
 		GetTileZ(tile) != z
 	);
@@ -56,7 +63,8 @@ bool IsTunnelInWayDir(TileIndex tile, int z, DiagDirection dir)
 		height = GetTileZ(tile);
 	} while (z < height);
 
-	return z == height && IsTunnelTile(tile) && GetTunnelBridgeDirection(tile) == dir;
+	/* A subway ramp goes straight down, so it is never in the way behind its entrance. */
+	return z == height && IsTunnelTile(tile) && !IsSubwayRamp(tile) && GetTunnelBridgeDirection(tile) == dir;
 }
 
 /**

@@ -14,6 +14,31 @@
 #include "../base_station_base.h"
 
 /**
+ * Calculates the tile of an area that is closest to a given tile.
+ * @param ta The area, which must not be empty.
+ * @param tile The tile from where to calculate the distance.
+ * @return The closest tile, on the same layer of the map as the area.
+ */
+inline TileIndex CalcClosestTileInArea(const TileArea &ta, TileIndex tile)
+{
+	uint minx = TileX(ta.tile);  // topmost corner of station
+	uint miny = TileSurfaceY(ta.tile);
+	uint maxx = minx + ta.w - 1; // lowermost corner of station
+	uint maxy = miny + ta.h - 1;
+
+	/* we are going the aim for the x coordinate of the closest corner
+	 * but if we are between those coordinates, we will aim for our own x coordinate */
+	uint x = ClampU(TileX(tile), minx, maxx);
+
+	/* same for y coordinate, see above comment */
+	uint y = ClampU(TileSurfaceY(tile), miny, maxy);
+
+	/* return the tile of our target coordinates */
+	TileIndex closest = TileXY(x, y);
+	return IsUndergroundTile(ta.tile) ? UndergroundTile(closest) : closest;
+}
+
+/**
  * Calculates the tile of given station that is closest to a given tile
  * for this we assume the station is a rectangle,
  * as defined by its tile are (st->train_station)
@@ -27,23 +52,19 @@ inline TileIndex CalcClosestStationTile(StationID station, TileIndex tile, Stati
 	const BaseStation *st = BaseStation::Get(station);
 	TileArea ta = st->GetTileArea(station_type);
 
+	/* A rail station can have platforms on the surface, underground, or both. */
+	if (station_type == StationType::Rail && !st->underground_station.IsEmpty()) {
+		TileIndex underground = CalcClosestTileInArea(st->underground_station, tile);
+		if (ta.IsEmpty()) return underground;
+
+		TileIndex surface = CalcClosestTileInArea(ta, tile);
+		return DistanceManhattan(tile, underground) < DistanceManhattan(tile, surface) ? underground : surface;
+	}
+
 	/* If the rail station is (temporarily) not present, use the station sign to drive near the station */
 	if (ta.IsEmpty()) return st->xy;
 
-	uint minx = TileX(ta.tile);  // topmost corner of station
-	uint miny = TileY(ta.tile);
-	uint maxx = minx + ta.w - 1; // lowermost corner of station
-	uint maxy = miny + ta.h - 1;
-
-	/* we are going the aim for the x coordinate of the closest corner
-	 * but if we are between those coordinates, we will aim for our own x coordinate */
-	uint x = ClampU(TileX(tile), minx, maxx);
-
-	/* same for y coordinate, see above comment */
-	uint y = ClampU(TileY(tile), miny, maxy);
-
-	/* return the tile of our target coordinates */
-	return TileXY(x, y);
+	return CalcClosestTileInArea(ta, tile);
 }
 
 /**

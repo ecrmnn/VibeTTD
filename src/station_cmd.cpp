@@ -1488,7 +1488,8 @@ CommandCost CmdBuildRailStation(DoCommandFlags flags, TileIndex tile_org, RailTy
 	ret = FindJoiningStation(est, station_to_join, adjacent, new_location, &st);
 	if (ret.Failed()) return ret;
 
-	ret = BuildStationPart(&st, flags, reuse, new_location, StationNaming::Rail);
+	/* The sign and the spread of a station are always on the surface. */
+	ret = BuildStationPart(&st, flags, reuse, new_location.ToSurface(), StationNaming::Rail);
 	if (ret.Failed()) return ret;
 
 	const StationSpec *statspec = StationClass::Get(spec_class)->GetSpec(spec_index);
@@ -1533,10 +1534,10 @@ CommandCost CmdBuildRailStation(DoCommandFlags flags, TileIndex tile_org, RailTy
 	}
 
 	if (flags.Test(DoCommandFlag::Execute)) {
-		st->AddFacility(StationFacility::Train, new_location.tile);
+		st->AddFacility(StationFacility::Train, SurfaceTile(new_location.tile));
 
-		st->train_station.Add(new_location);
-		st->spread.Add(new_location);
+		st->GetTrainStationArea(new_location.tile).Add(new_location);
+		st->spread.Add(new_location.ToSurface());
 
 		if (specindex.has_value()) AssignSpecToStation(statspec, st, *specindex);
 		if (statspec != nullptr) {
@@ -1707,7 +1708,11 @@ restart:
  */
 static void MakeStationSpreadAreaSmaller(BaseStation *st)
 {
-	static constexpr auto func = [](BaseStation *st, TileIndex tile) { return IsTileType(tile, TileType::Station) && GetStationIndex(tile) == st->index; };
+	static constexpr auto func = [](BaseStation *st, TileIndex tile) {
+		return std::ranges::any_of(std::array{tile, UndergroundTile(tile)}, [st](TileIndex t) {
+			return IsTileType(t, TileType::Station) && GetStationIndex(t) == st->index;
+		});
+	};
 	st->spread = MakeStationAreaSmaller(st, st->spread, func);
 }
 
@@ -1719,6 +1724,7 @@ static bool TileBelongsToRailStation(BaseStation *st, TileIndex tile)
 static void MakeRailStationAreaSmaller(BaseStation *st)
 {
 	st->train_station = MakeStationAreaSmaller(st, st->train_station, TileBelongsToRailStation);
+	st->underground_station = MakeStationAreaSmaller(st, st->underground_station, TileBelongsToRailStation);
 }
 
 static bool TileBelongsToShipStation(BaseStation *st, TileIndex tile)
@@ -1838,7 +1844,7 @@ CommandCost RemoveFromRailBaseStation(TileArea ta, std::vector<T *> &affected_st
 		UpdateStationSignCoord(st);
 
 		/* if we deleted the whole station, delete the train facility. */
-		if (st->train_station.IsEmpty()) {
+		if (!st->HasTrainStation()) {
 			st->facilities.Reset(StationFacility::Train);
 			SetWindowClassesDirty(WindowClass::VehicleOrders);
 			SetWindowWidgetDirty(WindowClass::StationView, st->index, WID_SV_TRAINS);
@@ -1875,7 +1881,7 @@ CommandCost CmdRemoveFromRailStation(DoCommandFlags flags, TileIndex start, Tile
 	/* Do all station specific functions here. */
 	for (Station *st : affected_stations) {
 
-		if (st->train_station.IsEmpty()) SetWindowWidgetDirty(WindowClass::StationView, st->index, WID_SV_TRAINS);
+		if (!st->HasTrainStation()) SetWindowWidgetDirty(WindowClass::StationView, st->index, WID_SV_TRAINS);
 		st->MarkTilesDirty(false);
 		MarkCatchmentTilesDirty();
 		st->RecomputeCatchment();
@@ -1909,22 +1915,20 @@ CommandCost CmdRemoveFromRailWaypoint(DoCommandFlags flags, TileIndex start, Til
 /**
  * Remove a rail station/waypoint
  * @param st The station/waypoint to remove the rail part from
+ * @param ta the area of the platforms to remove
  * @param flags operation to perform
  * @param removal_cost the cost for removing a tile
  * @tparam T the type of station to remove
  * @return cost or failure of operation
  */
 template <class T>
-CommandCost RemoveRailStation(T *st, DoCommandFlags flags, Money removal_cost)
+CommandCost RemoveRailStation(T *st, TileArea ta, DoCommandFlags flags, Money removal_cost)
 {
 	/* Current company owns the station? */
 	if (_current_company != OWNER_WATER) {
 		CommandCost ret = CheckOwnership(st->owner);
 		if (ret.Failed()) return ret;
 	}
-
-	/* determine width and height of platforms */
-	TileArea ta = st->train_station;
 
 	assert(ta.w != 0 && ta.h != 0);
 
@@ -1957,7 +1961,7 @@ static CommandCost RemoveRailStation(TileIndex tile, DoCommandFlags flags)
 	}
 
 	Station *st = Station::GetByTile(tile);
-	CommandCost cost = RemoveRailStation(st, flags, _price[Price::ClearStationRail]);
+	CommandCost cost = RemoveRailStation(st, st->GetTrainStationArea(tile), flags, _price[Price::ClearStationRail]);
 
 	if (flags.Test(DoCommandFlag::Execute)) st->RecomputeCatchment();
 
@@ -1977,7 +1981,8 @@ static CommandCost RemoveRailWaypoint(TileIndex tile, DoCommandFlags flags)
 		return Command<Commands::RemoveFromRailWaypoint>::Do(DoCommandFlag::Execute, tile, TileIndex{}, false);
 	}
 
-	return RemoveRailStation(Waypoint::GetByTile(tile), flags, _price[Price::ClearWaypointRail]);
+	Waypoint *wp = Waypoint::GetByTile(tile);
+	return RemoveRailStation(wp, wp->train_station, flags, _price[Price::ClearWaypointRail]);
 }
 
 
@@ -4886,6 +4891,8 @@ std::tuple<CommandCost, StationID> CmdMoveStationName(DoCommandFlags flags, Stat
 		if (ret.Failed()) return { ret, StationID::Invalid() };
 	}
 
+	/* The name can be moved above any underground tile too. */
+	tile = SurfaceTile(tile);
 	if (!st->spread.Contains(tile)) {
 		return { CommandCost(STR_ERROR_SITE_UNSUITABLE), StationID::Invalid() };
 	}

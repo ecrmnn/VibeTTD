@@ -807,6 +807,53 @@ CommandCost CmdBuildTunnel(DoCommandFlags flags, TileIndex start_tile, Transport
 
 
 /**
+ * Build a ramp that connects the surface with the underground.
+ * One end is on the given slope, the other end is underground on the next tile in uphill direction.
+ * @param flags Type of operation.
+ * @param tile The sloped tile for the end on the surface.
+ * @param railtype Rail type for the ramp.
+ * @return The cost of this operation or an error.
+ */
+CommandCost CmdBuildSubwayRamp(DoCommandFlags flags, TileIndex tile, RailType railtype)
+{
+	if (!ValParamRailType(railtype)) return CMD_ERROR;
+
+	DiagDirection direction = GetInclinedSlopeDirection(GetTileSlope(tile));
+	if (direction == DiagDirection::Invalid) return CommandCost(STR_ERROR_SITE_UNSUITABLE_FOR_TUNNEL);
+	if (HasTileWaterGround(tile)) return CommandCost(STR_ERROR_CAN_T_BUILD_ON_WATER);
+
+	TileIndex next_tile = TileAddByDiagDir(tile, direction);
+	if (!IsValidTile(next_tile)) return CommandCost(STR_ERROR_TUNNEL_THROUGH_MAP_BORDER);
+	TileIndex underground_tile = UndergroundTile(next_tile);
+	if (!IsValidTile(underground_tile)) return CommandCost(STR_ERROR_TUNNEL_THROUGH_MAP_BORDER);
+
+	CommandCost cost(ExpensesType::Construction, _price[Price::BuildTunnel]);
+	for (TileIndex t : {tile, underground_tile}) {
+		CommandCost ret = Command<Commands::LandscapeClear>::Do(flags, t);
+		if (ret.Failed()) return ret;
+		cost.AddCost(ret.GetCost());
+	}
+	cost.AddCost(2 * RailBuildCost(railtype));
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		Company *c = Company::GetIfValid(_current_company);
+		if (c != nullptr) c->infrastructure.rail[railtype] += 2 * TUNNELBRIDGE_TRACKBIT_FACTOR;
+
+		MakeSubwayRamp(tile, _current_company, direction, railtype);
+		MakeSubwayRamp(underground_tile, _current_company, ReverseDiagDir(direction), railtype);
+		MarkTileDirtyByTile(tile);
+		MarkTileDirtyByTile(underground_tile);
+
+		AddSideToSignalBuffer(tile, DiagDirection::Invalid, _current_company);
+		YapfNotifyTrackLayoutChange(tile, DiagDirToDiagTrack(direction));
+		DirtyCompanyInfrastructureWindows(_current_company);
+	}
+
+	return cost;
+}
+
+
+/**
  * Are we allowed to remove the tunnel or bridge at \a tile?
  * @param tile End point of the tunnel or bridge.
  * @return A succeeded command if the tunnel or bridge may be removed, a failed command otherwise.

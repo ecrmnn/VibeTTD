@@ -141,3 +141,12 @@ void OrthogonalTileArea::ClampToMap()
 	this->w = std::min<int>(this->w, Map::SizeX() - TileX(this->tile));
 	this->h = std::min<int>(this->h, Map::SizeY() - TileSurfaceY(this->tile));
 }
+
+/**
+ * Get the area on the surface that is directly above this area.
+ * @return The same area when it is on the surface already, otherwise the area above it.
+ */
+OrthogonalTileArea OrthogonalTileArea::ToSurface() const
+{
+	return OrthogonalTileArea{SurfaceTile(this->tile), this->w, this->h};
+}

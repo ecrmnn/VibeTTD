@@ -622,7 +622,7 @@ EffectVehicle *CreateEffectVehicleAbove(int x, int y, int z, EffectVehicleType t
 {
 	int safe_x = Clamp(x, 0, Map::MaxX() * TILE_SIZE);
 	/* Coordinates beyond the last tile of the surface belong to the underground. */
-	int layer_y = IsUndergroundTile(TileVirtXY(safe_x, std::max(y, 0))) ? Map::SizeY() * TILE_SIZE : 0;
+	int layer_y = y - SurfaceVirtY(y);
 	int safe_y = Clamp(y, layer_y, layer_y + Map::MaxY() * TILE_SIZE);
 	return CreateEffectVehicle(x, y, GetSlopePixelZ(safe_x, safe_y) + z, type);
 }

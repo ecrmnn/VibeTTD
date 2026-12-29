@@ -503,6 +503,25 @@ TileIndex TileVirtXYClampedToMap(int x, int y);
 }
 
 /**
+ * Get the distance between a position on the surface and the position directly below it, along the Y axis of the world.
+ * @return The distance in world coordinates.
+ */
+inline int UndergroundVirtOffset()
+{
+	return Map::SizeY() * TILE_SIZE;
+}
+
+/**
+ * Get the Y component a position in the world has on the surface.
+ * @param y The Y component of the position, in world coordinates.
+ * @return \a y when the position is on the surface, otherwise the Y component of the position directly above it.
+ */
+inline int SurfaceVirtY(int y)
+{
+	return y >= UndergroundVirtOffset() ? y - UndergroundVirtOffset() : y;
+}
+
+/**
  * Check whether two tiles are on the same layer of the map.
  * @param a The first tile.
  * @param b The second tile.
@@ -739,7 +758,7 @@ inline TileIndex TileAddByDiagDir(TileIndex tile, DiagDirection dir)
 inline DiagDirection DiagdirBetweenTiles(TileIndex tile_from, TileIndex tile_to)
 {
 	int dx = (int)TileX(tile_to) - (int)TileX(tile_from);
-	int dy = (int)TileY(tile_to) - (int)TileY(tile_from);
+	int dy = (int)TileSurfaceY(tile_to) - (int)TileSurfaceY(tile_from);
 	if (dx == 0) {
 		if (dy == 0) return DiagDirection::Invalid;
 		return (dy < 0 ? DiagDirection::NW : DiagDirection::SE);

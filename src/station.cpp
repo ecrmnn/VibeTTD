@@ -249,7 +249,7 @@ void Station::AddFacility(StationFacility new_facility_bit, TileIndex facil_xy)
  */
 void Station::MarkTilesDirty(bool cargo_change) const
 {
-	if (this->train_station.IsEmpty()) return;
+	if (!this->HasTrainStation()) return;
 
 	/* cargo_change is set if we're refreshing the tiles due to cargo moving
 	 * around. */
@@ -260,9 +260,9 @@ void Station::MarkTilesDirty(bool cargo_change) const
 		if (this->speclist.empty()) return;
 	}
 
-	for (TileIndex tile : this->train_station) {
-		if (this->TileBelongsToRailStation(tile)) {
-			MarkTileDirtyByTile(tile);
+	for (const TileArea &ta : {this->train_station, this->underground_station}) {
+		for (TileIndex tile : ta) {
+			if (this->TileBelongsToRailStation(tile)) MarkTileDirtyByTile(tile);
 		}
 	}
 }
@@ -350,11 +350,11 @@ uint Station::GetCatchmentRadius() const
 	if (_settings_game.station.modified_catchment) {
 		if (this->bus_stops != nullptr) ret = std::max<uint>(ret, CA_BUS);
 		if (this->truck_stops != nullptr) ret = std::max<uint>(ret, CA_TRUCK);
-		if (!this->train_station.IsEmpty()) ret = std::max<uint>(ret, CA_TRAIN);
+		if (this->HasTrainStation()) ret = std::max<uint>(ret, CA_TRAIN);
 		if (!this->ship_station.IsEmpty()) ret = std::max<uint>(ret, CA_DOCK);
 		if (!this->airport.IsEmpty()) ret = std::max<uint>(ret, this->airport.GetSpec()->catchment);
 	} else {
-		if (this->bus_stops != nullptr || this->truck_stops != nullptr || !this->train_station.IsEmpty() || !this->ship_station.IsEmpty() || !this->airport.IsEmpty()) {
+		if (this->bus_stops != nullptr || this->truck_stops != nullptr || this->HasTrainStation() || !this->ship_station.IsEmpty() || !this->airport.IsEmpty()) {
 			ret = CA_UNMODIFIED;
 		}
 	}
@@ -475,15 +475,18 @@ void Station::RecomputeCatchment(bool no_clear_nearby_lists)
 	this->catchment_tiles.Initialize(TileArea{this->spread}.Expand(this->GetCatchmentRadius()));
 
 	/* Loop finding all station tiles */
-	for (TileIndex tile : this->spread) {
-		if (!IsTileType(tile, TileType::Station) || GetStationIndex(tile) != this->index) continue;
+	for (TileIndex surface_tile : this->spread) {
+		/* Underground platforms cover the same tiles as platforms directly above them would. */
+		for (TileIndex tile : {surface_tile, UndergroundTile(surface_tile)}) {
+			if (!IsTileType(tile, TileType::Station) || GetStationIndex(tile) != this->index) continue;
 
-		uint r = GetTileCatchmentRadius(tile, this);
-		if (r == CA_NONE) continue;
+			uint r = GetTileCatchmentRadius(tile, this);
+			if (r == CA_NONE) continue;
 
-		/* This tile sub-loop doesn't need to test any tiles, they are simply added to the catchment set. */
-		TileArea ta2 = TileArea(tile, 1, 1).Expand(r);
-		for (TileIndex tile2 : ta2) this->catchment_tiles.Add(tile2);
+			/* This tile sub-loop doesn't need to test any tiles, they are simply added to the catchment set. */
+			TileArea ta2 = TileArea(surface_tile, 1, 1).Expand(r);
+			for (TileIndex tile2 : ta2) this->catchment_tiles.Add(tile2);
+		}
 	}
 
 	/* Search catchment tiles for towns and industries */
@@ -520,7 +523,7 @@ void Station::RecomputeCatchment(bool no_clear_nearby_lists)
 /**
  * Check if adding a new area to a station will exceed the maximum station spread.
  * @param area The existing station spread area.
- * @param new_area The new area to add.
+ * @param new_area The new area to add, on the surface or underground.
  * @return CommandCost
  */
 CommandCost CheckStationSpread(TileArea area, const TileArea &new_area)
@@ -531,7 +534,7 @@ CommandCost CheckStationSpread(TileArea area, const TileArea &new_area)
 	/* Check if the first and last tile are valid. */
 	if (!IsValidTile(new_area.tile) || TileAddWrap(new_area.tile, new_area.w - 1, new_area.h - 1) == INVALID_TILE) return CMD_ERROR;
 
-	area.Add(new_area);
+	area.Add(new_area.ToSurface());
 
 	if (area.w > _settings_game.station.station_spread || area.h > _settings_game.station.station_spread) {
 		return CommandCost(STR_ERROR_STATION_TOO_SPREAD_OUT);

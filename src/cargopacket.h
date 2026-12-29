@@ -113,7 +113,7 @@ public:
 		 * we currently only know the latter, add it. When we know where we unload,
 		 * we subtract is, giving us our vector (unload - load). */
 		this->travelled.x += TileX(tile);
-		this->travelled.y += TileY(tile);
+		this->travelled.y += TileSurfaceY(tile);
 	}
 
 	/**
@@ -129,7 +129,7 @@ public:
 #endif /* WITH_ASSERT */
 
 		this->travelled.x -= TileX(tile);
-		this->travelled.y -= TileY(tile);
+		this->travelled.y -= TileSurfaceY(tile);
 	}
 
 	/**
@@ -219,7 +219,7 @@ public:
 		 * become a vector. */
 		auto local_travelled = travelled;
 		local_travelled.x -= TileX(current_tile);
-		local_travelled.y -= TileY(current_tile);
+		local_travelled.y -= TileSurfaceY(current_tile);
 
 		/* Cargo-movement is a vector that indicates how much the cargo has
 		 * actually traveled in a vehicle. This is the distance you get paid

@@ -36,6 +36,29 @@ inline bool IsTunnelTile(Tile t)
 	return IsTileType(t, TileType::TunnelBridge) && IsTunnel(t);
 }
 
+/**
+ * Is this tunnel entrance one of the two ends of a subway ramp?
+ * A subway ramp is a tunnel with one end on the surface, and the other end underground on the next tile.
+ * @param t The tunnel entrance.
+ * @pre IsTunnelTile(t)
+ * @return \c true if and only if this tunnel entrance is part of a subway ramp.
+ */
+inline bool IsSubwayRamp(Tile t)
+{
+	assert(IsTunnelTile(t));
+	return HasBit(t.m2(), 0);
+}
+
+/**
+ * Is this tile one of the two ends of a subway ramp?
+ * @param t The tile that might be a subway ramp.
+ * @return \c true if and only if this tile is part of a subway ramp.
+ */
+inline bool IsSubwayRampTile(Tile t)
+{
+	return IsTunnelTile(t) && IsSubwayRamp(t);
+}
+
 TileIndex GetOtherTunnelEnd(TileIndex);
 bool IsTunnelInWay(TileIndex, int z);
 bool IsTunnelInWayDir(TileIndex tile, int z, DiagDirection dir);
@@ -83,6 +106,19 @@ inline void MakeRailTunnel(Tile t, Owner o, DiagDirection d, RailType r)
 	t.m7() = 0;
 	t.m8() = 0;
 	SetRailType(t, r);
+}
+
+/**
+ * Makes one of the two ends of a subway ramp.
+ * @param t The tile of the end.
+ * @param o The owner of the ramp.
+ * @param d The direction in which trains drive into the ramp from this end.
+ * @param r The rail type used in the ramp.
+ */
+inline void MakeSubwayRamp(Tile t, Owner o, DiagDirection d, RailType r)
+{
+	MakeRailTunnel(t, o, d, r);
+	SetBit(t.m2(), 0);
 }
 
 #endif /* TUNNEL_MAP_H */

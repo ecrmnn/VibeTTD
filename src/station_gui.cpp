@@ -81,7 +81,7 @@ using RoadWaypointTypeFilter = GenericWaypointTypeFilter<true, TileType::Road>;
  */
 int DrawStationCoverageAreaText(const Rect &r, StationCoverageType sct, int rad, bool supplies)
 {
-	TileIndex tile = TileVirtXY(_thd.pos.x, _thd.pos.y);
+	TileIndex tile = SurfaceTile(TileVirtXY(_thd.pos.x, _thd.pos.y));
 	CargoTypes cargo_mask{};
 	if (_thd.drawstyle == HT_RECT && tile < Map::Size()) {
 		CargoArray cargoes;
@@ -136,7 +136,7 @@ void FindStationsAroundSelection()
 
 	/* Waypoints can only be built on existing rail/road tiles, so don't extend area if not highlighting a rail tile. */
 	int max_c = T::IsWaypoint() && !T::IsAcceptableWaypointTile(location.tile) ? 0 : 1;
-	TileArea ta(TileXY(std::max<int>(0, x - max_c), std::max<int>(0, y - max_c)), TileXY(std::min<int>(Map::MaxX(), x + location.w + max_c), std::min<int>(Map::MaxY(), y + location.h + max_c)));
+	TileArea ta(TileXY(std::max<int>(0, x - max_c), std::max<int>(LayerMinY(y), y - max_c)), TileXY(std::min<int>(Map::MaxX(), x + location.w + max_c), std::min<int>(LayerMaxY(y), y + location.h + max_c)));
 
 	typename T::StationType *adjacent = nullptr;
 
@@ -2243,7 +2243,7 @@ static void AddNearbyStation(TileIndex tile, TileArea *ctx)
 {
 	/* First check if there were deleted stations here */
 	for (auto it = _deleted_stations_nearby.begin(); it != _deleted_stations_nearby.end(); /* nothing */) {
-		if (it->tile == tile) {
+		if (it->tile == SurfaceTile(tile)) {
 			_stations_nearby_list.push_back(it->station);
 			it = _deleted_stations_nearby.erase(it);
 		} else {
@@ -2294,16 +2294,23 @@ static void FindStationsNearby(TileArea ta, bool distant_join)
 
 				/* Add the station when it's within where we're going to build */
 				if (IsInsideBS(TileX(st->xy), TileX(ctx.tile), ctx.w) &&
-						IsInsideBS(TileY(st->xy), TileY(ctx.tile), ctx.h)) {
+						IsInsideBS(TileY(st->xy), TileSurfaceY(ctx.tile), ctx.h)) {
 					AddNearbyStation<T>(st->xy, &ctx);
 				}
 			}
 		}
 	}
 
+	/* Stations on the other layer of the map are never adjacent, but they can be joined. */
+	const bool underground = IsUndergroundTile(ta.tile);
+	auto add_nearby = [&](TileIndex surface_tile) {
+		if (distant_join || !underground) AddNearbyStation<T>(surface_tile, &ctx);
+		if (distant_join || underground) AddNearbyStation<T>(UndergroundTile(surface_tile), &ctx);
+	};
+
 	/* Add stations that are within station tile area. Stations do not have to occupy all tiles */
-	for (auto t : ta) {
-		AddNearbyStation<T>(t, &ctx);
+	for (auto t : ta.ToSurface()) {
+		add_nearby(t);
 	}
 
 	/* Only search tiles where we have a chance to stay within the station spread.
@@ -2312,8 +2319,8 @@ static void FindStationsNearby(TileArea ta, bool distant_join)
 	if (distant_join && std::min(ta.w, ta.h) >= _settings_game.station.station_spread) return;
 	uint max_dist = distant_join ? _settings_game.station.station_spread - std::min(ta.w, ta.h) : 1;
 
-	for (auto tile : SpiralTileSequence(TileAddByDir(ctx.tile, Direction::N), max_dist, ta.w, ta.h)) {
-		AddNearbyStation<T>(tile, &ctx);
+	for (auto tile : SpiralTileSequence(TileAddByDir(SurfaceTile(ctx.tile), Direction::N), max_dist, ta.w, ta.h)) {
+		add_nearby(tile);
 	}
 }
 

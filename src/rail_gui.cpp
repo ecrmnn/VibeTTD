@@ -1069,8 +1069,10 @@ static void HandleStationPlacement(TileIndex start, TileIndex end)
  */
 static bool StationUsesDefaultType(const BaseStation *bst)
 {
-	for (TileIndex t : bst->train_station) {
-		if (bst->TileBelongsToRailStation(t) && HasStationRail(t) && GetCustomStationSpecIndex(t) == 0) return true;
+	for (const TileArea &ta : {bst->train_station, bst->underground_station}) {
+		for (TileIndex t : ta) {
+			if (bst->TileBelongsToRailStation(t) && HasStationRail(t) && GetCustomStationSpecIndex(t) == 0) return true;
+		}
 	}
 	return false;
 }

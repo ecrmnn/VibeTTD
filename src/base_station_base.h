@@ -59,7 +59,8 @@ struct BaseStation : StationPool::PoolItem<&_station_pool> {
 	CargoTypes cached_roadstop_cargo_triggers{}; ///< NOSAVE: Combined cargo trigger bitmask for road stops
 
 	TileArea train_station{INVALID_TILE, 0, 0}; ///< Tile area the train 'station' part covers
-	TileArea spread{}; ///< NOSAVE: Station spread tile area.
+	TileArea underground_station{INVALID_TILE, 0, 0}; ///< Tile area the train 'station' part covers below the surface, as underground tiles.
+	TileArea spread{}; ///< NOSAVE: Station spread tile area. For underground tiles it contains the tiles above them.
 
 	std::vector<RoadStopTileData> custom_roadstop_tile_data{}; ///< List of custom road stop tile data
 
@@ -110,6 +111,25 @@ struct BaseStation : StationPool::PoolItem<&_station_pool> {
 	{
 		this->xy = new_xy;
 		this->UpdateVirtCoord();
+	}
+
+	/**
+	 * Get the tile area of the train 'station' part on one of the layers of the map.
+	 * @param tile Any tile on the wanted layer.
+	 * @return The tile area, which is empty when there are no platforms on this layer.
+	 */
+	inline TileArea &GetTrainStationArea(TileIndex tile)
+	{
+		return IsUndergroundTile(tile) ? this->underground_station : this->train_station;
+	}
+
+	/**
+	 * Check whether there are platforms for trains, either on the surface or underground.
+	 * @return \c true iff there is at least one platform tile.
+	 */
+	inline bool HasTrainStation() const
+	{
+		return !this->train_station.IsEmpty() || !this->underground_station.IsEmpty();
 	}
 
 	/**

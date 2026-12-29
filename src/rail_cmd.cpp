@@ -1905,7 +1905,7 @@ static bool IsTrainSignalSideRight()
  * @param rti The rail type of the tile.
  * @param track The track of the signal.
  * @param condition The state of the signal.
- * @param direction The direction of the signal along the track.
+ * @param direction The direction that the signal faces, i.e. from which trains see it.
  */
 static void DrawSingleSignal(const TileInfo *ti, const RailTypeInfo *rti, Track track, SignalState condition, Direction direction)
 {
@@ -1926,16 +1926,16 @@ static void DrawSingleSignal(const TileInfo *ti, const RailTypeInfo *rti, Track 
 	/** First position in the table for each track. */
 	static constexpr TrackIndexArray<uint8_t> track_positions{8, 10, 4, 6, 0, 2};
 
-	/** Sprite offset and position along the track for each direction. */
+	/** Sprite offset and position along the track for each direction. The names of the sprite offsets are the wrong way around for Track::Y. */
 	static constexpr DirectionIndexArray<std::pair<SignalOffsets, uint8_t>> direction_offsets{{{
 		{SIGNAL_TO_NORTH, 0},
 		{SIGNAL_TO_NORTHEAST, 1},
 		{SIGNAL_TO_EAST, 1},
-		{SIGNAL_TO_SOUTHEAST, 0},
+		{SIGNAL_TO_NORTHWEST, 1},
 		{SIGNAL_TO_SOUTH, 1},
 		{SIGNAL_TO_SOUTHWEST, 0},
 		{SIGNAL_TO_WEST, 0},
-		{SIGNAL_TO_NORTHWEST, 1},
+		{SIGNAL_TO_SOUTHEAST, 0},
 	}}};
 
 	const TileIndex tile = ti->tile;
@@ -2519,8 +2519,8 @@ static void DrawSignals(const TileInfo *ti, TrackBits rails, const RailTypeInfo 
 			MAYBE_DRAW_SIGNAL(2, Direction::NE, Track::X);
 		}
 	} else {
-		MAYBE_DRAW_SIGNAL(3, Direction::SE, Track::Y);
-		MAYBE_DRAW_SIGNAL(2, Direction::NW, Track::Y);
+		MAYBE_DRAW_SIGNAL(3, Direction::NW, Track::Y);
+		MAYBE_DRAW_SIGNAL(2, Direction::SE, Track::Y);
 	}
 }
 

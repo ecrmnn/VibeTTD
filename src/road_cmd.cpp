@@ -1655,8 +1655,9 @@ static void DrawRoadBits(TileInfo *ti)
 	if (road_rti != nullptr) {
 		DisallowedRoadDirections drd = GetDisallowedRoadDirections(ti->tile);
 		if (drd.Any()) {
-			/* The northbound direction may be the southbound one on the screen, and the other way around. */
-			if (drd.Count() == 1 && IsAxisReversedInView(RotateAxis(road == ROAD_X ? Axis::X : Axis::Y))) {
+			/* The northbound direction may be the southbound one on the screen, and the other way around.
+			 * The flags also mean the opposite direction for roads along the other axis, see CmdBuildRoadLong(). */
+			if (drd.Count() == 1 && IsAxisReversedInView(RotateAxis(road == ROAD_X ? Axis::X : Axis::Y)) != IsViewAxisSwapped()) {
 				drd.Flip({DisallowedRoadDirection::Southbound, DisallowedRoadDirection::Northbound});
 			}
 

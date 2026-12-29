@@ -1062,7 +1062,7 @@ CommandCost CmdBuildTrainDepot(DoCommandFlags flags, TileIndex tile, RailType ra
  * @param convert_signal convert the present signal type and variant
  * @param cycle_start start cycle from this signal type
  * @param cycle_stop wrap around after this signal type
- * @param num_dir_cycle cycle the signal direction this many times
+ * @param num_dir_cycle cycle the direction of a new signal, or of a two-way signal that becomes a one-way path signal, this many times
  * @param skip_existing_signals true = don't modify an existing signal but don't fail either, false = always set new signal type
  * @param signals_copy used for CmdBuildManySignals() to copy direction of first signal
  * @return the cost of this operation or an error
@@ -1162,6 +1162,7 @@ CommandCost CmdBuildSingleSignal(DoCommandFlags flags, TileIndex tile, Track tra
 						SetSignalVariant(tile, track, sigvar);
 						if (IsPbsSignal(sigtype) && (GetPresentSignals(tile) & SignalOnTrack(track)) == SignalOnTrack(track)) {
 							SetPresentSignals(tile, (GetPresentSignals(tile) & ~SignalOnTrack(track)) | KillFirstBit(SignalOnTrack(track)));
+							while (num_dir_cycle-- > 0) CycleSignalSide(tile, track);
 						}
 					}
 
@@ -1174,6 +1175,7 @@ CommandCost CmdBuildSingleSignal(DoCommandFlags flags, TileIndex tile, Track tra
 					SetSignalType(tile, track, sigtype);
 					if (IsPbsSignal(sigtype) && (GetPresentSignals(tile) & SignalOnTrack(track)) == SignalOnTrack(track)) {
 						SetPresentSignals(tile, (GetPresentSignals(tile) & ~SignalOnTrack(track)) | KillFirstBit(SignalOnTrack(track)));
+						while (num_dir_cycle-- > 0) CycleSignalSide(tile, track);
 					}
 				} else {
 					/* cycle the signal side: both -> left -> right -> both -> ... */

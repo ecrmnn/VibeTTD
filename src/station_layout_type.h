@@ -74,12 +74,13 @@ public:
 	/**
 	 * Get the graphics to build for a tile, given the ones in the layout, or the other way around.
 	 * The northern and southern part of the large roof trade places when the tracks are reversed.
+	 * Predefined layouts stay as they are, as these numbers may be anything in a NewGRF.
 	 * @param gfx The graphics in the layout.
 	 * @return The graphics to build.
 	 */
 	StationGfx GetBuiltGfx(StationGfx gfx) const
 	{
-		return this->reverse_tracks && IsInsideMM(gfx, 4, 8) ? gfx ^ 2 : gfx;
+		return this->reverse_tracks && this->layout.empty() && IsInsideMM(gfx, 4, 8) ? gfx ^ 2 : gfx;
 	}
 
 	class Iterator {

@@ -1219,7 +1219,7 @@ StationGfx RailStationTileLayout<StationType::Rail>::Iterator::operator*() const
 	const uint position = this->stl.GetLayoutPosition(this->position);
 
 	/* Use predefined layout if it exists. Mask bit zero which will indicate axis. */
-	if (!stl.layout.empty()) return this->stl.GetBuiltGfx(this->stl.layout[position] & ~1);
+	if (!stl.layout.empty()) return this->stl.layout[position] & ~1;
 
 	if (this->stl.length == 1) {
 		/* Special case for 1-long platforms, all bare platforms except one small building. */
@@ -1506,7 +1506,7 @@ CommandCost CmdBuildRailStation(DoCommandFlags flags, TileIndex tile_org, RailTy
 				uint32_t platinfo = GetPlatformInfo(stl.GetBuiltGfx(gfx), numtracks, plat_len, stl.GetLayoutPlatform(i), stl.GetLayoutTile(j), false);
 				/* As the station is not yet completely finished, the station does not yet exist. */
 				uint16_t callback = GetStationCallback(CBID_STATION_BUILD_TILE_LAYOUT, platinfo, 0, statspec, nullptr, INVALID_TILE);
-				if (callback != CALLBACK_FAILED && callback <= UINT8_MAX) gfx = stl.GetBuiltGfx(callback & ~1) + to_underlying(axis);
+				if (callback != CALLBACK_FAILED && callback <= UINT8_MAX) gfx = (callback & ~1) + to_underlying(axis);
 			}
 
 			ret = IsRailStationBridgeAboveOk(tile, statspec, StationType::Rail, gfx);
@@ -1584,7 +1584,7 @@ CommandCost CmdBuildRailStation(DoCommandFlags flags, TileIndex tile_org, RailTy
 					uint16_t callback = GetStationCallback(CBID_STATION_BUILD_TILE_LAYOUT, platinfo, 0, statspec, nullptr, tile);
 					if (callback != CALLBACK_FAILED) {
 						if (callback <= UINT8_MAX) {
-							SetStationGfx(tile, stl.GetBuiltGfx(callback & ~1) + to_underlying(axis));
+							SetStationGfx(tile, (callback & ~1) + to_underlying(axis));
 						} else {
 							ErrorUnknownCallbackResult(statspec->grf_prop.grfid, CBID_STATION_BUILD_TILE_LAYOUT, callback);
 						}
@@ -3196,15 +3196,16 @@ bool SplitGroundSpriteForOverlay(const TileInfo *ti, SpriteID *ground, RailTrack
  * Get the station gfx that shows a station tile as it is seen on the screen.
  * @param st The type of the station.
  * @param gfx The station gfx of the tile, or the tile layout of a custom station.
+ * @param custom Whether it is a custom rail station or waypoint.
  * @return The station gfx to draw. Types that only exist in one direction keep their gfx.
  */
-static uint GetStationGfxInView(StationType st, uint gfx)
+static uint GetStationGfxInView(StationType st, uint gfx, bool custom)
 {
 	switch (st) {
 		case StationType::Rail:
 		case StationType::RailWaypoint:
-			/* The large roof consists of a northern and a southern part, next to each other. */
-			if (IsInsideMM(gfx, 4, 8) && IsAxisReversedInView(HasBit(gfx, 0) ? Axis::X : Axis::Y)) gfx ^= 2;
+			/* The large roof consists of a northern and a southern part, next to each other. In a NewGRF these numbers may be anything. */
+			if (!custom && IsInsideMM(gfx, 4, 8) && IsAxisReversedInView(HasBit(gfx, 0) ? Axis::X : Axis::Y)) gfx ^= 2;
 			return IsViewAxisSwapped() ? gfx ^ 1 : gfx;
 
 		case StationType::Truck:
@@ -3613,7 +3614,7 @@ static void DrawTile_Station(TileInfo *ti)
 					uint16_t callback = GetStationCallback(CBID_STATION_DRAW_TILE_LAYOUT, 0, 0, statspec, st, ti->tile);
 					if (callback != CALLBACK_FAILED) tile_layout = (callback & ~1) + to_underlying(GetRailStationAxis(ti->tile));
 				}
-				tile_layout = GetStationGfxInView(StationType::Rail, tile_layout);
+				tile_layout = GetStationGfxInView(StationType::Rail, tile_layout, true);
 
 				/* Ensure the chosen tile layout is valid for this custom station */
 				if (!statspec->renderdata.empty()) {
@@ -3630,7 +3631,7 @@ static void DrawTile_Station(TileInfo *ti)
 		total_offset = 0;
 	}
 
-	const StationGfx view_gfx = GetStationGfxInView(GetStationType(ti->tile), GetStationGfx(ti->tile)); // The gfx as seen on the screen.
+	const StationGfx view_gfx = GetStationGfxInView(GetStationType(ti->tile), GetStationGfx(ti->tile), statspec != nullptr); // The gfx as seen on the screen.
 	StationGfx gfx = view_gfx;
 	if (IsAirport(ti->tile)) {
 		gfx = GetAirportGfx(ti->tile);

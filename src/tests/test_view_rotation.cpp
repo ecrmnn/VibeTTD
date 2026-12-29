@@ -14,6 +14,7 @@
 #include "../core/backup_type.hpp"
 #include "../landscape.h"
 #include "../newgrf_airport.h"
+#include "../newgrf_station.h"
 #include "../station_base.h"
 #include "../station_layout_type.h"
 #include "../tilehighlight_func.h"
@@ -335,6 +336,35 @@ TEST_CASE("ViewRotation - Stations can be laid out from any corner")
 					CHECK(position == static_cast<uint>(platforms * length));
 				}
 			}
+		}
+	}
+}
+
+TEST_CASE("ViewRotation - Tiles in layouts of NewGRF stations are not replaced")
+{
+	using Layout = RailStationTileLayout<StationType::Rail>;
+
+	/* The numbers of the roof tiles may be anything in a NewGRF, for example one of them may be blocked. */
+	const std::vector<StationGfx> tiles = {4, 6, 0, 2, 8, 4};
+	StationSpec spec;
+	spec.layouts[GetStationLayoutKey(2, 3)] = tiles;
+
+	for (bool reverse_tracks : {false, true}) {
+		for (bool reverse_platforms : {false, true}) {
+			const Layout layout{&spec, 2, 3, reverse_tracks, reverse_platforms};
+			uint position = 0;
+			for (auto it = layout.begin(); it != layout.end(); ++it, ++position) {
+				const uint platform = reverse_tracks ? 1 - position / 3 : position / 3;
+				const uint tile = reverse_platforms ? 2 - position % 3 : position % 3;
+				CHECK(*it == tiles[platform * 3 + tile]);
+				CHECK(layout.GetBuiltGfx(*it) == *it);
+			}
+			CHECK(position == tiles.size());
+
+			/* For other sizes the game chooses the tiles, so these are the same as for the default station. */
+			const Layout other{&spec, 4, 4, reverse_tracks, reverse_platforms};
+			const Layout standard{nullptr, 4, 4, reverse_tracks, reverse_platforms};
+			for (auto a = other.begin(), b = standard.begin(); a != other.end(); ++a, ++b) CHECK(*a == *b);
 		}
 	}
 }

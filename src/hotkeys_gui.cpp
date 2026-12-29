@@ -9,6 +9,7 @@
 
 #include "stdafx.h"
 #include "hotkeys_gui.h"
+#include "fontcache.h"
 #include "openttd.h"
 #include "settingentry_gui.h"
 #include "settings_type.h"
@@ -17,6 +18,8 @@
 #include "strings_func.h"
 #include "textbuf_gui.h"
 #include "textfile_type.h"
+#include "core/utf8.hpp"
+#include "video/video_driver.hpp"
 
 #include "widgets/settings_widget.h"
 
@@ -48,7 +51,7 @@ static constexpr std::pair<WindowKeyCodes, StringID> _key_names[] = {
 	{WKC_NUM_ENTER, STR_HOTKEY_KEY_NUMPAD_ENTER},
 };
 
-/** Characters of the keys that are named after the character they type, except for letters and digits. */
+/** Characters of the keys that are named after the character they type with a US keyboard layout, except for letters and digits. */
 static constexpr std::pair<WindowKeyCodes, std::string_view> _key_characters[] = {
 	{WKC_BACKQUOTE, "`"},
 	{WKC_SLASH, "/"},
@@ -73,6 +76,19 @@ static constexpr std::pair<WindowKeyCodes, std::string_view> _numpad_characters[
 };
 
 /**
+ * Check whether we can show the label of a key to the user.
+ * @param label The label, as given by the video driver.
+ * @return True iff there is a label, and the font has all of its characters.
+ */
+static bool CanShowKeyLabel(std::string_view label)
+{
+	FontCache *font = FontCache::Get(FontSize::Normal);
+	return !label.empty() && std::ranges::all_of(Utf8View(label), [font](char32_t c) {
+		return IsValidChar(c, CS_ALPHANUMERAL) && !IsWhitespace(c) && font->MapCharToGlyph(c) != 0;
+	});
+}
+
+/**
  * Get the name of a key.
  * @param key The key, without any modifiers.
  * @return The name to show to the user.
@@ -87,11 +103,17 @@ static std::string GetKeyName(uint8_t key)
 	auto name = std::ranges::find(_key_names, key, &std::pair<WindowKeyCodes, StringID>::first);
 	if (name != std::end(_key_names)) return GetString(name->second);
 
-	auto character = std::ranges::find(_key_characters, key, &std::pair<WindowKeyCodes, std::string_view>::first);
-	if (character != std::end(_key_characters)) return std::string{character->second};
-
 	auto numpad = std::ranges::find(_numpad_characters, key, &std::pair<WindowKeyCodes, std::string_view>::first);
 	if (numpad != std::end(_numpad_characters)) return GetString(STR_HOTKEY_KEY_NUMPAD, std::string{numpad->second});
+
+	/* Digits are also on the numerical keyboard, and with some layouts those above the letters need Shift. So always name those as digit. */
+	if (!IsInsideMM(key, '0', '9' + 1)) {
+		std::string label = VideoDriver::GetInstance()->GetKeyLabel(key);
+		if (CanShowKeyLabel(label)) return label;
+	}
+
+	auto character = std::ranges::find(_key_characters, key, &std::pair<WindowKeyCodes, std::string_view>::first);
+	if (character != std::end(_key_characters)) return std::string{character->second};
 
 	/* What is left are the letters and digits. */
 	return std::string(1, static_cast<char>(key));

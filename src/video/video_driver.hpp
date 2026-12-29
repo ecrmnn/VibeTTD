@@ -110,6 +110,17 @@ public:
 	}
 
 	/**
+	 * Get what is printed on a key that types a character, according to the current keyboard layout.
+	 * Several key codes are named after what the key types with a US keyboard layout, which is not what it types with other layouts.
+	 * @param keycode The key, one of #WindowKeyCodes without modifiers.
+	 * @return The label, or an empty string when it is not known or the key code already tells what the key types.
+	 */
+	virtual std::string GetKeyLabel([[maybe_unused]] uint8_t keycode) const
+	{
+		return {};
+	}
+
+	/**
 	 * Populate all sprites in cache.
 	 */
 	virtual void PopulateSystemSprites() {}

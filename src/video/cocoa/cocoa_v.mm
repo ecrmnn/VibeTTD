@@ -448,6 +448,11 @@ bool VideoDriver_Cocoa::IsKeyDown(uint8_t keycode) const
 	return CocoaIsKeyDown(keycode);
 }
 
+std::string VideoDriver_Cocoa::GetKeyLabel(uint8_t keycode) const
+{
+	return CocoaGetKeyLabel(keycode);
+}
+
 void VideoDriver_Cocoa::InputLoop()
 {
 	NSUInteger cur_mods = [ NSEvent modifierFlags ];

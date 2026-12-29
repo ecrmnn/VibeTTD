@@ -92,6 +92,45 @@ bool CocoaIsKeyDown(uint8_t keycode)
 }
 
 /**
+ * Get what is printed on a key, according to the current keyboard layout. Our key codes are about the position of the key.
+ * @param keycode The key, one of #WindowKeyCodes without modifiers.
+ * @return The label, or an empty string when it is not known.
+ */
+std::string CocoaGetKeyLabel(uint8_t keycode)
+{
+	auto vk = std::ranges::find(_vk_mapping, keycode, &CocoaVkMapping::map_to);
+	if (vk == std::end(_vk_mapping)) return {};
+
+	/* Which of the two possible keys is left of the '1' depends on the shape of the keyboard. */
+	unsigned short raw_key = vk->vk_from;
+	uint8_t keyboard_type = LMGetKbdType();
+	if (keycode == WKC_BACKQUOTE && KBGetLayoutType(keyboard_type) != kKeyboardISO) raw_key = QZ_BACKQUOTE2;
+
+	CFAutoRelease<TISInputSourceRef> source(TISCopyCurrentKeyboardLayoutInputSource());
+	if (!source) return {};
+	CFDataRef layout = static_cast<CFDataRef>(TISGetInputSourceProperty(source.get(), kTISPropertyUnicodeKeyLayoutData));
+	if (layout == nullptr) return {};
+
+	auto translate = [&](UInt32 modifiers) -> NSString * {
+		UInt32 dead_key_state = 0;
+		UniCharCount length = 0;
+		std::array<UniChar, 8> buffer;
+		OSStatus status = UCKeyTranslate(reinterpret_cast<const UCKeyboardLayout *>(CFDataGetBytePtr(layout)), raw_key, kUCKeyActionDisplay,
+				modifiers, keyboard_type, kUCKeyTranslateNoDeadKeysMask, &dead_key_state, buffer.size(), &length, buffer.data());
+		return status == noErr ? [ NSString stringWithCharacters:buffer.data() length:length ] : @"";
+	};
+
+	/* Letters are printed in upper case. Ask the layout for it, as that differs per language. For other keys Shift types something else. */
+	NSString *label = translate(0);
+	NSString *shifted = translate(shiftKey >> 8);
+	if ([ label rangeOfCharacterFromSet:[ NSCharacterSet lowercaseLetterCharacterSet ] ].location != NSNotFound &&
+			[ shifted rangeOfCharacterFromSet:[ NSCharacterSet uppercaseLetterCharacterSet ] ].location != NSNotFound) {
+		label = shifted;
+	}
+	return [ label UTF8String ];
+}
+
+/**
  * Handle a key no longer being held down.
  * @param vk The raw keycode of the released key.
  */

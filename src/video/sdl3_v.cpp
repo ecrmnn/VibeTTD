@@ -464,6 +464,14 @@ bool VideoDriver_SDL_Base::IsKeyDown(uint8_t keycode) const
 	});
 }
 
+std::string VideoDriver_SDL_Base::GetKeyLabel(uint8_t keycode) const
+{
+	/* Our other key codes are about what the key types, and not its position. See ConvertSdlKeyIntoMy. */
+	if (keycode != WKC_BACKQUOTE) return {};
+
+	return SDL_GetKeyName(SDL_GetKeyFromScancode(SDL_SCANCODE_GRAVE, SDL_KMOD_NONE, false));
+}
+
 bool VideoDriver_SDL_Base::PollEvent()
 {
 	SDL_Event ev;

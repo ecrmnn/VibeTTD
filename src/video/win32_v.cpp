@@ -163,6 +163,24 @@ bool VideoDriver_Win32Base::IsKeyDown(uint8_t keycode) const
 	});
 }
 
+std::string VideoDriver_Win32Base::GetKeyLabel(uint8_t keycode) const
+{
+	uint sym = 0;
+	if (keycode == WKC_BACKQUOTE) {
+		sym = MapVirtualKey(SCANCODE_BACKQUOTE, MAPVK_VSC_TO_VK);
+	} else {
+		auto map = std::ranges::find_if(_vk_mapping, [keycode](const Win32VkMapping &map) { return IsInsideBS(keycode, map.map_to, map.vk_count); });
+		if (map != std::end(_vk_mapping)) sym = map->vk_from + (keycode - map->map_to);
+	}
+
+	/* The upper half tells whether it is a dead key, which does not matter here. */
+	wchar_t character = GB(MapVirtualKey(sym, MAPVK_VK_TO_CHAR), 0, 16);
+	if (character == L'\0') return {};
+
+	CharUpperBuff(&character, 1);
+	return FS2OTTD(std::wstring_view(&character, 1));
+}
+
 /**
  * Colour depth to use for fullscreen display modes.
  * @return The colour depth in bits per pixel.

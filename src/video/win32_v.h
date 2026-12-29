@@ -40,6 +40,8 @@ public:
 
 	bool IsKeyDown(uint8_t keycode) const override;
 
+	std::string GetKeyLabel(uint8_t keycode) const override;
+
 	std::vector<int> GetListOfMonitorRefreshRates() override;
 
 protected:

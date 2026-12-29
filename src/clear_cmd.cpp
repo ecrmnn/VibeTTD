@@ -42,6 +42,13 @@ static CommandCost ClearTile_Clear(TileIndex tile, DoCommandFlags flags)
 	};
 	CommandCost price(ExpensesType::Construction);
 
+	if (IsUndergroundTile(tile)) {
+		/* This is solid rock. Making room in it is only possible, and paid for, by building something. */
+		if (!flags.Test(DoCommandFlag::Auto)) return CommandCost(STR_ERROR_ALREADY_SOLID_ROCK);
+		price.AddCost(_price[Price::BuildTunnel]);
+		return price;
+	}
+
 	ClearGround ground = GetClearGround(tile);
 	uint8_t density = GetClearDensity(tile);
 	if (IsSnowTile(tile)) {

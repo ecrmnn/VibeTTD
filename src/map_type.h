@@ -39,6 +39,8 @@ static const uint MAX_MAP_SIZE_BITS = 12;                      ///< Maximal size
 static const uint MIN_MAP_SIZE      = 1U << MIN_MAP_SIZE_BITS; ///< Minimal map size = 64
 static const uint MAX_MAP_SIZE      = 1U << MAX_MAP_SIZE_BITS; ///< Maximal map size = 4096
 
+static const uint MAP_LAYERS = 2; ///< Number of layers of the map: the surface and the underground.
+
 /** Argument for CmdLevelLand describing what to do. */
 enum class LevelMode : uint8_t {
 	Level, ///< Level the land.

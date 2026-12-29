@@ -384,7 +384,7 @@ static void AnimateTile_Town(TileIndex tile)
 static bool IsCloseToTown(TileIndex tile, uint dist)
 {
 	if (_town_kdtree.Count() == 0) return false;
-	Town *t = Town::Get(_town_kdtree.FindNearest(TileX(tile), TileY(tile)));
+	Town *t = Town::Get(_town_kdtree.FindNearest(TileX(tile), TileSurfaceY(tile)));
 	return DistanceManhattan(tile, t->xy) < dist;
 }
 
@@ -4037,7 +4037,7 @@ Town *CalcClosestTownFromTile(TileIndex tile, uint threshold)
 {
 	if (Town::GetNumItems() == 0) return nullptr;
 
-	TownID tid = _town_kdtree.FindNearest(TileX(tile), TileY(tile));
+	TownID tid = _town_kdtree.FindNearest(TileX(tile), TileSurfaceY(tile));
 	Town *town = Town::Get(tid);
 	if (DistanceManhattan(tile, town->xy) < threshold) return town;
 	return nullptr;

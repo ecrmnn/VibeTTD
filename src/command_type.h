@@ -424,6 +424,7 @@ enum class CommandFlag : uint8_t {
 	StrCtrl, ///< the command's string may contain control strings
 	NoEst, ///< the command is never estimated.
 	Location, ///< the command has implicit location argument.
+	Underground, ///< Allow this command also on underground tiles.
 };
 
 /** Bitset of \c CommandFlag elements. */

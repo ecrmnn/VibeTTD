@@ -414,7 +414,7 @@ TileIndex GetNearbyTile(uint8_t parameter, TileIndex tile, bool signed_offsets, 
 	if (axis == Axis::Y) std::swap(x, y);
 
 	/* Make sure we never roam outside of the map, better wrap in that case */
-	return Map::WrapToMap(tile + TileDiffXY(x, y));
+	return Map::WrapToLayer(tile, TileDiffXY(x, y));
 }
 
 /**

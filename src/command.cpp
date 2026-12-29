@@ -188,6 +188,32 @@ void CommandHelperBase::InternalDoAfter(CommandCost &res, DoCommandFlags flags, 
 }
 
 /**
+ * Check whether a tile is within the bounds a command may be executed on.
+ * @param tile The tile the command is for. Tile 0 is used by commands that are not about a tile.
+ * @param all_tiles Whether TileType::Void tiles are allowed.
+ * @return \c true iff the command may be executed for the tile.
+ */
+bool CommandHelperBase::InternalIsTileAllowed(TileIndex tile, bool all_tiles)
+{
+	if (tile == 0) return true;
+	if (tile >= Map::TotalSize()) return false;
+	return all_tiles || IsValidTile(tile);
+}
+
+/**
+ * Check whether a command may be executed on the layer of the map a tile is on.
+ * @param tile The tile the command is for.
+ * @param flags The flags of the command.
+ * @return Success when the tile is on the surface, or when the command can handle underground tiles. An error otherwise.
+ */
+CommandCost CheckCommandLayer(TileIndex tile, CommandFlags flags)
+{
+	/* For commands with a location, the tile only tells where to show errors and costs. */
+	if (!IsUndergroundTile(tile) || flags.Any({CommandFlag::Underground, CommandFlag::Location})) return CommandCost();
+	return CommandCost(STR_ERROR_CAN_T_DO_UNDERGROUND);
+}
+
+/**
  * Decide what to do with the command depending on current game state.
  * @param cmd Command to execute.
  * @param flags Command flags.

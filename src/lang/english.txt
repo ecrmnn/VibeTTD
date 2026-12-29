@@ -5419,6 +5419,8 @@ STR_ERROR_TREE_PLANT_LIMIT_REACHED                              :tree planting l
 STR_ERROR_NAME_MUST_BE_UNIQUE                                   :name must be unique
 STR_ERROR_GENERIC_OBJECT_IN_THE_WAY                             :{STRING} in the way
 STR_ERROR_NOT_ALLOWED_WHILE_PAUSED                              :not allowed while paused
+STR_ERROR_CAN_T_DO_UNDERGROUND                                  :not possible underground
+STR_ERROR_ALREADY_SOLID_ROCK                                    :there is nothing but solid rock
 
 # Local authority errors
 STR_ERROR_LOCAL_AUTHORITY_REFUSES_TO_ALLOW_THIS                 :{TOWN} local authority refuses to allow this

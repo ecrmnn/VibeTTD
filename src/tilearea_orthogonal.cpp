@@ -20,8 +20,9 @@
  */
 OrthogonalTileArea::OrthogonalTileArea(TileIndex start, TileIndex end)
 {
-	assert(start < Map::Size());
-	assert(end < Map::Size());
+	assert(start < Map::TotalSize());
+	assert(end < Map::TotalSize());
+	assert(IsUndergroundTile(start) == IsUndergroundTile(end));
 
 	uint sx = TileX(start);
 	uint sy = TileY(start);
@@ -111,7 +112,7 @@ bool OrthogonalTileArea::Contains(TileIndex tile) const
 }
 
 /**
- * Expand a tile area by rad tiles in each direction, keeping within map bounds.
+ * Expand a tile area by rad tiles in each direction, keeping within the bounds of its map layer.
  * @param rad Number of tiles to expand
  * @return The OrthogonalTileArea.
  */
@@ -121,9 +122,9 @@ OrthogonalTileArea &OrthogonalTileArea::Expand(int rad)
 	int y = TileY(this->tile);
 
 	int sx = std::max<int>(x - rad, 0);
-	int sy = std::max<int>(y - rad, 0);
+	int sy = std::max<int>(y - rad, LayerMinY(y));
 	int ex = std::min<int>(x + this->w + rad, Map::SizeX());
-	int ey = std::min<int>(y + this->h + rad, Map::SizeY());
+	int ey = std::min<int>(y + this->h + rad, LayerMaxY(y) + 1);
 
 	this->tile = TileXY(sx, sy);
 	this->w = ex - sx;
@@ -136,7 +137,7 @@ OrthogonalTileArea &OrthogonalTileArea::Expand(int rad)
  */
 void OrthogonalTileArea::ClampToMap()
 {
-	assert(this->tile < Map::Size());
+	assert(this->tile < Map::TotalSize());
 	this->w = std::min<int>(this->w, Map::SizeX() - TileX(this->tile));
-	this->h = std::min<int>(this->h, Map::SizeY() - TileY(this->tile));
+	this->h = std::min<int>(this->h, Map::SizeY() - TileSurfaceY(this->tile));
 }

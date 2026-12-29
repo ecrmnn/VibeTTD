@@ -929,7 +929,7 @@ bool AfterLoadGame()
 		}
 	}
 
-	for (const auto t : Map::Iterate()) {
+	for (const auto t : Map::IterateAll()) {
 		switch (GetTileType(t)) {
 			case TileType::Station: {
 				BaseStation *bst = BaseStation::GetByTile(t);
@@ -938,7 +938,7 @@ bool AfterLoadGame()
 				if (!IsBuoy(t) && bst->owner != GetTileOwner(t)) SlErrorCorrupt("Wrong owner for station tile");
 
 				/* Set up station spread */
-				bst->spread.Add(t);
+				bst->spread.Add(SurfaceTile(t));
 
 				/* Waypoints don't have road stops/oil rigs in the old format */
 				if (!Station::IsExpected(bst)) break;

@@ -33,6 +33,9 @@ extern StationKdtree _station_kdtree;
 template <typename Func>
 void ForAllStationsRadius(TileIndex center, uint radius, Func func)
 {
+	/* The signs are always on the surface. */
+	center = SurfaceTile(center);
+
 	uint16_t x1, y1, x2, y2;
 	x1 = (uint16_t)std::max<int>(0, TileX(center) - radius);
 	x2 = (uint16_t)std::min<int>(TileX(center) + radius + 1, Map::SizeX());

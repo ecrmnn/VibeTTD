@@ -426,7 +426,10 @@ bool ScriptObject::ScriptDoCommandHelper<Tcmd, Tret(*)(DoCommandFlags, Targs...)
 	}
 
 	/* Do not even think about executing out-of-bounds tile-commands. */
-	if (tile != 0 && (tile >= Map::Size() || (!IsValidTile(tile) && !GetCommandFlags<Tcmd>().Test(CommandFlag::AllTiles)))) return false;
+	if (tile != 0 && (tile >= Map::TotalSize() || (!IsValidTile(tile) && !GetCommandFlags<Tcmd>().Test(CommandFlag::AllTiles)))) return false;
+	if (CommandCost res = ::CheckCommandLayer(tile, GetCommandFlags<Tcmd>()); res.Failed()) {
+		return ScriptObject::DoCommandProcessResult(res, callback, estimate_only, asynchronous);
+	}
 
 	/* Only set ClientID parameters when the command does not come from the network. */
 	if constexpr (::GetCommandFlags<Tcmd>().Test(CommandFlag::ClientID)) ScriptObjectInternal::SetClientIds(args, std::index_sequence_for<Targs...>{});

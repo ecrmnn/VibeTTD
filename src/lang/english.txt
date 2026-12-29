@@ -382,7 +382,7 @@ STR_GOTO_ORDER_VIEW                                             :{BLACK}Orders
 STR_GOTO_ORDER_VIEW_TOOLTIP                                     :{BLACK}Open the order view
 
 # Tooltips for the main toolbar
-###length 31
+###length 33
 STR_TOOLBAR_TOOLTIP_PAUSE_GAME                                  :{BLACK}Pause game
 STR_TOOLBAR_TOOLTIP_FORWARD                                     :{BLACK}Fast forward the game
 STR_TOOLBAR_TOOLTIP_OPTIONS                                     :{BLACK}Options and settings
@@ -404,6 +404,8 @@ STR_TOOLBAR_TOOLTIP_DISPLAY_LIST_OF_COMPANY_SHIPS               :{BLACK}Open lis
 STR_TOOLBAR_TOOLTIP_DISPLAY_LIST_OF_COMPANY_AIRCRAFT            :{BLACK}Open list of company's aircraft. Ctrl+Click to show or hide vehicle groups, opposite of the chosen setting
 STR_TOOLBAR_TOOLTIP_ZOOM_THE_VIEW_IN                            :{BLACK}Zoom in
 STR_TOOLBAR_TOOLTIP_ZOOM_THE_VIEW_OUT                           :{BLACK}Zoom out
+STR_TOOLBAR_TOOLTIP_ROTATE_THE_VIEW_LEFT                        :{BLACK}Rotate the view to the left
+STR_TOOLBAR_TOOLTIP_ROTATE_THE_VIEW_RIGHT                       :{BLACK}Rotate the view to the right
 STR_TOOLBAR_TOOLTIP_BUILD_RAILROAD_TRACK                        :{BLACK}Build railway infrastructure
 STR_TOOLBAR_TOOLTIP_BUILD_ROADS                                 :{BLACK}Build road infrastructure
 STR_TOOLBAR_TOOLTIP_BUILD_TRAMWAYS                              :{BLACK}Build tramway infrastructure
@@ -2407,6 +2409,8 @@ STR_HOTKEY_SHIP_LIST                                            :Ship list
 STR_HOTKEY_AIRCRAFT_LIST                                        :Aircraft list
 STR_HOTKEY_ZOOM_IN                                              :Zoom in
 STR_HOTKEY_ZOOM_OUT                                             :Zoom out
+STR_HOTKEY_ROTATE_LEFT                                          :Rotate view left
+STR_HOTKEY_ROTATE_RIGHT                                         :Rotate view right
 STR_HOTKEY_RAIL_TOOLBAR                                         :Railway construction
 STR_HOTKEY_ROAD_TOOLBAR                                         :Road construction
 STR_HOTKEY_TRAM_TOOLBAR                                         :Tramway construction

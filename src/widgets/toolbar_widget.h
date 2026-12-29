@@ -34,6 +34,8 @@ enum ToolbarNormalWidgets : WidgetID {
 	WID_TN_AIRCRAFT,     ///< Aircraft menu.
 	WID_TN_ZOOM_IN,       ///< Zoom in the main viewport.
 	WID_TN_ZOOM_OUT,      ///< Zoom out the main viewport.
+	WID_TN_ROTATE_LEFT,   ///< Turn the view counter-clockwise.
+	WID_TN_ROTATE_RIGHT,  ///< Turn the view clockwise.
 	WID_TN_BUILDING_TOOLS_START, ///< Helper for the offset of the building tools
 	WID_TN_RAILS         = WID_TN_BUILDING_TOOLS_START, ///< Rail building menu.
 	WID_TN_ROADS,         ///< Road building menu.
@@ -61,6 +63,8 @@ enum ToolbarEditorWidgets : WidgetID {
 	WID_TE_SMALL_MAP,     ///< Small map menu.
 	WID_TE_ZOOM_IN,       ///< Zoom in the main viewport.
 	WID_TE_ZOOM_OUT,      ///< Zoom out the main viewport.
+	WID_TE_ROTATE_LEFT,   ///< Turn the view counter-clockwise.
+	WID_TE_ROTATE_RIGHT,  ///< Turn the view clockwise.
 	WID_TE_LAND_GENERATE, ///< Land generation.
 	WID_TE_TOWN_GENERATE, ///< Town building window.
 	WID_TE_INDUSTRY,      ///< Industry building window.

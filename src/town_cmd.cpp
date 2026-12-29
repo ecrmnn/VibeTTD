@@ -251,6 +251,10 @@ static void TownDrawHouseLift(TileIndex tile)
 	AddChildSpriteScreen(SPR_LIFT, PAL_NONE, 14, 60 - GetLiftPosition(tile));
 }
 
+/**
+ * Function to draw the animated parts of a house, on top of its building.
+ * @param tile The tile of the house.
+ */
 typedef void TownDrawTileProc(TileIndex tile);
 static TownDrawTileProc * const _town_draw_tile_procs[1] = {
 	TownDrawHouseLift

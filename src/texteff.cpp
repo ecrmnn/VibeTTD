@@ -55,7 +55,7 @@ static std::vector<TextEffect> _text_effects; ///< Text effects are stored there
  * @param z World Z position of the text.
  * @param duration How long to show the text, for #TextEffectMode::Rising.
  * @param mode How the text behaves.
- * @return Reference to the text, or #INVALID_TE_ID if it could not be added.
+ * @return Reference to the text, or \c INVALID_TE_ID if it could not be added.
  */
 TextEffectID AddTextEffect(EncodedString &&msg, int x, int y, int z, uint8_t duration, TextEffectMode mode)
 {

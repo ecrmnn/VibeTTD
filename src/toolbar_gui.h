@@ -36,8 +36,8 @@ enum MainToolbarHotkeys : int32_t {
 	MTHK_AIRCRAFT_LIST,
 	MTHK_ZOOM_IN,
 	MTHK_ZOOM_OUT,
-	MTHK_ROTATE_LEFT,
-	MTHK_ROTATE_RIGHT,
+	MTHK_ROTATE_LEFT, ///< Turn the view counter-clockwise.
+	MTHK_ROTATE_RIGHT, ///< Turn the view clockwise.
 	MTHK_BUILD_RAIL,
 	MTHK_BUILD_ROAD,
 	MTHK_BUILD_TRAM,

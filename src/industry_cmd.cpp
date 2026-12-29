@@ -327,6 +327,10 @@ TileIndex GetIndustryTileInView(TileIndex tile)
 	return tile;
 }
 
+/**
+ * Draw the moving sieve, the clouds and the pile of sugar of a sugar mine.
+ * @param tile The industry tile whose state to show.
+ */
 static void IndustryDrawSugarMine(TileIndex tile)
 {
 	if (!IsIndustryCompleted(tile)) return;
@@ -345,6 +349,10 @@ static void IndustryDrawSugarMine(TileIndex tile)
 	}
 }
 
+/**
+ * Draw the moving shovel and the toffee of a toffee quarry.
+ * @param tile The industry tile whose state to show.
+ */
 static void IndustryDrawToffeeQuarry(TileIndex tile)
 {
 	uint8_t x = 0;
@@ -360,6 +368,10 @@ static void IndustryDrawToffeeQuarry(TileIndex tile)
 	AddChildSpriteScreen(SPR_IT_TOFFEE_QUARRY_TOFFEE, PAL_NONE, 6, 14);
 }
 
+/**
+ * Draw the rising bubble and the spring of a bubble generator.
+ * @param tile The industry tile whose state to show.
+ */
 static void IndustryDrawBubbleGenerator(TileIndex tile)
 {
 	if (IsIndustryCompleted(tile)) {
@@ -368,6 +380,10 @@ static void IndustryDrawBubbleGenerator(TileIndex tile)
 	AddChildSpriteScreen(SPR_IT_BUBBLE_GENERATOR_SPRING, PAL_NONE, 3, 67);
 }
 
+/**
+ * Draw the clay, the robot and the stamp of a toy factory.
+ * @param tile The industry tile whose state to show.
+ */
 static void IndustryDrawToyFactory(TileIndex tile)
 {
 	const DrawIndustryAnimationStruct *d = &_industry_anim_offs_toys[GetAnimationFrame(tile)];
@@ -384,6 +400,10 @@ static void IndustryDrawToyFactory(TileIndex tile)
 	AddChildSpriteScreen(SPR_IT_TOY_FACTORY_STAMP_HOLDER, PAL_NONE, 0, 42);
 }
 
+/**
+ * Draw the sparks at the transformers of a power station.
+ * @param tile The industry tile whose state to show.
+ */
 static void IndustryDrawCoalPlantSparks(TileIndex tile)
 {
 	if (IsIndustryCompleted(tile)) {
@@ -399,6 +419,10 @@ static void IndustryDrawCoalPlantSparks(TileIndex tile)
 	}
 }
 
+/**
+ * Function to draw the animated parts of an industry tile, on top of its building.
+ * @param tile The industry tile whose state to show.
+ */
 typedef void IndustryDrawTileProc(TileIndex tile);
 static IndustryDrawTileProc * const _industry_draw_tile_procs[5] = {
 	IndustryDrawSugarMine,

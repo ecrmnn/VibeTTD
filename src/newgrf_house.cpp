@@ -480,6 +480,14 @@ uint16_t GetHouseCallback(CallbackID callback, uint32_t param1, uint32_t param2,
 	return object.ResolveCallback(regs100);
 }
 
+/**
+ * Draw the sprites of a house tile with NewGRF graphics.
+ * @param ti The tile to draw on.
+ * @param dts The sprites to draw.
+ * @param stage The building stage to draw.
+ * @param house_id The type of the house tile whose graphics to draw.
+ * @param part The tile of the same house whose graphics to draw.
+ */
 static void DrawTileLayout(const TileInfo *ti, const DrawTileSpriteSpan &dts, uint8_t stage, HouseID house_id, TileIndex part)
 {
 	const HouseSpec *hs = HouseSpec::Get(house_id);

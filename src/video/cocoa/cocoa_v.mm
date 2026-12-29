@@ -43,7 +43,6 @@
 
 bool _cocoa_video_started = false; ///< Is the Cocoa video driver running.
 static Palette _local_palette; ///< Current palette to use for drawing.
-extern bool _tab_is_down; ///< Is tab button pressed.
 
 
 /** List of common display/window sizes. */
@@ -441,6 +440,11 @@ bool VideoDriver_Cocoa::PollEvent()
 	return true;
 }
 
+bool VideoDriver_Cocoa::IsKeyDown(uint8_t keycode) const
+{
+	return CocoaIsKeyDown(keycode);
+}
+
 void VideoDriver_Cocoa::InputLoop()
 {
 	NSUInteger cur_mods = [ NSEvent modifierFlags ];
@@ -449,8 +453,6 @@ void VideoDriver_Cocoa::InputLoop()
 
 	_input_pressed.Set(ControlInput::Ctrl, (cur_mods & ( _settings_client.gui.right_mouse_btn_emulation != RMBE_CONTROL ? NSEventModifierFlagControl : NSEventModifierFlagCommand)) != 0);
 	_input_pressed.Set(ControlInput::Shift, (cur_mods & NSEventModifierFlagShift) != 0);
-
-	this->fast_forward_key_pressed = _tab_is_down;
 
 	if (old_ctrl_pressed != IsCtrlPressed()) HandleCtrlChanged();
 }

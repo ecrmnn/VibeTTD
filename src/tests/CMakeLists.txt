@@ -15,6 +15,7 @@ add_test_files(
     string_consumer.cpp
     string_inplace.cpp
     string_func.cpp
+    test_hotkeys.cpp
     test_main.cpp
     test_network_crypto.cpp
     test_script_admin.cpp

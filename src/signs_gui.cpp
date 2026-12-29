@@ -327,8 +327,8 @@ struct SignListWindow : Window, SignList {
 		return w->OnHotkey(hotkey);
 	}
 
-	static inline HotkeyList hotkeys{"signlist", {
-		Hotkey('F', "focus_filter_box", WID_SIL_FILTER_TEXT),
+	static inline HotkeyList hotkeys{"signlist", STR_HOTKEYS_SIGN_LIST, {}, {
+		Hotkey('F', "focus_filter_box", STR_HOTKEY_FOCUS_FILTER, WID_SIL_FILTER_TEXT),
 	}, SignListGlobalHotkeys};
 };
 

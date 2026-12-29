@@ -49,6 +49,7 @@ extern NSString *OTTDMainLaunchGameEngine;
 - (BOOL)windowShouldClose:(id)sender;
 - (void)windowDidEnterFullScreen:(NSNotification *)aNotification;
 - (void)windowDidChangeBackingProperties:(NSNotification *)notification;
+- (void)windowDidResignKey:(NSNotification *)notification;
 - (NSApplicationPresentationOptions)window:(NSWindow *)window willUseFullScreenPresentationOptions:(NSApplicationPresentationOptions)proposedOptions;
 @end
 
@@ -57,5 +58,6 @@ extern bool _allow_hidpi_window;
 
 bool CocoaSetupApplication();
 void CocoaExitApplication();
+bool CocoaIsKeyDown(uint8_t keycode);
 
 #endif /* COCOA_WND_H */

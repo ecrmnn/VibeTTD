@@ -31,6 +31,8 @@ public:
 
 	void ClaimMousePointer() override;
 
+	bool IsKeyDown(uint8_t keycode) const override;
+
 	std::vector<int> GetListOfMonitorRefreshRates() override;
 
 	std::string_view GetName() const override { return "allegro"; }

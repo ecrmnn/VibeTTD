@@ -11,30 +11,55 @@
 #define HOTKEYS_H
 
 #include "core/enum_type.hpp"
+#include "strings_type.h"
 #include "window_type.h"
 
 /**
- * All data for a single hotkey. The name (for saving/loading a configfile),
- * a list of keycodes and a number to help identifying this hotkey.
+ * All data for a single hotkey. The name (for saving/loading a configfile), the
+ * description (for showing it to the user), a list of keycodes and a number to
+ * help identifying this hotkey.
  */
 struct Hotkey {
-	Hotkey(uint16_t default_keycode, const std::string &name, int num);
-	Hotkey(const std::vector<uint16_t> &default_keycodes, const std::string &name, int num);
+	Hotkey(uint16_t default_keycode, const std::string &name, StringID description, int num, int description_param = 0);
+	Hotkey(const std::vector<uint16_t> &default_keycodes, const std::string &name, StringID description, int num, int description_param = 0);
 
-	/** @copydoc Hotkey(uint16_t, const std::string &, int) */
+	/** @copydoc Hotkey(uint16_t, const std::string &, StringID, int, int) */
 	template <typename EnumType> requires is_scoped_enum_v<EnumType>
-	Hotkey(uint16_t default_keycode, const std::string &name, EnumType num) : Hotkey(default_keycode, name, to_underlying(num)) {}
+	Hotkey(uint16_t default_keycode, const std::string &name, StringID description, EnumType num) : Hotkey(default_keycode, name, description, to_underlying(num)) {}
 
-	/** @copydoc Hotkey(const std::vector<uint16_t> &, const std::string &, int) */
+	/** @copydoc Hotkey(const std::vector<uint16_t> &, const std::string &, StringID, int, int) */
 	template <typename EnumType> requires is_scoped_enum_v<EnumType>
-	Hotkey(const std::vector<uint16_t> &default_keycodes, const std::string &name, EnumType num) : Hotkey(default_keycodes, name, to_underlying(num)) {}
+	Hotkey(const std::vector<uint16_t> &default_keycodes, const std::string &name, StringID description, EnumType num) : Hotkey(default_keycodes, name, description, to_underlying(num)) {}
+
+	std::string GetDescription() const;
 
 	void AddKeycode(uint16_t keycode);
+	void RemoveKeycode(uint16_t keycode);
+	void ReplaceKeycode(uint16_t old_keycode, uint16_t new_keycode);
+	void ResetToDefault();
 
-	const std::string name;
-	int num;
-	std::set<uint16_t> keycodes;
+	/**
+	 * Is this hotkey bound to exactly the keycodes it is bound to by default?
+	 * @return True iff the user did not change this hotkey.
+	 */
+	bool IsDefault() const { return this->keycodes == this->default_keycodes; }
+
+	const std::string name; ///< Name in the config file.
+	const StringID description; ///< What the hotkey does, for showing to the user.
+	const int description_param; ///< Parameter for #description, for those descriptions that need one.
+	int num; ///< Number of this hotkey, unique within the hotkey list.
+	std::set<uint16_t> keycodes; ///< Keycodes the hotkey is currently bound to.
+	std::set<uint16_t> default_keycodes; ///< Keycodes the hotkey is bound to by default.
 };
+
+/** Properties of a #HotkeyList that determine when its hotkeys are active. */
+enum class HotkeyListFlag : uint8_t {
+	AlwaysActive, ///< Active regardless of which windows are open. Hotkeys in other lists need their window to be open, unless bound with #WKC_GLOBAL_HOTKEY.
+	HeldDown, ///< Active for as long as the key is held down, regardless of the modifiers. See #IsHotkeyHeld.
+	GameOnly, ///< Never active in the scenario editor.
+	EditorOnly, ///< Only active in the scenario editor.
+};
+using HotkeyListFlags = EnumBitSet<HotkeyListFlag, uint8_t>; ///< Bitset of the #HotkeyListFlag elements.
 
 struct IniFile;
 
@@ -44,7 +69,7 @@ struct IniFile;
 struct HotkeyList {
 	typedef EventState (*GlobalHotkeyHandlerFunc)(int hotkey);
 
-	HotkeyList(const std::string &ini_group, const std::vector<Hotkey> &items, GlobalHotkeyHandlerFunc global_hotkey_handler = nullptr);
+	HotkeyList(const std::string &ini_group, StringID title, HotkeyListFlags flags, const std::vector<Hotkey> &items, GlobalHotkeyHandlerFunc global_hotkey_handler = nullptr);
 	~HotkeyList();
 
 	void Load(const IniFile &ini);
@@ -52,6 +77,17 @@ struct HotkeyList {
 
 	int CheckMatch(uint16_t keycode, bool global_only = false) const;
 
+	/**
+	 * Get all hotkeys in this list.
+	 * @return The hotkeys.
+	 */
+	std::span<Hotkey> GetHotkeys() { return this->items; }
+
+	/** @copydoc GetHotkeys() */
+	std::span<const Hotkey> GetHotkeys() const { return this->items; }
+
+	const StringID title; ///< Where the hotkeys can be used, for showing to the user.
+	const HotkeyListFlags flags; ///< When the hotkeys are active.
 	GlobalHotkeyHandlerFunc global_hotkey_handler;
 private:
 	const std::string ini_group;
@@ -65,12 +101,45 @@ private:
 	HotkeyList(const HotkeyList &other);
 };
 
+/** Hotkeys that do something for as long as their key is held down. */
+enum class HeldHotkey : uint8_t {
+	ScrollLeft, ///< Scroll the main viewport to the left.
+	ScrollUp, ///< Scroll the main viewport up.
+	ScrollRight, ///< Scroll the main viewport to the right.
+	ScrollDown, ///< Scroll the main viewport down.
+	FastForward, ///< Fast forward the game.
+};
+
+/** A hotkey together with the list it is in. */
+struct HotkeyReference {
+	const HotkeyList *list; ///< The list with the hotkey.
+	const Hotkey *hotkey; ///< The hotkey itself.
+};
+
 bool IsQuitKey(uint16_t keycode);
+bool IsFullscreenKey(uint16_t keycode);
 
 void LoadHotkeysFromConfig();
 void SaveHotkeysToConfig();
 
+std::span<HotkeyList * const> GetHotkeyLists();
+std::vector<HotkeyReference> FindConflictingHotkeys(const HotkeyList &list, const Hotkey &hotkey, uint16_t keycode);
+std::vector<HotkeyReference> UnbindConflictingHotkeys(const HotkeyList &list, const Hotkey &hotkey, uint16_t keycode);
+
 void HandleGlobalHotkeys(char32_t key, uint16_t keycode);
+bool IsHotkeyHeld(HeldHotkey hotkey);
+
+/**
+ * Callback for when the user pressed the key to bind a hotkey to.
+ * @param keycode The pressed key, including modifiers.
+ */
+using HotkeyCaptureCallback = std::function<void(uint16_t keycode)>;
+
+void StartHotkeyCapture(HotkeyCaptureCallback &&callback);
+void StopHotkeyCapture();
+bool IsCapturingHotkey();
+bool HandleHotkeyCapture(uint16_t keycode);
+void UpdateHotkeyCapture();
 
 static constexpr int SPECIAL_HOTKEY_BIT = 30; ///< Bit which denotes that hotkey isn't bound to UI button.
 

@@ -100,6 +100,16 @@ public:
 	}
 
 	/**
+	 * Check whether a key is currently held down.
+	 * @param keycode The key to check, one of #WindowKeyCodes without modifiers.
+	 * @return True iff the key is down.
+	 */
+	virtual bool IsKeyDown([[maybe_unused]] uint8_t keycode) const
+	{
+		return false;
+	}
+
+	/**
 	 * Populate all sprites in cache.
 	 */
 	virtual void PopulateSystemSprites() {}
@@ -378,7 +388,6 @@ protected:
 
 	const bool uses_hardware_acceleration; ///< Whether hardware acceleration is used or not.
 	const bool supports_animation_buffer; ///< Whether this driver supports hardware accelerated animation.
-	bool fast_forward_key_pressed = false; ///< The fast-forward key is being pressed.
 	bool fast_forward_via_key = false; ///< The fast-forward was enabled by key press.
 	bool is_game_threaded = true; ///< Whether the game is allowed to use threads; cleared in the driver implementation constructors if required.
 

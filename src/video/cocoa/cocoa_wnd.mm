@@ -30,6 +30,7 @@
 #include "../../settings_type.h"
 #include "../../string_func.h"
 #include "../../gfx_func.h"
+#include "../../hotkeys.h"
 #include "../../window_func.h"
 #include "../../window_gui.h"
 #include "../../spritecache.h"
@@ -74,11 +75,21 @@ bool _allow_hidpi_window = true; ///< Storage for allow_hidpi setting. If true r
 /** Name of notification observer used to restart the game loop if necessary. */
 NSString *OTTDMainLaunchGameEngine = @"ottdmain_launch_game_engine";
 
-bool _tab_is_down; ///< Is tab button pressed.
+static std::bitset<128> _keys_down; ///< Which keys, by raw keycode, are held down.
 
 static bool _cocoa_video_dialog = false; ///< True iff inside the scope of CocoaDialog method.
 static OTTDMain *_ottd_main; ///< App delegate instance of OTTDMain.
 
+
+/**
+ * Check whether a key is currently held down.
+ * @param keycode The key to check, one of #WindowKeyCodes without modifiers.
+ * @return True iff the key is down.
+ */
+bool CocoaIsKeyDown(uint8_t keycode)
+{
+	return std::ranges::any_of(_vk_mapping, [keycode](const CocoaVkMapping &map) { return map.map_to == keycode && _keys_down.test(map.vk_from); });
+}
 
 /**
  * Count the number of UTF-16 code points in a range of an UTF-8 string.
@@ -860,22 +871,9 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
 - (BOOL)internalHandleKeycode:(unsigned short)keycode unicode:(char32_t)unicode pressed:(BOOL)down modifiers:(NSUInteger)modifiers
 {
 	switch (keycode) {
-		case QZ_UP: _dirkeys.Set(DirectionKey::Up, down); break;
-		case QZ_DOWN: _dirkeys.Set(DirectionKey::Down, down); break;
-		case QZ_LEFT: _dirkeys.Set(DirectionKey::Left, down); break;
-		case QZ_RIGHT: _dirkeys.Set(DirectionKey::Right, down); break;
-
 		case QZ_TAB:
-			_tab_is_down = down;
 			if (down && EditBoxInGlobalFocus()) {
 				HandleKeypress(WKC_TAB, unicode);
-			}
-			break;
-
-		case QZ_RETURN:
-		case QZ_f:
-			if (down && (modifiers & NSEventModifierFlagCommand)) {
-				VideoDriver::GetInstance()->ToggleFullscreen(!_fullscreen);
 			}
 			break;
 
@@ -901,6 +899,13 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
 		if (modifiers & NSEventModifierFlagControl) pressed_key |= (_settings_client.gui.right_mouse_btn_emulation != RMBE_CONTROL ? WKC_CTRL : WKC_META);
 		if (modifiers & NSEventModifierFlagOption)  pressed_key |= WKC_ALT;
 		if (modifiers & NSEventModifierFlagCommand) pressed_key |= (_settings_client.gui.right_mouse_btn_emulation != RMBE_CONTROL ? WKC_META : WKC_CTRL);
+
+		/* The Command key can be set to act as Control, but the default keys for fullscreen are with the actual Command key. */
+		uint32_t command_key = (pressed_key & ~WKC_CTRL) | WKC_META;
+		if (IsFullscreenKey(pressed_key) || ((modifiers & NSEventModifierFlagCommand) && IsFullscreenKey(command_key))) {
+			VideoDriver::GetInstance()->ToggleFullscreen(!_fullscreen);
+			return NO;
+		}
 
 		static bool console = false;
 
@@ -935,6 +940,8 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
  */
 - (void)keyDown:(NSEvent *)event
 {
+	if (event.keyCode < _keys_down.size()) _keys_down.set(event.keyCode);
+
 	/* Quit, hide and minimize */
 	switch (event.keyCode) {
 		case QZ_q:
@@ -968,6 +975,8 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
  */
 - (void)keyUp:(NSEvent *)event
 {
+	if (event.keyCode < _keys_down.size()) _keys_down.reset(event.keyCode);
+
 	/* Quit, hide and minimize */
 	switch (event.keyCode) {
 		case QZ_q:
@@ -996,6 +1005,9 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
 
 	NSUInteger newMods = event.modifierFlags;
 	if (self->_current_mods == newMods) return;
+
+	/* The system does not tell us about keys being released while Command is held. */
+	if (((self->_current_mods ^ newMods) & NSEventModifierFlagCommand) != 0) _keys_down.reset();
 
 	/* Iterate through the bits, testing each against the current modifiers */
 	for (unsigned int i = 0, bit = NSEventModifierFlagCapsLock; bit <= NSEventModifierFlagCommand; bit <<= 1, ++i) {
@@ -1510,6 +1522,15 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
 	driver->AllocateBackingStore();
 
 	if (did_adjust) ReInitAllWindows(true);
+}
+
+/**
+ * The window lost the keyboard focus, so we will not be told about keys being released.
+ * @param notification Notification containing the window object. Exists because the API requires it.
+ */
+- (void)windowDidResignKey:(NSNotification *)notification
+{
+	_keys_down.reset();
 }
 
 /**

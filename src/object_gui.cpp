@@ -374,8 +374,8 @@ public:
 		return w->OnHotkey(hotkey);
 	}
 
-	static inline HotkeyList hotkeys{"buildobject", {
-		Hotkey('F', "focus_filter_box", PCWHK_FOCUS_FILTER_BOX),
+	static inline HotkeyList hotkeys{"buildobject", STR_HOTKEYS_OBJECT, {}, {
+		Hotkey('F', "focus_filter_box", STR_HOTKEY_FOCUS_FILTER, PCWHK_FOCUS_FILTER_BOX),
 	}, BuildObjectGlobalHotkeys};
 };
 

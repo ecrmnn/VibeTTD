@@ -33,7 +33,6 @@
 
 ControlInputs _input_pressed; ///< Control inputs that are currently pressed.
 ControlInputs _input_clicked; ///< Control inputs that have been actioned.
-DirectionKeys _dirkeys; ///< Pressed direction keys.
 bool _fullscreen;
 Support8bpp _support8bpp; ///< State of the support for 8bpp graphics.
 CursorVars _cursor;

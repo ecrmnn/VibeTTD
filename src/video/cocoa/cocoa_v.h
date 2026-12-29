@@ -51,6 +51,8 @@ public:
 
 	void EditBoxLostFocus() override;
 
+	bool IsKeyDown(uint8_t keycode) const override;
+
 	std::vector<int> GetListOfMonitorRefreshRates() override;
 
 	/* --- The following methods should be private, but can't be due to Obj-C limitations. --- */

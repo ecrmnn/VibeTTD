@@ -2036,8 +2036,8 @@ struct BuildVehicleWindow : Window {
 		}
 	}
 
-	static inline HotkeyList hotkeys{"buildvehicle", {
-		Hotkey('F', "focus_filter_box", WID_BV_FILTER),
+	static inline HotkeyList hotkeys{"buildvehicle", STR_HOTKEYS_BUILD_VEHICLE, {}, {
+		Hotkey('F', "focus_filter_box", STR_HOTKEY_FOCUS_FILTER, WID_BV_FILTER),
 	}};
 };
 

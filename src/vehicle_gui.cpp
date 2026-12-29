@@ -3466,8 +3466,8 @@ public:
 		::ShowNewGRFInspectWindow(GetGrfSpecFeature(Vehicle::Get(this->window_number)->type), this->window_number);
 	}
 
-	static inline HotkeyList hotkeys{"vehicleview", {
-		Hotkey('H', "honk", WID_VV_HONK_HORN),
+	static inline HotkeyList hotkeys{"vehicleview", STR_HOTKEYS_VEHICLE_VIEW, {}, {
+		Hotkey('H', "honk", STR_HOTKEY_HONK, WID_VV_HONK_HORN),
 	}};
 };
 

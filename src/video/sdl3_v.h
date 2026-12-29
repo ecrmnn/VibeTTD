@@ -42,6 +42,8 @@ public:
 
 	void EditBoxLostFocus() override;
 
+	bool IsKeyDown(uint8_t keycode) const override;
+
 	std::vector<int> GetListOfMonitorRefreshRates() override;
 
 	std::string_view GetInfoString() const override { return this->driver_info; }

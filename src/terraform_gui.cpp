@@ -412,15 +412,15 @@ struct TerraformToolbarWindow : Window {
 		return w->OnHotkey(hotkey);
 	}
 
-	static inline HotkeyList hotkeys{"terraform", {
-		Hotkey('Q' | WKC_GLOBAL_HOTKEY, "lower", WID_TT_LOWER_LAND),
-		Hotkey('W' | WKC_GLOBAL_HOTKEY, "raise", WID_TT_RAISE_LAND),
-		Hotkey('E' | WKC_GLOBAL_HOTKEY, "level", WID_TT_LEVEL_LAND),
-		Hotkey('D' | WKC_GLOBAL_HOTKEY, "dynamite", WID_TT_DEMOLISH),
-		Hotkey('U', "buyland", WID_TT_BUY_LAND),
-		Hotkey('I', "trees", WID_TT_PLANT_TREES),
-		Hotkey('O', "placesign", WID_TT_PLACE_SIGN),
-		Hotkey('P', "placeobject", WID_TT_PLACE_OBJECT),
+	static inline HotkeyList hotkeys{"terraform", STR_HOTKEYS_LANDSCAPING, HotkeyListFlag::GameOnly, {
+		Hotkey('Q' | WKC_GLOBAL_HOTKEY, "lower", STR_HOTKEY_LOWER_LAND, WID_TT_LOWER_LAND),
+		Hotkey('W' | WKC_GLOBAL_HOTKEY, "raise", STR_HOTKEY_RAISE_LAND, WID_TT_RAISE_LAND),
+		Hotkey('E' | WKC_GLOBAL_HOTKEY, "level", STR_HOTKEY_LEVEL_LAND, WID_TT_LEVEL_LAND),
+		Hotkey('D' | WKC_GLOBAL_HOTKEY, "dynamite", STR_HOTKEY_DEMOLISH, WID_TT_DEMOLISH),
+		Hotkey('U', "buyland", STR_HOTKEY_BUY_LAND, WID_TT_BUY_LAND),
+		Hotkey('I', "trees", STR_HOTKEY_TREES_TOOLBAR, WID_TT_PLANT_TREES),
+		Hotkey('O', "placesign", STR_HOTKEY_PLACE_SIGN, WID_TT_PLACE_SIGN),
+		Hotkey('P', "placeobject", STR_HOTKEY_PLACE_OBJECT, WID_TT_PLACE_OBJECT),
 	}, TerraformToolbarGlobalHotkeys};
 };
 
@@ -859,14 +859,14 @@ struct ScenarioEditorLandscapeGenerationWindow : Window {
 		return w->OnHotkey(hotkey);
 	}
 
-	static inline HotkeyList hotkeys{"terraform_editor", {
-		Hotkey('D' | WKC_GLOBAL_HOTKEY, "dynamite", WID_ETT_DEMOLISH),
-		Hotkey('Q' | WKC_GLOBAL_HOTKEY, "lower", WID_ETT_LOWER_LAND),
-		Hotkey('W' | WKC_GLOBAL_HOTKEY, "raise", WID_ETT_RAISE_LAND),
-		Hotkey('E' | WKC_GLOBAL_HOTKEY, "level", WID_ETT_LEVEL_LAND),
-		Hotkey('R', "rocky", WID_ETT_PLACE_ROCKS),
-		Hotkey('T', "desert", WID_ETT_PLACE_DESERT),
-		Hotkey('O', "object", WID_ETT_PLACE_OBJECT),
+	static inline HotkeyList hotkeys{"terraform_editor", STR_HOTKEYS_EDITOR_LANDSCAPING, HotkeyListFlag::EditorOnly, {
+		Hotkey('D' | WKC_GLOBAL_HOTKEY, "dynamite", STR_HOTKEY_DEMOLISH, WID_ETT_DEMOLISH),
+		Hotkey('Q' | WKC_GLOBAL_HOTKEY, "lower", STR_HOTKEY_LOWER_LAND, WID_ETT_LOWER_LAND),
+		Hotkey('W' | WKC_GLOBAL_HOTKEY, "raise", STR_HOTKEY_RAISE_LAND, WID_ETT_RAISE_LAND),
+		Hotkey('E' | WKC_GLOBAL_HOTKEY, "level", STR_HOTKEY_LEVEL_LAND, WID_ETT_LEVEL_LAND),
+		Hotkey('R', "rocky", STR_HOTKEY_PLACE_ROCKS, WID_ETT_PLACE_ROCKS),
+		Hotkey('T', "desert", STR_HOTKEY_PLACE_DESERT, WID_ETT_PLACE_DESERT),
+		Hotkey('O', "object", STR_HOTKEY_PLACE_OBJECT, WID_ETT_PLACE_OBJECT),
 	}, TerraformToolbarEditorGlobalHotkeys};
 };
 

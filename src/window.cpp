@@ -2732,6 +2732,9 @@ void HandleKeypress(uint keycode, char32_t key)
 	 */
 	if (key == 0 && keycode == 0) return;
 
+	/* The user is choosing a key for a hotkey, so nothing else should react to it. */
+	if (HandleHotkeyCapture(keycode)) return;
+
 	/* Check if the focused window has a focused editbox */
 	if (EditBoxInGlobalFocus()) {
 		/* All input will in this case go to the focused editbox */
@@ -2898,11 +2901,17 @@ static const int8_t scrollamt[16][2] = {
 
 static void HandleKeyScrolling()
 {
+	DirectionKeys dirkeys;
+	dirkeys.Set(DirectionKey::Left, IsHotkeyHeld(HeldHotkey::ScrollLeft));
+	dirkeys.Set(DirectionKey::Up, IsHotkeyHeld(HeldHotkey::ScrollUp));
+	dirkeys.Set(DirectionKey::Right, IsHotkeyHeld(HeldHotkey::ScrollRight));
+	dirkeys.Set(DirectionKey::Down, IsHotkeyHeld(HeldHotkey::ScrollDown));
+
 	/*
 	 * Check that any of the dirkeys is pressed and that the focused window
 	 * doesn't have an edit-box as focused widget.
 	 */
-	if (_dirkeys.Any() && !EditBoxInGlobalFocus()) {
+	if (dirkeys.Any() && !EditBoxInGlobalFocus()) {
 		int factor = IsShiftPressed() ? 50 : 10;
 
 		if (_game_mode != GameMode::Menu && _game_mode != GameMode::Bootstrap) {
@@ -2911,7 +2920,7 @@ static void HandleKeyScrolling()
 			main_window->viewport->CancelFollow(*main_window);
 		}
 
-		ScrollMainViewport(scrollamt[_dirkeys.base()][0] * factor, scrollamt[_dirkeys.base()][1] * factor);
+		ScrollMainViewport(scrollamt[dirkeys.base()][0] * factor, scrollamt[dirkeys.base()][1] * factor);
 	}
 }
 

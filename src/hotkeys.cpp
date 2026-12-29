@@ -13,8 +13,13 @@
 #include "hotkeys.h"
 #include "ini_type.h"
 #include "string_func.h"
+#include "strings_func.h"
+#include "window_func.h"
 #include "window_gui.h"
 #include "core/string_consumer.hpp"
+#include "video/video_driver.hpp"
+
+#include "table/strings.h"
 
 #include "safeguards.h"
 
@@ -25,6 +30,18 @@ std::string _hotkeys_file;
  * This is a pointer to ensure initialisation order with the various static HotkeyList instances.
  */
 static std::vector<HotkeyList*> *_hotkey_lists = nullptr;
+
+/** Hotkeys that do something for as long as their key is held down. @see IsHotkeyHeld */
+static HotkeyList _held_hotkeys{"held", STR_HOTKEYS_HELD, {HotkeyListFlag::AlwaysActive, HotkeyListFlag::HeldDown}, {
+	Hotkey(WKC_LEFT, "scroll_left", STR_HOTKEY_SCROLL_LEFT, HeldHotkey::ScrollLeft),
+	Hotkey(WKC_UP, "scroll_up", STR_HOTKEY_SCROLL_UP, HeldHotkey::ScrollUp),
+	Hotkey(WKC_RIGHT, "scroll_right", STR_HOTKEY_SCROLL_RIGHT, HeldHotkey::ScrollRight),
+	Hotkey(WKC_DOWN, "scroll_down", STR_HOTKEY_SCROLL_DOWN, HeldHotkey::ScrollDown),
+	Hotkey(WKC_TAB, "fast_forward", STR_HOTKEY_HOLD_FAST_FORWARD, HeldHotkey::FastForward),
+}};
+
+static HotkeyCaptureCallback _hotkey_capture; ///< Who to tell about the next key press, if anyone.
+static uint8_t _captured_key = WKC_NONE; ///< The key that was last captured, until it is released.
 
 /** String representation of a keycode */
 struct KeycodeNames {
@@ -47,7 +64,12 @@ static const std::initializer_list<KeycodeNames> _keycode_to_name = {
 	{"PAGEDOWN", WKC_PAGEDOWN},
 	{"END", WKC_END},
 	{"HOME", WKC_HOME},
+	{"LEFT", WKC_LEFT},
+	{"UP", WKC_UP},
+	{"RIGHT", WKC_RIGHT},
+	{"DOWN", WKC_DOWN},
 	{"RETURN", WKC_RETURN},
+	{"TAB", WKC_TAB},
 	{"SPACE", WKC_SPACE},
 	{"F1", WKC_F1},
 	{"F2", WKC_F2},
@@ -215,30 +237,49 @@ std::string SaveKeycodes(const Hotkey &hotkey)
 
 /**
  * Create a new Hotkey object with a single default keycode.
- * @param default_keycode The default keycode for this hotkey.
+ * @param default_keycode The default keycode for this hotkey, or 0 when it is not bound by default.
  * @param name The name of this hotkey.
+ * @param description What this hotkey does.
  * @param num Number of this hotkey, should be unique within the hotkey list.
+ * @param description_param Parameter for the description.
  */
-Hotkey::Hotkey(uint16_t default_keycode, const std::string &name, int num) :
+Hotkey::Hotkey(uint16_t default_keycode, const std::string &name, StringID description, int num, int description_param) :
 	name(name),
+	description(description),
+	description_param(description_param),
 	num(num)
 {
 	if (default_keycode != 0) this->AddKeycode(default_keycode);
+	this->default_keycodes = this->keycodes;
 }
 
 /**
  * Create a new Hotkey object with multiple default keycodes.
  * @param default_keycodes An array of default keycodes terminated with 0.
  * @param name The name of this hotkey.
+ * @param description What this hotkey does.
  * @param num Number of this hotkey, should be unique within the hotkey list.
+ * @param description_param Parameter for the description.
  */
-Hotkey::Hotkey(const std::vector<uint16_t> &default_keycodes, const std::string &name, int num) :
+Hotkey::Hotkey(const std::vector<uint16_t> &default_keycodes, const std::string &name, StringID description, int num, int description_param) :
 	name(name),
+	description(description),
+	description_param(description_param),
 	num(num)
 {
 	for (uint16_t keycode : default_keycodes) {
 		this->AddKeycode(keycode);
 	}
+	this->default_keycodes = this->keycodes;
+}
+
+/**
+ * Get what this hotkey does, for showing to the user.
+ * @return The description in the current language.
+ */
+std::string Hotkey::GetDescription() const
+{
+	return GetString(this->description, this->description_param);
 }
 
 /**
@@ -251,8 +292,44 @@ void Hotkey::AddKeycode(uint16_t keycode)
 	this->keycodes.insert(keycode);
 }
 
-HotkeyList::HotkeyList(const std::string &ini_group, const std::vector<Hotkey> &items, GlobalHotkeyHandlerFunc global_hotkey_handler) :
-	global_hotkey_handler(global_hotkey_handler), ini_group(ini_group), items(items)
+/**
+ * Remove a keycode from this hotkey, both as normal and as global keycode.
+ * @param keycode The keycode to remove.
+ */
+void Hotkey::RemoveKeycode(uint16_t keycode)
+{
+	this->keycodes.erase(keycode & ~WKC_GLOBAL_HOTKEY);
+	this->keycodes.erase(keycode | WKC_GLOBAL_HOTKEY);
+}
+
+/**
+ * Replace a keycode of this hotkey.
+ * @param old_keycode The keycode to remove. Nothing gets removed when the hotkey is not bound to this keycode.
+ * @param new_keycode The keycode to add.
+ */
+void Hotkey::ReplaceKeycode(uint16_t old_keycode, uint16_t new_keycode)
+{
+	this->RemoveKeycode(old_keycode);
+	this->RemoveKeycode(new_keycode); // It might already be bound, with the other global state.
+	this->AddKeycode(new_keycode);
+}
+
+/** Bind this hotkey to its default keycodes, and only those. */
+void Hotkey::ResetToDefault()
+{
+	this->keycodes = this->default_keycodes;
+}
+
+/**
+ * Create and register a list of hotkeys.
+ * @param ini_group The group in the config file to store the hotkeys in.
+ * @param title Where the hotkeys can be used, for showing to the user.
+ * @param flags When the hotkeys are active.
+ * @param items The hotkeys.
+ * @param global_hotkey_handler Function to handle hotkeys with #WKC_GLOBAL_HOTKEY when their window is not open.
+ */
+HotkeyList::HotkeyList(const std::string &ini_group, StringID title, HotkeyListFlags flags, const std::vector<Hotkey> &items, GlobalHotkeyHandlerFunc global_hotkey_handler) :
+	title(title), flags(flags), global_hotkey_handler(global_hotkey_handler), ini_group(ini_group), items(items)
 {
 	if (_hotkey_lists == nullptr) _hotkey_lists = new std::vector<HotkeyList*>();
 	_hotkey_lists->push_back(this);
@@ -367,3 +444,155 @@ void HandleGlobalHotkeys([[maybe_unused]] char32_t key, uint16_t keycode)
 	}
 }
 
+/**
+ * Get all lists of hotkeys in the game.
+ * @return The lists, in no particular order.
+ */
+std::span<HotkeyList * const> GetHotkeyLists()
+{
+	return *_hotkey_lists;
+}
+
+/**
+ * Can one key press be meant for hotkeys from both lists?
+ * Hotkeys of windows intentionally take precedence over other hotkeys while their window is open, so that does not count.
+ * @param list_a The first list.
+ * @param keycode_a The keycode as bound in the first list.
+ * @param list_b The second list.
+ * @param keycode_b The keycode as bound in the second list.
+ * @return True iff the keycodes would get in each other's way.
+ */
+static bool CanHotkeysConflict(const HotkeyList &list_a, uint16_t keycode_a, const HotkeyList &list_b, uint16_t keycode_b)
+{
+	bool is_held_down = list_a.flags.Test(HotkeyListFlag::HeldDown) || list_b.flags.Test(HotkeyListFlag::HeldDown);
+
+	uint16_t ignored = WKC_GLOBAL_HOTKEY;
+	if (is_held_down) ignored |= WKC_SHIFT; // Shift only changes the speed of scrolling.
+	if (((keycode_a ^ keycode_b) & ~ignored) != 0) return false;
+	if (&list_a == &list_b) return true;
+
+	if (list_a.flags.Test(HotkeyListFlag::GameOnly) && list_b.flags.Test(HotkeyListFlag::EditorOnly)) return false;
+	if (list_a.flags.Test(HotkeyListFlag::EditorOnly) && list_b.flags.Test(HotkeyListFlag::GameOnly)) return false;
+
+	/* Windows do not take precedence over held down keys; both happen. */
+	if (is_held_down) return true;
+
+	auto is_always_active = [](const HotkeyList &list, uint16_t keycode) {
+		return list.flags.Test(HotkeyListFlag::AlwaysActive) || (list.global_hotkey_handler != nullptr && (keycode & WKC_GLOBAL_HOTKEY) != 0);
+	};
+	return is_always_active(list_a, keycode_a) && is_always_active(list_b, keycode_b);
+}
+
+/**
+ * Find the other hotkeys that get in the way of a hotkey when they are bound to the same key.
+ * @param list The list with the hotkey.
+ * @param hotkey The hotkey.
+ * @param keycode The keycode the hotkey is, or is going to be, bound to.
+ * @return All conflicting hotkeys.
+ */
+std::vector<HotkeyReference> FindConflictingHotkeys(const HotkeyList &list, const Hotkey &hotkey, uint16_t keycode)
+{
+	std::vector<HotkeyReference> conflicts;
+	for (const HotkeyList *other_list : *_hotkey_lists) {
+		for (const Hotkey &other : other_list->GetHotkeys()) {
+			if (&other == &hotkey) continue;
+			if (std::ranges::any_of(other.keycodes, [&](uint16_t other_keycode) { return CanHotkeysConflict(list, keycode, *other_list, other_keycode); })) {
+				conflicts.emplace_back(other_list, &other);
+			}
+		}
+	}
+	return conflicts;
+}
+
+/**
+ * Unbind a key from all other hotkeys that get in the way of a hotkey. Their other keys remain bound.
+ * @param list The list with the hotkey.
+ * @param hotkey The hotkey.
+ * @param keycode The keycode the hotkey is bound to.
+ * @return All hotkeys that lost a key.
+ */
+std::vector<HotkeyReference> UnbindConflictingHotkeys(const HotkeyList &list, const Hotkey &hotkey, uint16_t keycode)
+{
+	std::vector<HotkeyReference> unbound;
+	for (HotkeyList *other_list : *_hotkey_lists) {
+		for (Hotkey &other : other_list->GetHotkeys()) {
+			if (&other == &hotkey) continue;
+			if (std::erase_if(other.keycodes, [&](uint16_t other_keycode) { return CanHotkeysConflict(list, keycode, *other_list, other_keycode); }) > 0) {
+				unbound.emplace_back(other_list, &other);
+			}
+		}
+	}
+	return unbound;
+}
+
+/**
+ * Check whether the user is holding down the key for a hotkey.
+ * @param hotkey The hotkey to check.
+ * @return True iff (one of) the keys is held down.
+ */
+bool IsHotkeyHeld(HeldHotkey hotkey)
+{
+	if (IsCapturingHotkey()) return false;
+
+	auto hotkeys = _held_hotkeys.GetHotkeys();
+	auto it = std::ranges::find(hotkeys, to_underlying(hotkey), &Hotkey::num);
+	assert(it != std::end(hotkeys));
+
+	return std::ranges::any_of(it->keycodes, [](uint16_t keycode) {
+		uint8_t key = GB(keycode, 0, 8);
+		if (key == _captured_key) return false;
+		/* When typing in an edit box the keys are text, except for tab. */
+		if (key != WKC_TAB && EditBoxInGlobalFocus()) return false;
+		return VideoDriver::GetInstance()->IsKeyDown(key);
+	});
+}
+
+/**
+ * Pass the next key press to a callback, instead of handling it as usual.
+ * @param callback The function to call once, with the pressed key.
+ */
+void StartHotkeyCapture(HotkeyCaptureCallback &&callback)
+{
+	_hotkey_capture = std::move(callback);
+}
+
+/** Go back to handling key presses as usual. */
+void StopHotkeyCapture()
+{
+	_hotkey_capture = nullptr;
+}
+
+/**
+ * Is the next key press going to be captured?
+ * @return True iff there is someone waiting for the next key press.
+ */
+bool IsCapturingHotkey()
+{
+	return _hotkey_capture != nullptr;
+}
+
+/**
+ * Give a key press to whoever is waiting for it.
+ * @param keycode The pressed key, including modifiers.
+ * @return True iff the key press should not be handled any further.
+ */
+bool HandleHotkeyCapture(uint16_t keycode)
+{
+	uint8_t key = GB(keycode, 0, 8);
+
+	/* The operating system repeats keys that are held down. Do not immediately trigger what the key just got bound to. */
+	if (!IsCapturingHotkey()) return key != WKC_NONE && key == _captured_key;
+
+	/* Just a modifier, or a key we do not know. Wait for a key that can be bound. */
+	if (key == WKC_NONE) return true;
+
+	_captured_key = key;
+	std::exchange(_hotkey_capture, nullptr)(keycode);
+	return true;
+}
+
+/** Regularly check whether the last captured key got released. */
+void UpdateHotkeyCapture()
+{
+	if (_captured_key != WKC_NONE && !VideoDriver::GetInstance()->IsKeyDown(_captured_key)) _captured_key = WKC_NONE;
+}

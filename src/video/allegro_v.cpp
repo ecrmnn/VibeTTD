@@ -18,6 +18,7 @@
 #include "../openttd.h"
 #include "../error_func.h"
 #include "../gfx_func.h"
+#include "../hotkeys.h"
 #include "../blitter/factory.hpp"
 #include "../core/random_func.hpp"
 #include "../core/math_func.hpp"
@@ -327,6 +328,16 @@ static uint32_t ConvertAllegroKeyIntoMy(char32_t *character)
 	return key;
 }
 
+bool VideoDriver_Allegro::IsKeyDown(uint8_t keycode) const
+{
+	/* ALT+TAB switches to another application. */
+	if (keycode == WKC_TAB && (key_shifts & KB_ALT_FLAG) != 0) return false;
+
+	return std::ranges::any_of(_vk_mapping, [keycode](const AllegroVkMapping &map) {
+		return IsInsideBS(keycode, map.map_to, map.vk_count) && key[map.vk_from + (keycode - map.map_to)];
+	});
+}
+
 static const uint LEFT_BUTTON = 0;
 static const uint RIGHT_BUTTON = 1;
 static const uint MIDDLE_BUTTON = 2;
@@ -404,12 +415,14 @@ bool VideoDriver_Allegro::PollEvent()
 	if (mouse_action) HandleMouseEvents();
 
 	poll_keyboard();
-	if ((key_shifts & KB_ALT_FLAG) && (key[KEY_ENTER] || key[KEY_F])) {
-		ToggleFullScreen(!_fullscreen);
-	} else if (keypressed()) {
+	if (keypressed()) {
 		char32_t character;
 		uint keycode = ConvertAllegroKeyIntoMy(&character);
-		HandleKeypress(keycode, character);
+		if (IsFullscreenKey(keycode)) {
+			ToggleFullScreen(!_fullscreen);
+		} else {
+			HandleKeypress(keycode, character);
+		}
 	}
 
 	return false;
@@ -471,16 +484,6 @@ void VideoDriver_Allegro::InputLoop()
 
 	_input_pressed.Set(ControlInput::Ctrl, (key_shifts & KB_CTRL_FLAG) != 0);
 	_input_pressed.Set(ControlInput::Shift, (key_shifts & KB_SHIFT_FLAG) != 0);
-
-	/* Speedup when pressing tab, except when using ALT+TAB
-	 * to switch to another application. */
-	this->fast_forward_key_pressed = key[KEY_TAB] && (key_shifts & KB_ALT_FLAG) == 0;
-
-	/* Determine which directional keys are down. */
-	_dirkeys.Set(DirectionKey::Left, key[KEY_LEFT]);
-	_dirkeys.Set(DirectionKey::Up, key[KEY_UP]);
-	_dirkeys.Set(DirectionKey::Right, key[KEY_RIGHT]);
-	_dirkeys.Set(DirectionKey::Down, key[KEY_DOWN]);
 
 	if (old_ctrl_pressed != IsCtrlPressed()) HandleCtrlChanged();
 }

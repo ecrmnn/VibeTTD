@@ -35,6 +35,7 @@
 #include "video/video_driver.hpp"
 #include "music/music_driver.hpp"
 #include "gui.h"
+#include "hotkeys_gui.h"
 #include "mixer.h"
 #include "newgrf_config.h"
 #include "network/core/config.h"
@@ -388,6 +389,8 @@ static void ResetAllSettingsConfirmationCallback(Window *w, bool confirmed)
 	}
 }
 
+static void ResetAllHotkeysConfirmationCallback(Window *w, bool confirmed);
+
 struct GameOptionsWindow : Window {
 	GameSettings *settings_ptr; ///< Pointer to the game settings being displayed and modified.
 
@@ -406,6 +409,8 @@ struct GameOptionsWindow : Window {
 	Scrollbar *vscroll;
 	Scrollbar *vscroll_description;
 	static constexpr uint NUM_DESCRIPTION_LINES = 5;
+
+	HotkeyEditor hotkey_editor{*this}; ///< Contents of the hotkeys tab.
 
 	bool reload = false;
 	bool gui_scale_changed = false;
@@ -429,6 +434,7 @@ struct GameOptionsWindow : Window {
 		this->vscroll = this->GetScrollbar(WID_GO_SCROLLBAR);
 		this->vscroll_description = this->GetScrollbar(WID_GO_HELP_TEXT_SCROLL);
 		this->vscroll_description->SetCapacity(NUM_DESCRIPTION_LINES);
+		this->hotkey_editor.Init();
 		this->FinishInitNested(GameOptionsWindowNumber::GameOptions);
 
 		this->querystrings[WID_GO_FILTER] = &this->filter_editbox;
@@ -452,8 +458,15 @@ struct GameOptionsWindow : Window {
 	void Close([[maybe_unused]] int data = 0) override
 	{
 		CloseWindowById(WindowClass::CustomCurrenty, 0);
+		this->hotkey_editor.StopCapture();
 		if (this->reload) _switch_mode = SwitchMode::Menu;
 		this->Window::Close();
+	}
+
+	void OnFocusLost(bool closing) override
+	{
+		this->hotkey_editor.StopCapture();
+		this->Window::OnFocusLost(closing);
 	}
 
 	/**
@@ -663,6 +676,9 @@ struct GameOptionsWindow : Window {
 			case WID_GO_VIDEO_VSYNC_TEXT:
 				return GetToggleString(STR_GAME_OPTIONS_VIDEO_VSYNC, WID_GO_VIDEO_VSYNC_BUTTON);
 
+			case WID_GO_HOTKEY_GLOBAL_TEXT:
+				return GetToggleString(STR_HOTKEYS_GLOBAL_TOGGLE, WID_GO_HOTKEY_GLOBAL_BUTTON);
+
 			default:
 				return this->Window::GetWidgetString(widget, stringid);
 		}
@@ -743,6 +759,7 @@ struct GameOptionsWindow : Window {
 				break;
 
 			default:
+				this->hotkey_editor.DrawWidget(r, widget);
 				break;
 		}
 	}
@@ -766,7 +783,7 @@ struct GameOptionsWindow : Window {
 
 	void SetTab(WidgetID widget)
 	{
-		this->SetWidgetsLoweredState(false, WID_GO_TAB_GENERAL, WID_GO_TAB_GRAPHICS, WID_GO_TAB_SOUND, WID_GO_TAB_ADVANCED, WID_GO_TAB_SOCIAL);
+		this->SetWidgetsLoweredState(false, WID_GO_TAB_GENERAL, WID_GO_TAB_GRAPHICS, WID_GO_TAB_SOUND, WID_GO_TAB_HOTKEYS, WID_GO_TAB_SOCIAL, WID_GO_TAB_ADVANCED);
 		this->LowerWidget(widget);
 		GameOptionsWindow::active_tab = widget;
 
@@ -775,19 +792,22 @@ struct GameOptionsWindow : Window {
 			case WID_GO_TAB_GENERAL: plane = 0; break;
 			case WID_GO_TAB_GRAPHICS: plane = 1; break;
 			case WID_GO_TAB_SOUND: plane = 2; break;
-			case WID_GO_TAB_SOCIAL: plane = 3; break;
-			case WID_GO_TAB_ADVANCED: plane = 4; break;
+			case WID_GO_TAB_HOTKEYS: plane = 3; break;
+			case WID_GO_TAB_SOCIAL: plane = 4; break;
+			case WID_GO_TAB_ADVANCED: plane = 5; break;
 			default: NOT_REACHED();
 		}
 
 		this->GetWidget<NWidgetStacked>(WID_GO_TAB_SELECTION)->SetDisplayedPlane(plane);
 		if (widget == WID_GO_TAB_ADVANCED) this->SetFocusedWidget(WID_GO_FILTER);
+		if (widget == WID_GO_TAB_HOTKEYS) this->SetFocusedWidget(WID_GO_HOTKEY_FILTER);
 		this->SetDirty();
 	}
 
 	void OnResize() override
 	{
 		this->vscroll->SetCapacityFromWidget(this, WID_GO_OPTIONSPANEL, WidgetDimensions::scaled.framerect.Vertical());
+		this->hotkey_editor.OnResize();
 		UpdateHelpTextSize();
 
 		bool changed = false;
@@ -879,6 +899,7 @@ struct GameOptionsWindow : Window {
 				break;
 
 			default:
+				this->hotkey_editor.UpdateWidgetSize(widget, size, fill, resize);
 				break;
 		}
 	}
@@ -923,6 +944,8 @@ struct GameOptionsWindow : Window {
 
 	void OnClick([[maybe_unused]] Point pt, WidgetID widget, [[maybe_unused]] int click_count) override
 	{
+		this->hotkey_editor.OnClick(pt, widget, click_count);
+
 		if (widget >= WID_GO_BASE_GRF_TEXTFILE && widget < WID_GO_BASE_GRF_TEXTFILE + TextfileType::ContentEnd) {
 			if (BaseGraphics::GetUsedSet() == nullptr) return;
 
@@ -945,8 +968,9 @@ struct GameOptionsWindow : Window {
 			case WID_GO_TAB_GENERAL:
 			case WID_GO_TAB_GRAPHICS:
 			case WID_GO_TAB_SOUND:
-			case WID_GO_TAB_ADVANCED:
+			case WID_GO_TAB_HOTKEYS:
 			case WID_GO_TAB_SOCIAL:
+			case WID_GO_TAB_ADVANCED:
 				SndClickBeep();
 				this->SetTab(widget);
 				break;
@@ -1193,6 +1217,15 @@ struct GameOptionsWindow : Window {
 					GetEncodedString(STR_CONFIG_SETTING_RESET_ALL_CONFIRMATION_DIALOG_TEXT),
 					this,
 					ResetAllSettingsConfirmationCallback
+				);
+				break;
+
+			case WID_GO_HOTKEY_RESET_ALL:
+				ShowQuery(
+					GetEncodedString(STR_CONFIG_SETTING_RESET_ALL_CONFIRMATION_DIALOG_CAPTION),
+					GetEncodedString(STR_HOTKEYS_RESET_ALL_CONFIRMATION_DIALOG_TEXT),
+					this,
+					ResetAllHotkeysConfirmationCallback
 				);
 				break;
 
@@ -1593,6 +1626,8 @@ struct GameOptionsWindow : Window {
 		GetSettingsTree().GetFoldingState(all_folded, all_unfolded);
 		this->SetWidgetDisabledState(WID_GO_EXPAND_ALL, all_unfolded);
 		this->SetWidgetDisabledState(WID_GO_COLLAPSE_ALL, all_folded);
+
+		this->hotkey_editor.OnInvalidateData();
 	}
 
 	void OnEditboxChanged(WidgetID wid) override
@@ -1605,9 +1640,21 @@ struct GameOptionsWindow : Window {
 				GetSettingsTree().UnFoldAll();
 			}
 			this->InvalidateData();
+		} else if (wid == WID_GO_HOTKEY_FILTER) {
+			this->hotkey_editor.OnFilterChanged();
 		}
 	}
 };
+
+/**
+ * Callback function for the reset all hotkeys button.
+ * @param w Window which is calling this callback.
+ * @param confirmed Whether yes was clicked.
+ */
+static void ResetAllHotkeysConfirmationCallback(Window *w, bool confirmed)
+{
+	if (confirmed) static_cast<GameOptionsWindow *>(w)->hotkey_editor.ResetAll();
+}
 
 static constexpr std::initializer_list<NWidgetPart> _nested_game_options_widgets = {
 	NWidget(NWID_HORIZONTAL),
@@ -1620,6 +1667,7 @@ static constexpr std::initializer_list<NWidgetPart> _nested_game_options_widgets
 			NWidget(WWT_TEXTBTN, GAME_OPTIONS_BUTTON, WID_GO_TAB_GENERAL),  SetMinimalTextLines(2, 0), SetStringTip(STR_GAME_OPTIONS_TAB_GENERAL, STR_GAME_OPTIONS_TAB_GENERAL_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
 			NWidget(WWT_TEXTBTN, GAME_OPTIONS_BUTTON, WID_GO_TAB_GRAPHICS), SetMinimalTextLines(2, 0), SetStringTip(STR_GAME_OPTIONS_TAB_GRAPHICS, STR_GAME_OPTIONS_TAB_GRAPHICS_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
 			NWidget(WWT_TEXTBTN, GAME_OPTIONS_BUTTON, WID_GO_TAB_SOUND),    SetMinimalTextLines(2, 0), SetStringTip(STR_GAME_OPTIONS_TAB_SOUND, STR_GAME_OPTIONS_TAB_SOUND_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
+			NWidget(WWT_TEXTBTN, GAME_OPTIONS_BUTTON, WID_GO_TAB_HOTKEYS),  SetMinimalTextLines(2, 0), SetStringTip(STR_GAME_OPTIONS_TAB_HOTKEYS, STR_GAME_OPTIONS_TAB_HOTKEYS_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
 			NWidget(WWT_TEXTBTN, GAME_OPTIONS_BUTTON, WID_GO_TAB_SOCIAL),   SetMinimalTextLines(2, 0), SetStringTip(STR_GAME_OPTIONS_TAB_SOCIAL, STR_GAME_OPTIONS_TAB_SOCIAL_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
 			NWidget(WWT_TEXTBTN, GAME_OPTIONS_BUTTON, WID_GO_TAB_ADVANCED), SetMinimalTextLines(2, 0), SetStringTip(STR_GAME_OPTIONS_TAB_ADVANCED, STR_GAME_OPTIONS_TAB_ADVANCED_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
 		EndContainer(),
@@ -1795,6 +1843,39 @@ static constexpr std::initializer_list<NWidgetPart> _nested_game_options_widgets
 					EndContainer(),
 				EndContainer(),
 				NWidget(NWID_SPACER), SetFill(1, 1), SetResize(1, 1), // Allows this pane to resize
+			EndContainer(),
+
+			/* Hotkeys tab */
+			NWidget(NWID_VERTICAL), SetPadding(WidgetDimensions::unscaled.sparse_resize), SetPIP(0, WidgetDimensions::unscaled.vsep_sparse, 0),
+				NWidget(NWID_HORIZONTAL), SetPIP(0, WidgetDimensions::unscaled.hsep_wide, 0),
+					NWidget(WWT_TEXT, Colours::Invalid), SetFill(0, 1), SetStringTip(STR_CONFIG_SETTING_FILTER_TITLE), SetTextStyle(GAME_OPTIONS_LABEL),
+					NWidget(WWT_EDITBOX, GAME_OPTIONS_BACKGROUND, WID_GO_HOTKEY_FILTER), SetStringTip(STR_LIST_FILTER_OSKTITLE, STR_HOTKEYS_FILTER_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
+				EndContainer(),
+
+				NWidget(NWID_HORIZONTAL),
+					NWidget(WWT_PANEL, GAME_OPTIONS_BACKGROUND, WID_GO_HOTKEY_LIST), SetToolTip(STR_HOTKEYS_LIST_TOOLTIP), SetFill(1, 1), SetResize(1, 1), SetScrollbar(WID_GO_HOTKEY_SCROLLBAR),
+					EndContainer(),
+					NWidget(NWID_VSCROLLBAR, GAME_OPTIONS_BACKGROUND, WID_GO_HOTKEY_SCROLLBAR),
+				EndContainer(),
+
+				NWidget(NWID_HORIZONTAL, NWidContainerFlag::EqualSize),
+					NWidget(WWT_PUSHTXTBTN, GAME_OPTIONS_BUTTON, WID_GO_HOTKEY_EXPAND_ALL), SetStringTip(STR_CONFIG_SETTING_EXPAND_ALL), SetFill(1, 0), SetResize(1, 0),
+					NWidget(WWT_PUSHTXTBTN, GAME_OPTIONS_BUTTON, WID_GO_HOTKEY_COLLAPSE_ALL), SetStringTip(STR_CONFIG_SETTING_COLLAPSE_ALL), SetFill(1, 0), SetResize(1, 0),
+					NWidget(WWT_PUSHTXTBTN, GAME_OPTIONS_BUTTON, WID_GO_HOTKEY_RESET_ALL), SetStringTip(STR_HOTKEYS_RESET_ALL), SetFill(1, 0), SetResize(1, 0),
+				EndContainer(),
+
+				NWidget(WWT_EMPTY, Colours::Invalid, WID_GO_HOTKEY_INFO), SetFill(1, 0), SetResize(1, 0),
+
+				NWidget(NWID_HORIZONTAL), SetPIP(0, WidgetDimensions::unscaled.hsep_wide, 0),
+					NWidget(WWT_BOOLBTN, GAME_OPTIONS_BACKGROUND, WID_GO_HOTKEY_GLOBAL_BUTTON), SetAlternateColourTip(GAME_OPTIONS_BUTTON, STR_HOTKEYS_GLOBAL_TOGGLE_TOOLTIP),
+					NWidget(WWT_TEXT, Colours::Invalid, WID_GO_HOTKEY_GLOBAL_TEXT), SetFill(1, 0), SetResize(1, 0), SetTextStyle(GAME_OPTIONS_LABEL),
+				EndContainer(),
+				NWidget(NWID_HORIZONTAL, NWidContainerFlag::EqualSize),
+					NWidget(WWT_TEXTBTN, GAME_OPTIONS_BUTTON, WID_GO_HOTKEY_CHANGE), SetStringTip(STR_HOTKEYS_CHANGE, STR_HOTKEYS_CHANGE_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
+					NWidget(WWT_TEXTBTN, GAME_OPTIONS_BUTTON, WID_GO_HOTKEY_ADD), SetStringTip(STR_HOTKEYS_ADD, STR_HOTKEYS_ADD_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
+					NWidget(WWT_PUSHTXTBTN, GAME_OPTIONS_BUTTON, WID_GO_HOTKEY_REMOVE), SetStringTip(STR_HOTKEYS_REMOVE, STR_HOTKEYS_REMOVE_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
+					NWidget(WWT_PUSHTXTBTN, GAME_OPTIONS_BUTTON, WID_GO_HOTKEY_RESET), SetStringTip(STR_HOTKEYS_RESET, STR_HOTKEYS_RESET_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
+				EndContainer(),
 			EndContainer(),
 
 			/* Social tab */

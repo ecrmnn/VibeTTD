@@ -15,6 +15,7 @@ enum GameOptionsWidgets : WidgetID {
 	WID_GO_TAB_GENERAL,            ///< General tab.
 	WID_GO_TAB_GRAPHICS,           ///< Graphics tab.
 	WID_GO_TAB_SOUND,              ///< Sound tab.
+	WID_GO_TAB_HOTKEYS,            ///< Hotkeys tab.
 	WID_GO_TAB_SOCIAL,             ///< Social tab.
 	WID_GO_TAB_ADVANCED,           ///< Advanced tab.
 	WID_GO_TAB_SELECTION,          ///< Background of the tab selection.
@@ -70,6 +71,20 @@ enum GameOptionsWidgets : WidgetID {
 	WID_GO_SOCIAL_PLUGIN_TITLE,    ///< Title of the frame of the social plugin.
 	WID_GO_SOCIAL_PLUGIN_PLATFORM, ///< Platform of the social plugin.
 	WID_GO_SOCIAL_PLUGIN_STATE,    ///< State of the social plugin.
+
+	WID_GO_HOTKEY_FILTER,          ///< Text filter for the hotkeys.
+	WID_GO_HOTKEY_LIST,            ///< List of hotkeys.
+	WID_GO_HOTKEY_SCROLLBAR,       ///< Scrollbar for the list of hotkeys.
+	WID_GO_HOTKEY_EXPAND_ALL,      ///< Expand all button.
+	WID_GO_HOTKEY_COLLAPSE_ALL,    ///< Collapse all button.
+	WID_GO_HOTKEY_RESET_ALL,       ///< Reset all hotkeys button.
+	WID_GO_HOTKEY_INFO,            ///< Information about the selected hotkey.
+	WID_GO_HOTKEY_CHANGE,          ///< Button to replace the selected key.
+	WID_GO_HOTKEY_ADD,             ///< Button to add a key to the selected hotkey.
+	WID_GO_HOTKEY_REMOVE,          ///< Button to remove the selected key.
+	WID_GO_HOTKEY_RESET,           ///< Button to reset the selected hotkey.
+	WID_GO_HOTKEY_GLOBAL_BUTTON,   ///< Toggle for the selected key being global.
+	WID_GO_HOTKEY_GLOBAL_TEXT,     ///< Text for the selected key being global.
 
 	WID_GO_FILTER,             ///< Text filter.
 	WID_GO_OPTIONSPANEL,       ///< Panel widget containing the option lists.

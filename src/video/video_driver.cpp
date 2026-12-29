@@ -16,6 +16,7 @@
 #include "../fontcache.h"
 #include "../gfx_func.h"
 #include "../gfxinit.h"
+#include "../hotkeys.h"
 #include "../progress.h"
 #include "../rev.h"
 #include "../thread.h"
@@ -136,9 +137,10 @@ void VideoDriver::Tick()
 
 			while (this->PollEvent()) {}
 			this->InputLoop();
+			UpdateHotkeyCapture();
 
 			/* Check if the fast-forward button is still pressed. */
-			if (fast_forward_key_pressed && !_networking && _game_mode != GameMode::Menu) {
+			if (IsHotkeyHeld(HeldHotkey::FastForward) && !_networking && _game_mode != GameMode::Menu) {
 				ChangeGameSpeed(true);
 				this->fast_forward_via_key = true;
 			} else if (this->fast_forward_via_key) {

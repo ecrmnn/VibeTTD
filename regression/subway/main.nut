@@ -1,0 +1,287 @@
+/** Tests for rail lines on the underground layer of the map. */
+class SubwayTest extends AIController {
+	/* Everything is built around these places of test.sav. */
+	static CITY_X = 55; ///< Ketford, the biggest town of the map.
+	static CITY_Y = 72;
+	static TOWN_X = 22; ///< Sardingham.
+	static TOWN_Y = 48;
+
+	trains = null; ///< The trains that are running.
+	visits = null; ///< Per train, the stations it visited.
+
+	function Start();
+};
+
+/** Get a tile on the surface. */
+function S(x, y) { return AIMap.GetTileIndex(x, y); }
+
+/** Get a tile that is underground. */
+function U(x, y) { return AIMap.GetUndergroundTile(AIMap.GetTileIndex(x, y)); }
+
+/** Describe a tile. */
+function Name(tile)
+{
+	if (!AIMap.IsValidTile(tile)) return "invalid";
+	return (AIMap.IsUndergroundTile(tile) ? "underground " : "surface ") + AIMap.GetTileX(tile) + "," + AIMap.GetTileY(tile);
+}
+
+/** Print the result of a command. */
+function Report(what, result)
+{
+	print("  " + what + ": " + (result ? "ok" : "failed, " + AIError.GetLastErrorString()));
+	return result;
+}
+
+function SubwayTest::TestMap()
+{
+	print("");
+	print("--Map--");
+	local surface = S(10, 20);
+	local underground = U(10, 20);
+	print("  Map size is the size of the surface: " + (AIMap.GetMapSize() == AIMap.GetMapSizeX() * AIMap.GetMapSizeY()));
+	print("  Tiles: " + Name(surface) + " / " + Name(underground));
+	print("  Back to the surface: " + Name(AIMap.GetSurfaceTile(underground)));
+	print("  Already on that layer: " + Name(AIMap.GetSurfaceTile(surface)) + " / " + Name(AIMap.GetUndergroundTile(underground)));
+	print("  Invalid tile: " + Name(AIMap.GetUndergroundTile(AIMap.TILE_INVALID)));
+	print("  Borders: " + Name(U(0, 20)) + " / " + Name(U(20, 0)) + " / " + Name(AIMap.GetTileIndex(10, AIMap.GetMapSizeY() + 5)));
+	print("  Distances: " + AIMap.DistanceManhattan(surface, underground) + " " + AIMap.DistanceManhattan(S(13, 24), underground) + " " + AIMap.DistanceSquare(S(13, 24), underground) + " " + AIMap.DistanceFromEdge(underground));
+	print("  Slope and height: " + AITile.GetSlope(underground) + " " + AITile.GetMinHeight(underground) + " " + AITile.GetMaxHeight(underground));
+	print("  Buildable: " + AITile.IsBuildable(underground) + " " + AITile.IsBuildableRectangle(underground, 5, 5));
+	print("  Closest town: " + AITown.GetName(AITile.GetClosestTown(U(CITY_X, CITY_Y))));
+	print("  Same coverage as above: " + (AITile.GetCargoAcceptance(U(CITY_X, CITY_Y), 0, 1, 1, 3) == AITile.GetCargoAcceptance(S(CITY_X, CITY_Y), 0, 1, 1, 3)));
+}
+
+/** Everything except rail construction must be refused underground. */
+function SubwayTest::TestRefused()
+{
+	print("");
+	print("--Refused underground--");
+	AIRoad.SetCurrentRoadType(AIRoad.ROADTYPE_ROAD);
+	Report("Road", AIRoad.BuildRoad(U(20, 20), U(25, 20)));
+	Report("Road stop", AIRoad.BuildDriveThroughRoadStation(U(20, 20), U(21, 20), AIRoad.ROADVEHTYPE_BUS, AIStation.STATION_NEW));
+	Report("Road depot", AIRoad.BuildRoadDepot(U(20, 20), U(21, 20)));
+	Report("Raising land", AITile.RaiseTile(U(20, 20), AITile.SLOPE_N));
+	Report("Lowering land", AITile.LowerTile(U(20, 20), AITile.SLOPE_N));
+	Report("Trees", AITile.PlantTree(U(20, 20)));
+	Report("Canal", AIMarine.BuildCanal(U(20, 20)));
+	Report("Tunnel", AITunnel.BuildTunnel(AIVehicle.VT_RAIL, U(20, 20)));
+	Report("Bridge", AIBridge.BuildBridge(AIVehicle.VT_RAIL, AIBridgeList_Length(5).Begin(), U(20, 20), U(24, 20)));
+	Report("Rail waypoint", AIRail.BuildRailWaypoint(U(20, 20)));
+	Report("Sign", AISign.IsValidSign(AISign.BuildSign(U(20, 20), "Mind the gap")));
+	Report("Demolishing rock", AITile.DemolishTile(U(20, 20)));
+	Report("Ramp from below", AITunnel.BuildSubwayRamp(U(20, 20)));
+	Report("Ramp on flat land", AITunnel.BuildSubwayRamp(S(70, 80)));
+	Report("Rail to the other layer", AIRail.BuildRail(S(20, 20), S(21, 20), U(25, 20)));
+	Report("Rail over the border", AIRail.BuildRail(U(20, 124), U(20, 125), S(20, 1)));
+	Report("Station over the border", AIRail.BuildRailStation(U(20, 125), AIRail.RAILTRACK_NW_SE, 1, 4, AIStation.STATION_NEW));
+	local list = AITileList();
+	list.AddRectangle(S(20, 20), U(22, 22));
+	print("  Tiles in a rectangle between layers: " + list.Count());
+	list.AddRectangle(U(20, 20), U(22, 22));
+	print("  Tiles in an underground rectangle: " + list.Count());
+}
+
+function SubwayTest::BuildLine()
+{
+	print("");
+	print("--Building--");
+
+	/* Ketford: two platforms below the centre, with signals and a junction at both ends. */
+	Report("City station", AIRail.BuildRailStation(U(54, 72), AIRail.RAILTRACK_NE_SW, 2, 4, AIStation.STATION_NEW));
+	foreach (y in [72, 73]) {
+		Report("City platform exits", AIRail.BuildRail(U(57, y), U(58, y), U(59, y)) && AIRail.BuildRail(U(54, y), U(53, y), U(52, y)));
+		Report("City signals", AIRail.BuildSignal(U(58, y), U(57, y), AIRail.SIGNALTYPE_PBS) && AIRail.BuildSignal(U(53, y), U(54, y), AIRail.SIGNALTYPE_PBS));
+	}
+	Report("City junctions", AIRail.BuildRail(U(58, 73), U(59, 73), U(59, 72)) && AIRail.BuildRail(U(59, 73), U(59, 72), U(60, 72)) &&
+			AIRail.BuildRail(U(53, 73), U(52, 73), U(52, 72)) && AIRail.BuildRail(U(52, 73), U(52, 72), U(51, 72)));
+
+	/* West to Sardingham, below the lake, with a curve and a depot. */
+	Report("Line west", AIRail.BuildRail(U(53, 72), U(52, 72), U(22, 72)));
+	Report("Curve", AIRail.BuildRail(U(23, 72), U(22, 72), U(22, 71)));
+	Report("Line north", AIRail.BuildRail(U(22, 72), U(22, 71), U(22, 50)));
+	Report("Town station", AIRail.BuildRailStation(U(22, 47), AIRail.RAILTRACK_NW_SE, 1, 4, AIStation.STATION_NEW));
+	Report("Depot", AIRail.BuildRailDepot(U(48, 73), U(48, 72)));
+	Report("Depot junction", AIRail.BuildRail(U(48, 73), U(48, 72), U(47, 72)) && AIRail.BuildRail(U(48, 73), U(48, 72), U(49, 72)));
+
+	/* East to a station on the surface. */
+	Report("Slope for the ramp", AITile.RaiseTile(S(75, 72), AITile.SLOPE_N | AITile.SLOPE_E));
+	local costs = AIAccounting();
+	{
+		local test = AITestMode();
+		Report("Test ramp", AITunnel.BuildSubwayRamp(S(75, 72)));
+		print("  Not built by a test: " + !AITunnel.IsSubwayRampTile(S(75, 72)));
+	}
+	local estimate = costs.GetCosts();
+	costs.ResetCosts();
+	Report("Ramp", AITunnel.BuildSubwayRamp(S(75, 72)));
+	print("  Estimate is right: " + (estimate == costs.GetCosts() && estimate > 0));
+	print("  Ends: " + Name(AITunnel.GetOtherTunnelEnd(S(75, 72))) + " / " + Name(AITunnel.GetOtherTunnelEnd(U(74, 72))));
+	print("  Both ends are ramps: " + AITunnel.IsSubwayRampTile(S(75, 72)) + " " + AITunnel.IsSubwayRampTile(U(74, 72)) + ", also tunnels: " + AITunnel.IsTunnelTile(S(75, 72)));
+	print("  Nothing else changed: " + AITunnel.IsSubwayRampTile(U(75, 72)) + " " + AITunnel.IsSubwayRampTile(S(74, 72)));
+	Report("Ramp on a ramp", AITunnel.BuildSubwayRamp(S(75, 72)));
+	Report("Line east", AIRail.BuildRail(U(58, 72), U(59, 72), U(74, 72)));
+	Report("Surface station", AIRail.BuildRailStation(S(79, 72), AIRail.RAILTRACK_NE_SW, 1, 4, AIStation.STATION_NEW));
+	Report("Surface line", AIRail.BuildRail(S(75, 72), S(76, 72), S(79, 72)));
+	Report("Surface depot", AIRail.BuildRailDepot(S(77, 73), S(77, 72)) &&
+			AIRail.BuildRail(S(77, 73), S(77, 72), S(76, 72)) && AIRail.BuildRail(S(77, 73), S(77, 72), S(78, 72)));
+
+	print("  Signal: " + (AIRail.GetSignalType(U(58, 72), U(57, 72)) == AIRail.SIGNALTYPE_PBS));
+	print("  Connected: " + AIRail.AreTilesConnected(U(23, 72), U(22, 72), U(22, 71)));
+	print("  City station is at " + Name(AIStation.GetLocation(AIStation.GetStationID(U(54, 72)))) + ", " + AIStation.GetName(AIStation.GetStationID(U(54, 72))));
+	print("  City station tiles: " + AITileList_StationType(AIStation.GetStationID(U(54, 72)), AIStation.STATION_TRAIN).Count());
+	print("  City station covers " + AITileList_StationCoverage(AIStation.GetStationID(U(54, 72))).Count() + " tiles, the first is " + Name(AITileList_StationCoverage(AIStation.GetStationID(U(54, 72))).Begin()));
+	print("  Rail pieces: " + AIInfrastructure.GetRailPieceCount(AICompany.COMPANY_SELF, AIRail.GetCurrentRailType()) + ", signals: " + AIInfrastructure.GetInfrastructurePieceCount(AICompany.COMPANY_SELF, AIInfrastructure.INFRASTRUCTURE_SIGNALS) + ", stations: " + AIInfrastructure.GetInfrastructurePieceCount(AICompany.COMPANY_SELF, AIInfrastructure.INFRASTRUCTURE_STATION));
+}
+
+/** Combine a subway station with road stops on the surface. */
+function SubwayTest::TestJoining()
+{
+	print("");
+	print("--Joining--");
+	local city = AIStation.GetStationID(U(54, 72));
+	print("  Underground is not adjacent to the surface: " + (AIStation.GetStationID(S(54, 72)) == AIStation.GetStationID(U(54, 72))));
+	Report("Surface platform", AIRail.BuildRailStation(S(60, 76), AIRail.RAILTRACK_NW_SE, 1, 2, city));
+	print("  Same station: " + (AIStation.GetStationID(S(60, 76)) == city) + ", tiles: " + AITileList_StationType(city, AIStation.STATION_TRAIN).Count());
+	Report("Too far away", AIRail.BuildRailStation(S(75, 76), AIRail.RAILTRACK_NW_SE, 1, 2, city));
+	Report("Remove surface platform", AITile.DemolishTile(S(60, 76)));
+	print("  Underground platforms are still there: " + AIRail.IsRailStationTile(U(54, 72)) + ", tiles: " + AITileList_StationType(city, AIStation.STATION_TRAIN).Count());
+}
+
+/** Find the best locomotive and the first passenger wagon. */
+function SubwayTest::ChooseEngines()
+{
+	local locos = AIEngineList(AIVehicle.VT_RAIL);
+	locos.Valuate(AIEngine.IsWagon);
+	locos.KeepValue(0);
+	locos.Valuate(AIEngine.HasPowerOnRail, AIRail.GetCurrentRailType());
+	locos.KeepValue(1);
+	locos.Valuate(AIEngine.GetPower);
+	locos.Sort(AIList.SORT_BY_VALUE, AIList.SORT_DESCENDING);
+	local wagons = AIEngineList(AIVehicle.VT_RAIL);
+	wagons.Valuate(AIEngine.IsWagon);
+	wagons.KeepValue(1);
+	wagons.Valuate(AIEngine.GetCargoType);
+	wagons.KeepValue(0);
+	return [locos.Begin(), wagons.Begin()];
+}
+
+function SubwayTest::BuildTrain(name, depot, length, from, to)
+{
+	local engines = this.ChooseEngines();
+	local train = AIVehicle.BuildVehicle(depot, engines[0]);
+	if (!Report(name + " in the depot at " + Name(depot), AIVehicle.IsValidVehicle(train))) return;
+	for (local i = 0; i < length; i++) {
+		local wagon = AIVehicle.BuildVehicle(depot, engines[1]);
+		if (AIVehicle.IsValidVehicle(wagon)) AIVehicle.MoveWagon(wagon, 0, train, 0);
+	}
+	print("  Length: " + AIVehicle.GetLength(train) + ", wagons: " + (AIVehicle.GetNumWagons(train) - 1));
+	Report("Orders", AIOrder.AppendOrder(train, from, AIOrder.OF_NON_STOP_INTERMEDIATE) && AIOrder.AppendOrder(train, to, AIOrder.OF_NON_STOP_INTERMEDIATE));
+	print("  Order destinations: " + Name(AIOrder.GetOrderDestination(train, 0)) + " / " + Name(AIOrder.GetOrderDestination(train, 1)));
+	AIVehicle.SetName(train, name);
+	Report("Start", AIVehicle.StartStopVehicle(train));
+	this.trains.append(train);
+	this.visits[train] <- [];
+}
+
+function SubwayTest::BuildTrains()
+{
+	print("");
+	print("--Trains--");
+	this.trains = [];
+	this.visits = {};
+	this.BuildTrain("Metro", U(48, 73), 5, U(54, 72), U(22, 48));
+	this.BuildTrain("Suburban", S(77, 73), 7, S(80, 72), U(54, 72));
+}
+
+/** Let the trains run, and remember where they stop. */
+function SubwayTest::Run(ticks, reverse_in_ramp)
+{
+	local layers = {};
+	local reversals = 0;
+	for (local end = this.GetTick() + ticks; this.GetTick() < end; this.Sleep(3)) {
+		foreach (train in this.trains) {
+			local tile = AIVehicle.GetLocation(train);
+			if (AIVehicle.GetState(train) == AIVehicle.VS_CRASHED) { print("  Crashed: " + AIVehicle.GetName(train) + " at " + Name(tile)); return; }
+			layers[AIVehicle.GetName(train) + (AIMap.IsUndergroundTile(tile) ? " underground" : " on the surface")] <- true;
+			if (AIVehicle.GetState(train) == AIVehicle.VS_AT_STATION) {
+				local visit = Name(AIStation.GetLocation(AIStation.GetStationID(tile))) + (AIMap.IsUndergroundTile(tile) ? " (underground platform)" : " (surface platform)");
+				local list = this.visits[train];
+				if (list.len() == 0 || list[list.len() - 1] != visit) list.append(visit);
+			}
+			if (reverse_in_ramp && reversals < 12 && AITunnel.IsSubwayRampTile(tile) && AIVehicle.ReverseVehicle(train)) {
+				reversals++;
+				this.Sleep(7 + reversals * 5);
+			}
+		}
+	}
+	if (reverse_in_ramp) print("  Reversed in the ramp: " + reversals);
+	foreach (train in this.trains) {
+		local name = AIVehicle.GetName(train);
+		print("  " + name + " was underground: " + (name + " underground" in layers) + ", on the surface: " + (name + " on the surface" in layers));
+	}
+}
+
+function SubwayTest::PrintVisits(count)
+{
+	foreach (train in this.trains) {
+		print("  " + AIVehicle.GetName(train) + " made at least " + count + " stops: " + (this.visits[train].len() >= count));
+		foreach (i, visit in this.visits[train]) if (i < 3) print("    " + visit);
+		print("    Carries passengers: " + (AIVehicle.GetCargoLoad(train, 0) > 0));
+	}
+}
+
+function SubwayTest::Start()
+{
+	AICompany.SetLoanAmount(AICompany.GetMaxLoanAmount());
+	local rails = AIRailTypeList();
+	AIRail.SetCurrentRailType(rails.Begin());
+
+	this.TestMap();
+	this.TestRefused();
+	this.BuildLine();
+	this.TestJoining();
+	this.BuildTrains();
+
+	print("");
+	print("--Running--");
+	this.Run(12000, false);
+	this.PrintVisits(3);
+	print("  Paid for passengers: " + (AICompany.GetQuarterlyIncome(AICompany.COMPANY_SELF, AICompany.CURRENT_QUARTER) + AICompany.GetQuarterlyIncome(AICompany.COMPANY_SELF, AICompany.CURRENT_QUARTER + 1) > 0));
+	foreach (tile in [U(54, 72), U(22, 48), S(80, 72)]) {
+		local station = AIStation.GetStationID(tile);
+		print("  Passengers are served at " + AIStation.GetName(station) + ": " + AIStation.HasCargoRating(station, 0));
+	}
+
+	print("");
+	print("--Reversing in the ramp--");
+	this.Run(5000, true);
+
+	print("");
+	print("--Removing--");
+	local suburban = this.trains[1];
+	for (local i = 0; i < 4000 && !AITunnel.IsSubwayRampTile(AIVehicle.GetLocation(suburban)); i++) this.Sleep(1);
+	Report("Ramp with a train inside", AITunnel.RemoveTunnel(S(75, 72)));
+	Report("Rail below a train", AITile.DemolishTile(AIVehicle.GetLocation(this.trains[0])));
+	foreach (train in this.trains) AIVehicle.SendVehicleToDepot(train);
+	for (local i = 0; i < 6000; i++) {
+		local stopped = 0;
+		foreach (train in this.trains) if (AIVehicle.IsStoppedInDepot(train)) stopped++;
+		if (stopped == this.trains.len()) break;
+		this.Sleep(1);
+	}
+	foreach (train in this.trains) {
+		local name = AIVehicle.GetName(train);
+		Report("Sell " + name, AIVehicle.SellVehicle(train));
+	}
+	Report("Ramp from below", AITunnel.RemoveTunnel(U(74, 72)));
+	print("  Both ends are gone: " + !AITunnel.IsTunnelTile(S(75, 72)) + " " + !AITunnel.IsTunnelTile(U(74, 72)));
+	print("  The tile below is rock again: " + AITile.IsBuildable(U(74, 72)));
+	local electrified = AIRailTypeList();
+	electrified.Valuate(AIRail.TrainHasPowerOnRail, AIRail.GetCurrentRailType());
+	electrified.RemoveItem(AIRail.GetCurrentRailType());
+	Report("Convert rail", AIRail.ConvertRailType(U(20, 45), U(74, 75), electrified.Begin()));
+	print("  Converted: " + (AIRail.GetRailType(U(22, 60)) == electrified.Begin()) + ", only underground: " + (AIRail.GetRailType(S(77, 72)) == AIRail.GetCurrentRailType()));
+	Report("Town station", AIRail.RemoveRailStationTileRectangle(U(22, 47), U(22, 50), false));
+	print("  Station is gone: " + !AIRail.IsRailStationTile(U(22, 47)));
+	print("END");
+}

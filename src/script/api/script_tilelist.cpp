@@ -35,6 +35,7 @@ bool ScriptTileList::AddRectangle(TileIndex t1, TileIndex t2)
 {
 	if (!::IsValidTile(t1)) return false;
 	if (!::IsValidTile(t2)) return false;
+	if (!::AreOnSameLayer(t1, t2)) return false;
 
 	TileArea ta(t1, t2);
 
@@ -69,6 +70,7 @@ bool ScriptTileList::RemoveRectangle(TileIndex t1, TileIndex t2)
 {
 	if (!::IsValidTile(t1)) return false;
 	if (!::IsValidTile(t2)) return false;
+	if (!::AreOnSameLayer(t1, t2)) return false;
 
 	TileArea ta(t1, t2);
 
@@ -187,11 +189,13 @@ ScriptTileList_StationType::ScriptTileList_StationType(StationID station_id, Scr
 	if ((station_type & ScriptStation::STATION_AIRPORT) != 0)    station_types.Set({::StationType::Airport, ::StationType::Oilrig});
 	if ((station_type & ScriptStation::STATION_DOCK) != 0)       station_types.Set({::StationType::Dock, ::StationType::Oilrig});
 
-	for (TileIndex cur_tile : ::Station::Get(station_id)->spread) {
-		if (!::IsTileType(cur_tile, TileType::Station)) continue;
-		if (::GetStationIndex(cur_tile) != station_id) continue;
-		if (!station_types.Test(::GetStationType(cur_tile))) continue;
-		this->AddTile(cur_tile);
+	for (TileIndex surface_tile : ::Station::Get(station_id)->spread) {
+		for (TileIndex cur_tile : {surface_tile, ::UndergroundTile(surface_tile)}) {
+			if (!::IsTileType(cur_tile, TileType::Station)) continue;
+			if (::GetStationIndex(cur_tile) != station_id) continue;
+			if (!station_types.Test(::GetStationType(cur_tile))) continue;
+			this->AddTile(cur_tile);
+		}
 	}
 }
 

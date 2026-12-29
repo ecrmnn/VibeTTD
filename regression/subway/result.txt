@@ -1,0 +1,125 @@
+
+--Map--
+  Map size is the size of the surface: true
+  Tiles: surface 10,20 / underground 10,20
+  Back to the surface: surface 10,20
+  Already on that layer: surface 10,20 / underground 10,20
+  Invalid tile: invalid
+  Borders: invalid / invalid / invalid
+  Distances: 0 7 25 10
+  Slope and height: 0 0 0
+  Buildable: true true
+  Closest town: Ketford
+  Same coverage as above: true
+
+--Refused underground--
+  Road: failed, ERR_SITE_UNSUITABLE
+  Road stop: failed, ERR_SITE_UNSUITABLE
+  Road depot: failed, ERR_SITE_UNSUITABLE
+  Raising land: failed, ERR_PRECONDITION_FAILED
+  Lowering land: failed, ERR_PRECONDITION_FAILED
+  Trees: failed, ERR_SITE_UNSUITABLE
+  Canal: failed, ERR_SITE_UNSUITABLE
+  Tunnel: failed, ERR_SITE_UNSUITABLE
+  Bridge: failed, ERR_SITE_UNSUITABLE
+  Rail waypoint: failed, ERR_PRECONDITION_FAILED
+  Sign: failed, ERR_SITE_UNSUITABLE
+  Demolishing rock: failed, ERR_UNKNOWN
+  Ramp from below: failed, ERR_PRECONDITION_FAILED
+  Ramp on flat land: failed, ERR_TUNNEL_START_SITE_UNSUITABLE
+  Rail to the other layer: failed, ERR_PRECONDITION_FAILED
+  Rail over the border: failed, ERR_PRECONDITION_FAILED
+  Station over the border: failed, ERR_UNKNOWN
+  Tiles in a rectangle between layers: 0
+  Tiles in an underground rectangle: 9
+
+--Building--
+  City station: ok
+  City platform exits: ok
+  City signals: ok
+  City platform exits: ok
+  City signals: ok
+  City junctions: ok
+  Line west: ok
+  Curve: ok
+  Line north: ok
+  Town station: ok
+  Depot: ok
+  Depot junction: ok
+  Slope for the ramp: ok
+  Test ramp: ok
+  Not built by a test: true
+  Ramp: ok
+  Estimate is right: true
+  Ends: underground 74,72 / surface 75,72
+  Both ends are ramps: true true, also tunnels: true
+  Nothing else changed: false false
+  Ramp on a ramp: failed, ERR_AREA_NOT_CLEAR
+  Line east: ok
+  Surface station: ok
+  Surface line: ok
+  Surface depot: ok
+  Signal: true
+  Connected: true
+  City station is at surface 54,72, Ketford
+  City station tiles: 8
+  City station covers 120 tiles, the first is surface 61,77
+  Rail pieces: 124, signals: 4, stations: 16
+
+--Joining--
+  Underground is not adjacent to the surface: false
+  Surface platform: ok
+  Same station: true, tiles: 10
+  Too far away: failed, ERR_STATION_TOO_SPREAD_OUT
+  Remove surface platform: ok
+  Underground platforms are still there: true, tiles: 8
+
+--Trains--
+  Metro in the depot at underground 48,73: ok
+  Length: 56, wagons: 5
+  Orders: ok
+  Order destinations: underground 54,72 / underground 22,47
+  Start: ok
+  Suburban in the depot at surface 77,73: ok
+  Length: 72, wagons: 7
+  Orders: ok
+  Order destinations: surface 79,72 / underground 54,72
+  Start: ok
+
+--Running--
+  Metro was underground: true, on the surface: false
+  Suburban was underground: true, on the surface: true
+  Metro made at least 3 stops: true
+    surface 54,72 (underground platform)
+    surface 22,47 (underground platform)
+    surface 54,72 (underground platform)
+    Carries passengers: true
+  Suburban made at least 3 stops: true
+    surface 79,72 (surface platform)
+    surface 54,72 (underground platform)
+    surface 79,72 (surface platform)
+    Carries passengers: true
+  Paid for passengers: true
+  Passengers are served at Ketford: true
+  Passengers are served at Sardingham: true
+  Passengers are served at Ketford Woods: false
+
+--Reversing in the ramp--
+  Reversed in the ramp: 12
+  Metro was underground: true, on the surface: false
+  Suburban was underground: true, on the surface: true
+
+--Removing--
+  Ramp with a train inside: failed, ERR_VEHICLE_IN_THE_WAY
+  Rail below a train: failed, ERR_VEHICLE_IN_THE_WAY
+  Sell Metro: ok
+  Sell Suburban: ok
+  Ramp from below: ok
+  Both ends are gone: true true
+  The tile below is rock again: true
+  Convert rail: ok
+  Converted: true, only underground: true
+  Town station: ok
+  Station is gone: true
+END
+ERROR: The script died unexpectedly.

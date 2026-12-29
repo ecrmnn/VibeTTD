@@ -19,6 +19,13 @@
  *
  * This version is not yet released. The following changes are not set in stone yet.
  *
+ * API additions (VibeTTD only):
+ * \li GSMap::IsUndergroundTile
+ * \li GSMap::GetUndergroundTile
+ * \li GSMap::GetSurfaceTile
+ * \li GSTunnel::IsSubwayRampTile
+ * \li GSTunnel::BuildSubwayRamp
+ *
  * \b 16.0
  *
  * API additions:

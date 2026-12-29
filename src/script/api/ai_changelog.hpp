@@ -19,6 +19,13 @@
  *
  * This version is not yet released. The following changes are not set in stone yet.
  *
+ * API additions (VibeTTD only):
+ * \li AIMap::IsUndergroundTile
+ * \li AIMap::GetUndergroundTile
+ * \li AIMap::GetSurfaceTile
+ * \li AITunnel::IsSubwayRampTile
+ * \li AITunnel::BuildSubwayRamp
+ *
  * \b 16.0
  *
  * API additions:

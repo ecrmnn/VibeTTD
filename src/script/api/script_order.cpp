@@ -266,6 +266,10 @@ static ScriptOrder::OrderPosition RealOrderPositionToScriptOrderPosition(Vehicle
 				for (TileIndex t : st->train_station) {
 					if (st->TileBelongsToRailStation(t)) return t;
 				}
+			} else if (!st->underground_station.IsEmpty()) {
+				for (TileIndex t : st->underground_station) {
+					if (st->TileBelongsToRailStation(t)) return t;
+				}
 			} else if (!st->ship_station.IsEmpty()) {
 				for (TileIndex t : st->ship_station) {
 					if (IsTileType(t, TileType::Station) && (IsDock(t) || IsOilRig(t)) && GetStationIndex(t) == st->index) return t;

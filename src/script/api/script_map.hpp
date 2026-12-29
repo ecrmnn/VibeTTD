@@ -79,6 +79,33 @@ public:
 	static TileIndex GetTileIndex(SQInteger x, SQInteger y);
 
 	/**
+	 * Checks whether the given tile is on the underground layer of the map.
+	 * Below each tile on the surface there is an underground tile with the same
+	 *  X-value and Y-value. Only rail tracks, signals, depots and stations can be
+	 *  built there. Subway ramps connect the two layers.
+	 * @param tile The tile to check.
+	 * @return True if the tile is valid and underground.
+	 * @see ScriptTunnel::BuildSubwayRamp
+	 */
+	static bool IsUndergroundTile(TileIndex tile);
+
+	/**
+	 * Gets the underground tile directly below a tile.
+	 * @param tile The tile to get the underground tile of.
+	 * @pre IsValidTile(tile).
+	 * @return The underground tile, or the given tile when it is underground already.
+	 */
+	static TileIndex GetUndergroundTile(TileIndex tile);
+
+	/**
+	 * Gets the tile on the surface directly above a tile.
+	 * @param tile The tile to get the surface tile of.
+	 * @pre IsValidTile(tile).
+	 * @return The tile on the surface, or the given tile when it is on the surface already.
+	 */
+	static TileIndex GetSurfaceTile(TileIndex tile);
+
+	/**
 	 * Calculates the Manhattan distance; the difference of
 	 *  the X and Y added together.
 	 * @param tile_from The start tile.

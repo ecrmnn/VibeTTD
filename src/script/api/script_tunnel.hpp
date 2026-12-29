@@ -102,6 +102,33 @@ public:
 	static bool BuildTunnel(ScriptVehicle::VehicleType vehicle_type, TileIndex start);
 
 	/**
+	 * Check whether the tile is one of the two ends of a subway ramp.
+	 * A subway ramp is a tunnel with one end on the surface, and the other end
+	 *  underground on the next tile.
+	 * @param tile The tile to check.
+	 * @pre ScriptMap::IsValidTile(tile).
+	 * @return True if and only if the tile is an end of a subway ramp.
+	 * @note IsTunnelTile, GetOtherTunnelEnd and RemoveTunnel work for subway ramps too.
+	 */
+	static bool IsSubwayRampTile(TileIndex tile);
+
+	/**
+	 * Builds a ramp from the surface to the underground, for the current rail type.
+	 * The ramp goes down below the slope, in uphill direction.
+	 * @param tile The sloped tile on the surface where trains drive into the ramp.
+	 * @pre ScriptMap::IsValidTile(tile).
+	 * @pre !ScriptMap::IsUndergroundTile(tile).
+	 * @pre ScriptRail::IsRailTypeAvailable(ScriptRail::GetCurrentRailType()).
+	 * @game @pre ScriptCompanyMode::IsValid().
+	 * @exception ScriptError::ERR_AREA_NOT_CLEAR
+	 * @exception ScriptTunnel::ERR_TUNNEL_CANNOT_BUILD_ON_WATER
+	 * @exception ScriptTunnel::ERR_TUNNEL_START_SITE_UNSUITABLE
+	 * @return Whether the ramp has been/can be built or not.
+	 * @see GetOtherTunnelEnd for the underground end of the ramp.
+	 */
+	static bool BuildSubwayRamp(TileIndex tile);
+
+	/**
 	 * Remove the tunnel whose entrance is located at tile.
 	 * @param tile The tile that is an entrance to a tunnel.
 	 * @pre ScriptMap::IsValidTile(tile) && IsTunnelTile(tile).

@@ -121,14 +121,25 @@ static const Win32VkMapping _vk_mapping[] = {
 	AS(0xBE,  WKC_PERIOD)
 };
 
-static uint MapWindowsKey(uint sym)
+/**
+ * Convert a pressed key into our key code, including the modifiers that are held down.
+ * @param sym The virtual key code.
+ * @param scancode The scancode of the key.
+ * @return The key code.
+ */
+static uint MapWindowsKey(uint sym, uint scancode)
 {
 	uint key = 0;
 
-	for (const auto &map : _vk_mapping) {
-		if (IsInsideBS(sym, map.vk_from, map.vk_count)) {
-			key = sym - map.vk_from + map.map_to;
-			break;
+	if (scancode == SCANCODE_BACKQUOTE) {
+		/* No matter the keyboard layout, we will map the '~' to the console. */
+		key = WKC_BACKQUOTE;
+	} else {
+		for (const auto &map : _vk_mapping) {
+			if (IsInsideBS(sym, map.vk_from, map.vk_count)) {
+				key = sym - map.vk_from + map.map_to;
+				break;
+			}
 		}
 	}
 
@@ -752,9 +763,8 @@ LRESULT CALLBACK WndProcGdi(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		}
 
 		case WM_KEYDOWN: {
-			/* No matter the keyboard layout, we will map the '~' to the console. */
 			uint scancode = GB(lParam, 16, 8);
-			keycode = scancode == SCANCODE_BACKQUOTE ? (uint)WKC_BACKQUOTE : MapWindowsKey(wParam);
+			keycode = MapWindowsKey(wParam, scancode);
 
 			if (IsFullscreenKey(keycode)) {
 				MarkKeyUsed(keycode);
@@ -793,9 +803,10 @@ LRESULT CALLBACK WndProcGdi(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 			return 0;
 		}
 
-		case WM_SYSKEYDOWN: // user presses F10 or Alt, both activating the title-menu
-			if (IsFullscreenKey(MapWindowsKey(wParam))) {
-				MarkKeyUsed(MapWindowsKey(wParam));
+		case WM_SYSKEYDOWN: { // user presses F10 or Alt, both activating the title-menu
+			uint syskeycode = MapWindowsKey(wParam, GB(lParam, 16, 8));
+			if (IsFullscreenKey(syskeycode)) {
+				MarkKeyUsed(syskeycode);
 				if (!HasBit(lParam, 30)) ToggleFullScreen(!video_driver->fullscreen); // Ignore keys repeating.
 				return 0;
 			}
@@ -805,14 +816,15 @@ LRESULT CALLBACK WndProcGdi(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 					return 0; // do nothing
 
 				case VK_F10: // F10, ignore activation of menu
-					HandleKeypress(MapWindowsKey(wParam), 0);
+					HandleKeypress(syskeycode, 0);
 					return 0;
 
 				default: // ALT in combination with something else
-					HandleKeypress(MapWindowsKey(wParam), 0);
+					HandleKeypress(syskeycode, 0);
 					break;
 			}
 			break;
+		}
 
 		case WM_SIZE:
 			if (wParam != SIZE_MINIMIZED) {

@@ -435,6 +435,9 @@ bool VideoDriver_Cocoa::PollEvent()
 
 	if (event == nil) return false;
 
+	/* The window does not get to see keys being released while Command is held, so handle that here. */
+	if (event.type == NSEventTypeKeyUp) CocoaKeyReleased(event.keyCode);
+
 	[ NSApp sendEvent:event ];
 
 	return true;

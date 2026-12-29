@@ -92,6 +92,15 @@ bool CocoaIsKeyDown(uint8_t keycode)
 }
 
 /**
+ * Handle a key no longer being held down.
+ * @param vk The raw keycode of the released key.
+ */
+void CocoaKeyReleased(unsigned short vk)
+{
+	if (vk < _keys_down.size()) _keys_down.reset(vk);
+}
+
+/**
  * Count the number of UTF-16 code points in a range of an UTF-8 string.
  * @param str The view in range of the string.
  * @return Number of UTF-16 code points in the range.
@@ -979,8 +988,6 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
  */
 - (void)keyUp:(NSEvent *)event
 {
-	if (event.keyCode < _keys_down.size()) _keys_down.reset(event.keyCode);
-
 	/* Quit, hide and minimize */
 	switch (event.keyCode) {
 		case QZ_q:
@@ -1009,9 +1016,6 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
 
 	NSUInteger newMods = event.modifierFlags;
 	if (self->_current_mods == newMods) return;
-
-	/* The system does not tell us about keys being released while Command is held. */
-	if (((self->_current_mods ^ newMods) & NSEventModifierFlagCommand) != 0) _keys_down.reset();
 
 	/* Iterate through the bits, testing each against the current modifiers */
 	for (unsigned int i = 0, bit = NSEventModifierFlagCapsLock; bit <= NSEventModifierFlagCommand; bit <<= 1, ++i) {

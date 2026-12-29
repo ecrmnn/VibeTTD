@@ -59,5 +59,6 @@ extern bool _allow_hidpi_window;
 bool CocoaSetupApplication();
 void CocoaExitApplication();
 bool CocoaIsKeyDown(uint8_t keycode);
+void CocoaKeyReleased(unsigned short vk);
 
 #endif /* COCOA_WND_H */

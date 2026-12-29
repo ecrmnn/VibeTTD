@@ -101,6 +101,13 @@ enum class ParticipateSurvey : uint8_t {
 	Yes,
 };
 
+/** Possible values for the "right_mouse_btn_emulation" setting. */
+enum RightMouseButtonEmulationState : uint8_t {
+	RMBE_COMMAND = 0, ///< Command+click acts as right click.
+	RMBE_CONTROL = 1, ///< Control+click acts as right click. For key presses, Command and Control switch roles.
+	RMBE_OFF     = 2, ///< No emulation.
+};
+
 /** Right-click to close window actions. */
 enum class RightClickClose : uint8_t {
 	No = 0,

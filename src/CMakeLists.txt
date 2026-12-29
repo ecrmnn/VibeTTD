@@ -236,6 +236,8 @@ add_files(
     highscore_gui.cpp
     hotkeys.cpp
     hotkeys.h
+    hotkeys_gui.cpp
+    hotkeys_gui.h
     house.h
     house_type.h
     industry.h

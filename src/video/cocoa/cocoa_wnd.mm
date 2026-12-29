@@ -30,6 +30,7 @@
 #include "../../settings_type.h"
 #include "../../string_func.h"
 #include "../../gfx_func.h"
+#include "../../hotkeys.h"
 #include "../../window_func.h"
 #include "../../window_gui.h"
 #include "../../spritecache.h"
@@ -74,11 +75,69 @@ bool _allow_hidpi_window = true; ///< Storage for allow_hidpi setting. If true r
 /** Name of notification observer used to restart the game loop if necessary. */
 NSString *OTTDMainLaunchGameEngine = @"ottdmain_launch_game_engine";
 
-bool _tab_is_down; ///< Is tab button pressed.
+static std::bitset<128> _keys_down; ///< Which keys, by raw keycode, are held down.
 
 static bool _cocoa_video_dialog = false; ///< True iff inside the scope of CocoaDialog method.
 static OTTDMain *_ottd_main; ///< App delegate instance of OTTDMain.
 
+
+/**
+ * Check whether a key is currently held down.
+ * @param keycode The key to check, one of #WindowKeyCodes without modifiers.
+ * @return True iff the key is down.
+ */
+bool CocoaIsKeyDown(uint8_t keycode)
+{
+	return std::ranges::any_of(_vk_mapping, [keycode](const CocoaVkMapping &map) { return map.map_to == keycode && _keys_down.test(map.vk_from); });
+}
+
+/**
+ * Get what is printed on a key, according to the current keyboard layout. Our key codes are about the position of the key.
+ * @param keycode The key, one of #WindowKeyCodes without modifiers.
+ * @return The label, or an empty string when it is not known.
+ */
+std::string CocoaGetKeyLabel(uint8_t keycode)
+{
+	auto vk = std::ranges::find(_vk_mapping, keycode, &CocoaVkMapping::map_to);
+	if (vk == std::end(_vk_mapping)) return {};
+
+	/* Which of the two possible keys is left of the '1' depends on the shape of the keyboard. */
+	unsigned short raw_key = vk->vk_from;
+	uint8_t keyboard_type = LMGetKbdType();
+	if (keycode == WKC_BACKQUOTE && KBGetLayoutType(keyboard_type) != kKeyboardISO) raw_key = QZ_BACKQUOTE2;
+
+	CFAutoRelease<TISInputSourceRef> source(TISCopyCurrentKeyboardLayoutInputSource());
+	if (!source) return {};
+	CFDataRef layout = static_cast<CFDataRef>(TISGetInputSourceProperty(source.get(), kTISPropertyUnicodeKeyLayoutData));
+	if (layout == nullptr) return {};
+
+	auto translate = [&](UInt32 modifiers) -> NSString * {
+		UInt32 dead_key_state = 0;
+		UniCharCount length = 0;
+		std::array<UniChar, 8> buffer;
+		OSStatus status = UCKeyTranslate(reinterpret_cast<const UCKeyboardLayout *>(CFDataGetBytePtr(layout)), raw_key, kUCKeyActionDisplay,
+				modifiers, keyboard_type, kUCKeyTranslateNoDeadKeysMask, &dead_key_state, buffer.size(), &length, buffer.data());
+		return status == noErr ? [ NSString stringWithCharacters:buffer.data() length:length ] : @"";
+	};
+
+	/* Letters are printed in upper case. Ask the layout for it, as that differs per language. For other keys Shift types something else. */
+	NSString *label = translate(0);
+	NSString *shifted = translate(shiftKey >> 8);
+	if ([ label rangeOfCharacterFromSet:[ NSCharacterSet lowercaseLetterCharacterSet ] ].location != NSNotFound &&
+			[ shifted rangeOfCharacterFromSet:[ NSCharacterSet uppercaseLetterCharacterSet ] ].location != NSNotFound) {
+		label = shifted;
+	}
+	return [ label UTF8String ];
+}
+
+/**
+ * Handle a key no longer being held down.
+ * @param vk The raw keycode of the released key.
+ */
+void CocoaKeyReleased(unsigned short vk)
+{
+	if (vk < _keys_down.size()) _keys_down.reset(vk);
+}
 
 /**
  * Count the number of UTF-16 code points in a range of an UTF-8 string.
@@ -854,28 +913,16 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
  * @param keycode The raw keycode of the key press.
  * @param unicode The unicode character of the key press.
  * @param down Whether pressing or releasing the key.
+ * @param repeat Whether the key was already down, and is only repeated by the system.
  * @param modifiers Flags to denote other (special) keys that might have been pressed.
  * @return Whether event should be interpreted.
  */
-- (BOOL)internalHandleKeycode:(unsigned short)keycode unicode:(char32_t)unicode pressed:(BOOL)down modifiers:(NSUInteger)modifiers
+- (BOOL)internalHandleKeycode:(unsigned short)keycode unicode:(char32_t)unicode pressed:(BOOL)down repeat:(BOOL)repeat modifiers:(NSUInteger)modifiers
 {
 	switch (keycode) {
-		case QZ_UP: _dirkeys.Set(DirectionKey::Up, down); break;
-		case QZ_DOWN: _dirkeys.Set(DirectionKey::Down, down); break;
-		case QZ_LEFT: _dirkeys.Set(DirectionKey::Left, down); break;
-		case QZ_RIGHT: _dirkeys.Set(DirectionKey::Right, down); break;
-
 		case QZ_TAB:
-			_tab_is_down = down;
 			if (down && EditBoxInGlobalFocus()) {
 				HandleKeypress(WKC_TAB, unicode);
-			}
-			break;
-
-		case QZ_RETURN:
-		case QZ_f:
-			if (down && (modifiers & NSEventModifierFlagCommand)) {
-				VideoDriver::GetInstance()->ToggleFullscreen(!_fullscreen);
 			}
 			break;
 
@@ -901,6 +948,16 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
 		if (modifiers & NSEventModifierFlagControl) pressed_key |= (_settings_client.gui.right_mouse_btn_emulation != RMBE_CONTROL ? WKC_CTRL : WKC_META);
 		if (modifiers & NSEventModifierFlagOption)  pressed_key |= WKC_ALT;
 		if (modifiers & NSEventModifierFlagCommand) pressed_key |= (_settings_client.gui.right_mouse_btn_emulation != RMBE_CONTROL ? WKC_META : WKC_CTRL);
+
+		/* The Command key can be set to act as Control, but the default keys for fullscreen are with the actual Command key.
+		 * Hotkeys that are bound to what is actually pressed take precedence over that. */
+		uint32_t command_key = (pressed_key & ~WKC_CTRL) | WKC_META;
+		bool use_command_key = (modifiers & NSEventModifierFlagCommand) != 0 && !IsKeyBound(pressed_key);
+		if (IsFullscreenKey(pressed_key) || (use_command_key && IsFullscreenKey(command_key))) {
+			MarkKeyUsed(pressed_key);
+			if (!repeat) VideoDriver::GetInstance()->ToggleFullscreen(!_fullscreen);
+			return NO;
+		}
 
 		static bool console = false;
 
@@ -935,6 +992,8 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
  */
 - (void)keyDown:(NSEvent *)event
 {
+	if (event.keyCode < _keys_down.size()) _keys_down.set(event.keyCode);
+
 	/* Quit, hide and minimize */
 	switch (event.keyCode) {
 		case QZ_q:
@@ -951,13 +1010,13 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
 	if (unicode_str.empty()) unicode_str.push_back(0);
 
 	if (EditBoxInGlobalFocus()) {
-		if ([ self internalHandleKeycode:event.keyCode unicode:unicode_str[0] pressed:YES modifiers:event.modifierFlags ]) {
+		if ([ self internalHandleKeycode:event.keyCode unicode:unicode_str[0] pressed:YES repeat:event.isARepeat modifiers:event.modifierFlags ]) {
 			[ self interpretKeyEvents:[ NSArray arrayWithObject:event ] ];
 		}
 	} else {
-		[ self internalHandleKeycode:event.keyCode unicode:unicode_str[0] pressed:YES modifiers:event.modifierFlags ];
+		[ self internalHandleKeycode:event.keyCode unicode:unicode_str[0] pressed:YES repeat:event.isARepeat modifiers:event.modifierFlags ];
 		for (size_t i = 1; i < unicode_str.size(); i++) {
-			[ self internalHandleKeycode:0 unicode:unicode_str[i] pressed:YES modifiers:event.modifierFlags ];
+			[ self internalHandleKeycode:0 unicode:unicode_str[i] pressed:YES repeat:event.isARepeat modifiers:event.modifierFlags ];
 		}
 	}
 }
@@ -983,7 +1042,7 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
 	std::vector<char32_t> unicode_str = NSStringToUTF32([ event characters ]);
 	if (unicode_str.empty()) unicode_str.push_back(0);
 
-	[ self internalHandleKeycode:event.keyCode unicode:unicode_str[0] pressed:NO modifiers:event.modifierFlags ];
+	[ self internalHandleKeycode:event.keyCode unicode:unicode_str[0] pressed:NO repeat:NO modifiers:event.modifierFlags ];
 }
 
 /**
@@ -1005,9 +1064,9 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
 		newMask     = newMods & bit;
 
 		if (currentMask && currentMask != newMask) { // modifier up event
-			[ self internalHandleKeycode:mapping[i] unicode:0 pressed:NO modifiers:newMods ];
+			[ self internalHandleKeycode:mapping[i] unicode:0 pressed:NO repeat:NO modifiers:newMods ];
 		} else if (newMask && currentMask != newMask) { // modifier down event
-			[ self internalHandleKeycode:mapping[i] unicode:0 pressed:YES modifiers:newMods ];
+			[ self internalHandleKeycode:mapping[i] unicode:0 pressed:YES repeat:NO modifiers:newMods ];
 		}
 	}
 
@@ -1510,6 +1569,15 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
 	driver->AllocateBackingStore();
 
 	if (did_adjust) ReInitAllWindows(true);
+}
+
+/**
+ * The window lost the keyboard focus, so we will not be told about keys being released.
+ * @param notification Notification containing the window object. Exists because the API requires it.
+ */
+- (void)windowDidResignKey:(NSNotification *)notification
+{
+	_keys_down.reset();
 }
 
 /**

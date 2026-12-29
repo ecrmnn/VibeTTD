@@ -1896,8 +1896,8 @@ public:
 		}
 	}
 
-	static inline HotkeyList hotkeys {"industrydirectory", {
-		Hotkey('F', "focus_filter_box", WID_ID_FILTER),
+	static inline HotkeyList hotkeys {"industrydirectory", STR_HOTKEYS_INDUSTRY_DIRECTORY, {}, {
+		Hotkey('F', "focus_filter_box", STR_HOTKEY_FOCUS_FILTER, WID_ID_FILTER),
 	}};
 };
 

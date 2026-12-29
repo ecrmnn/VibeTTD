@@ -195,9 +195,9 @@ struct BuildAirToolbarWindow : Window {
 		return w->OnHotkey(hotkey);
 	}
 
-	static inline HotkeyList hotkeys{"airtoolbar", {
-		Hotkey('1', "airport", WID_AT_AIRPORT),
-		Hotkey('2', "demolish", WID_AT_DEMOLISH),
+	static inline HotkeyList hotkeys{"airtoolbar", STR_HOTKEYS_AIRPORT, HotkeyListFlag::GameOnly, {
+		Hotkey('1', "airport", STR_HOTKEY_BUILD_AIRPORT, WID_AT_AIRPORT),
+		Hotkey('2', "demolish", STR_HOTKEY_DEMOLISH, WID_AT_DEMOLISH),
 	}, AirportToolbarGlobalHotkeys};
 };
 

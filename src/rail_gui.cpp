@@ -891,25 +891,25 @@ struct BuildRailToolbarWindow : Window {
 		return w->OnHotkey(hotkey);
 	}
 
-	static inline HotkeyList hotkeys{"railtoolbar", {
-		Hotkey('1', "build_ns", WID_RAT_BUILD_NS),
-		Hotkey('2', "build_x", WID_RAT_BUILD_X),
-		Hotkey('3', "build_ew", WID_RAT_BUILD_EW),
-		Hotkey('4', "build_y", WID_RAT_BUILD_Y),
-		Hotkey({'5', 'A' | WKC_GLOBAL_HOTKEY}, "autorail", WID_RAT_AUTORAIL),
-		Hotkey('6', "demolish", WID_RAT_DEMOLISH),
-		Hotkey('7', "depot", WID_RAT_BUILD_DEPOT),
-		Hotkey('8', "waypoint", WID_RAT_BUILD_WAYPOINT),
-		Hotkey('9', "station", WID_RAT_BUILD_STATION),
-		Hotkey('S', "signal", WID_RAT_BUILD_SIGNALS),
-		Hotkey('B', "bridge", WID_RAT_BUILD_BRIDGE),
-		Hotkey('T', "tunnel", WID_RAT_BUILD_TUNNEL),
-		Hotkey('R', "remove", WID_RAT_REMOVE),
-		Hotkey('C', "convert", WID_RAT_CONVERT_RAIL),
-		Hotkey(WKC_L_BRACKET, "prev_railtype", to_underlying(SpecialListHotkeys::PreviousItem)),
-		Hotkey(WKC_R_BRACKET, "next_railtype", to_underlying(SpecialListHotkeys::NextItem)),
-		Hotkey(WKC_L_BRACKET | WKC_CTRL, "first_railtype", to_underlying(SpecialListHotkeys::FirstItem)),
-		Hotkey(WKC_R_BRACKET | WKC_CTRL, "last_railtype", to_underlying(SpecialListHotkeys::LastItem)),
+	static inline HotkeyList hotkeys{"railtoolbar", STR_HOTKEYS_RAIL, HotkeyListFlag::GameOnly, {
+		Hotkey('1', "build_ns", STR_HOTKEY_BUILD_RAIL_NS, WID_RAT_BUILD_NS),
+		Hotkey('2', "build_x", STR_HOTKEY_BUILD_RAIL_X, WID_RAT_BUILD_X),
+		Hotkey('3', "build_ew", STR_HOTKEY_BUILD_RAIL_EW, WID_RAT_BUILD_EW),
+		Hotkey('4', "build_y", STR_HOTKEY_BUILD_RAIL_Y, WID_RAT_BUILD_Y),
+		Hotkey({'5', 'A' | WKC_GLOBAL_HOTKEY}, "autorail", STR_HOTKEY_BUILD_AUTORAIL, WID_RAT_AUTORAIL),
+		Hotkey('6', "demolish", STR_HOTKEY_DEMOLISH, WID_RAT_DEMOLISH),
+		Hotkey('7', "depot", STR_HOTKEY_BUILD_DEPOT, WID_RAT_BUILD_DEPOT),
+		Hotkey('8', "waypoint", STR_HOTKEY_BUILD_WAYPOINT, WID_RAT_BUILD_WAYPOINT),
+		Hotkey('9', "station", STR_HOTKEY_BUILD_STATION, WID_RAT_BUILD_STATION),
+		Hotkey('S', "signal", STR_HOTKEY_BUILD_SIGNALS, WID_RAT_BUILD_SIGNALS),
+		Hotkey('B', "bridge", STR_HOTKEY_BUILD_BRIDGE, WID_RAT_BUILD_BRIDGE),
+		Hotkey('T', "tunnel", STR_HOTKEY_BUILD_TUNNEL, WID_RAT_BUILD_TUNNEL),
+		Hotkey('R', "remove", STR_HOTKEY_TOGGLE_REMOVE, WID_RAT_REMOVE),
+		Hotkey('C', "convert", STR_HOTKEY_CONVERT_RAIL, WID_RAT_CONVERT_RAIL),
+		Hotkey(WKC_L_BRACKET, "prev_railtype", STR_HOTKEY_PREVIOUS_RAILTYPE, to_underlying(SpecialListHotkeys::PreviousItem)),
+		Hotkey(WKC_R_BRACKET, "next_railtype", STR_HOTKEY_NEXT_RAILTYPE, to_underlying(SpecialListHotkeys::NextItem)),
+		Hotkey(WKC_L_BRACKET | WKC_CTRL, "first_railtype", STR_HOTKEY_FIRST_RAILTYPE, to_underlying(SpecialListHotkeys::FirstItem)),
+		Hotkey(WKC_R_BRACKET | WKC_CTRL, "last_railtype", STR_HOTKEY_LAST_RAILTYPE, to_underlying(SpecialListHotkeys::LastItem)),
 	}, RailToolbarGlobalHotkeys};
 };
 
@@ -1436,14 +1436,19 @@ public:
 	 */
 	static EventState BuildRailStationGlobalHotkeys(int hotkey)
 	{
-		if (_game_mode == GameMode::Menu) return EventState::NotHandled;
-		Window *w = ShowStationBuilder(FindWindowById(WindowClass::BuildToolbar, TransportType::Rail));
+		if (_game_mode != GameMode::Normal) return EventState::NotHandled;
+
+		/* This window belongs to the toolbar, which can only be opened when there is a company to build for. */
+		Window *toolbar = ShowBuildRailToolbar(_last_built_railtype);
+		if (toolbar == nullptr) return EventState::NotHandled;
+
+		Window *w = ShowStationBuilder(toolbar);
 		if (w == nullptr) return EventState::NotHandled;
 		return w->OnHotkey(hotkey);
 	}
 
-	static inline HotkeyList hotkeys{"buildrailstation", {
-		Hotkey('F', "focus_filter_box", PCWHK_FOCUS_FILTER_BOX),
+	static inline HotkeyList hotkeys{"buildrailstation", STR_HOTKEYS_RAIL_STATION, HotkeyListFlag::GameOnly, {
+		Hotkey('F', "focus_filter_box", STR_HOTKEY_FOCUS_FILTER, PCWHK_FOCUS_FILTER_BOX),
 	}, BuildRailStationGlobalHotkeys};
 };
 
@@ -1941,8 +1946,8 @@ struct BuildRailWaypointWindow : public PickerWindow {
 		this->ConstructWindow();
 	}
 
-	static inline HotkeyList hotkeys{"buildrailwaypoint", {
-		Hotkey('F', "focus_filter_box", PCWHK_FOCUS_FILTER_BOX),
+	static inline HotkeyList hotkeys{"buildrailwaypoint", STR_HOTKEYS_RAIL_WAYPOINT, {}, {
+		Hotkey('F', "focus_filter_box", STR_HOTKEY_FOCUS_FILTER, PCWHK_FOCUS_FILTER_BOX),
 	}};
 };
 

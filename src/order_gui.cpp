@@ -1553,18 +1553,18 @@ public:
 		this->vscroll->SetCapacityFromWidget(this, WID_O_ORDER_LIST, WidgetDimensions::scaled.framerect.Vertical());
 	}
 
-	static inline HotkeyList hotkeys{"order", {
-		Hotkey('D', "skip", OHK_SKIP),
-		Hotkey('F', "delete", OHK_DELETE),
-		Hotkey('G', "goto", OHK_GOTO),
-		Hotkey('H', "nonstop", OHK_NONSTOP),
-		Hotkey('J', "fullload", OHK_FULLLOAD),
-		Hotkey('K', "unload", OHK_UNLOAD),
-		Hotkey(0, "nearest_depot", OHK_NEAREST_DEPOT),
-		Hotkey(0, "always_service", OHK_ALWAYS_SERVICE),
-		Hotkey(0, "transfer", OHK_TRANSFER),
-		Hotkey(0, "no_unload", OHK_NO_UNLOAD),
-		Hotkey(0, "no_load", OHK_NO_LOAD),
+	static inline HotkeyList hotkeys{"order", STR_HOTKEYS_ORDERS, {}, {
+		Hotkey('D', "skip", STR_HOTKEY_ORDER_SKIP, OHK_SKIP),
+		Hotkey('F', "delete", STR_HOTKEY_ORDER_DELETE, OHK_DELETE),
+		Hotkey('G', "goto", STR_HOTKEY_ORDER_GOTO, OHK_GOTO),
+		Hotkey('H', "nonstop", STR_HOTKEY_ORDER_NON_STOP, OHK_NONSTOP),
+		Hotkey('J', "fullload", STR_HOTKEY_ORDER_FULL_LOAD, OHK_FULLLOAD),
+		Hotkey('K', "unload", STR_HOTKEY_ORDER_UNLOAD, OHK_UNLOAD),
+		Hotkey(0, "nearest_depot", STR_HOTKEY_ORDER_NEAREST_DEPOT, OHK_NEAREST_DEPOT),
+		Hotkey(0, "always_service", STR_HOTKEY_ORDER_SERVICE, OHK_ALWAYS_SERVICE),
+		Hotkey(0, "transfer", STR_HOTKEY_ORDER_TRANSFER, OHK_TRANSFER),
+		Hotkey(0, "no_unload", STR_HOTKEY_ORDER_NO_UNLOAD, OHK_NO_UNLOAD),
+		Hotkey(0, "no_load", STR_HOTKEY_ORDER_NO_LOAD, OHK_NO_LOAD),
 	}};
 };
 

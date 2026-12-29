@@ -203,6 +203,7 @@ enum GlobalHotKeys : int32_t {
 	GHK_CHAT_SERVER,
 	GHK_CLOSE_NEWS,
 	GHK_CLOSE_ERROR,
+	GHK_FULLSCREEN, ///< Handled by the video drivers, see #IsFullscreenKey.
 };
 
 struct MainWindow : Window
@@ -473,50 +474,55 @@ struct MainWindow : Window
 		InvalidateWindowData(WindowClass::MainToolbar, 0, data, true);
 	}
 
-	static inline HotkeyList hotkeys{"global", {
-		Hotkey({'Q' | WKC_CTRL, 'Q' | WKC_META}, "quit", GHK_QUIT),
-		Hotkey({'W' | WKC_CTRL, 'W' | WKC_META}, "abandon", GHK_ABANDON),
-		Hotkey(WKC_BACKQUOTE, "console", GHK_CONSOLE),
-		Hotkey('B' | WKC_CTRL, "bounding_boxes", GHK_BOUNDING_BOXES),
-		Hotkey('I' | WKC_CTRL, "dirty_blocks", GHK_DIRTY_BLOCKS),
-		Hotkey('O' | WKC_CTRL, "widget_outlines", GHK_WIDGET_OUTLINES),
-		Hotkey('C', "center", GHK_CENTER),
-		Hotkey('Z', "center_zoom", GHK_CENTER_ZOOM),
-		Hotkey(WKC_ESC, "reset_object_to_place", GHK_RESET_OBJECT_TO_PLACE),
-		Hotkey(WKC_DELETE, "delete_windows", GHK_DELETE_WINDOWS),
-		Hotkey(WKC_DELETE | WKC_SHIFT, "delete_all_windows", GHK_DELETE_NONVITAL_WINDOWS),
-		Hotkey(WKC_DELETE | WKC_CTRL, "delete_all_messages", GHK_DELETE_ALL_MESSAGES),
-		Hotkey('R' | WKC_CTRL, "refresh_screen", GHK_REFRESH_SCREEN),
+	static inline HotkeyList hotkeys{"global", STR_HOTKEYS_GLOBAL, HotkeyListFlag::AlwaysActive, {
+		Hotkey({'Q' | WKC_CTRL, 'Q' | WKC_META}, "quit", STR_HOTKEY_QUIT, GHK_QUIT),
+		Hotkey({'W' | WKC_CTRL, 'W' | WKC_META}, "abandon", STR_HOTKEY_ABANDON, GHK_ABANDON),
+		Hotkey(WKC_BACKQUOTE, "console", STR_HOTKEY_CONSOLE, GHK_CONSOLE),
+		Hotkey('B' | WKC_CTRL, "bounding_boxes", STR_HOTKEY_BOUNDING_BOXES, GHK_BOUNDING_BOXES),
+		Hotkey('I' | WKC_CTRL, "dirty_blocks", STR_HOTKEY_DIRTY_BLOCKS, GHK_DIRTY_BLOCKS),
+		Hotkey('O' | WKC_CTRL, "widget_outlines", STR_HOTKEY_WIDGET_OUTLINES, GHK_WIDGET_OUTLINES),
+		Hotkey('C', "center", STR_HOTKEY_CENTRE, GHK_CENTER),
+		Hotkey('Z', "center_zoom", STR_HOTKEY_CENTRE_ZOOM, GHK_CENTER_ZOOM),
+		Hotkey(WKC_ESC, "reset_object_to_place", STR_HOTKEY_CANCEL_TOOL, GHK_RESET_OBJECT_TO_PLACE),
+		Hotkey(WKC_DELETE, "delete_windows", STR_HOTKEY_CLOSE_WINDOWS, GHK_DELETE_WINDOWS),
+		Hotkey(WKC_DELETE | WKC_SHIFT, "delete_all_windows", STR_HOTKEY_CLOSE_ALL_WINDOWS, GHK_DELETE_NONVITAL_WINDOWS),
+		Hotkey(WKC_DELETE | WKC_CTRL, "delete_all_messages", STR_HOTKEY_DELETE_MESSAGES, GHK_DELETE_ALL_MESSAGES),
+		Hotkey('R' | WKC_CTRL, "refresh_screen", STR_HOTKEY_REFRESH_SCREEN, GHK_REFRESH_SCREEN),
 #if defined(_DEBUG)
-		Hotkey('0' | WKC_ALT, "crash_game", GHK_CRASH),
-		Hotkey('1' | WKC_ALT, "money", GHK_MONEY),
-		Hotkey('2' | WKC_ALT, "update_coordinates", GHK_UPDATE_COORDS),
+		Hotkey('0' | WKC_ALT, "crash_game", STR_HOTKEY_CRASH_GAME, GHK_CRASH),
+		Hotkey('1' | WKC_ALT, "money", STR_HOTKEY_MONEY, GHK_MONEY),
+		Hotkey('2' | WKC_ALT, "update_coordinates", STR_HOTKEY_UPDATE_COORDINATES, GHK_UPDATE_COORDS),
 #endif
-		Hotkey('1' | WKC_CTRL, "transparency_signs", GHK_TOGGLE_TRANSPARENCY),
-		Hotkey('2' | WKC_CTRL, "transparency_trees", GHK_TOGGLE_TRANSPARENCY + 1),
-		Hotkey('3' | WKC_CTRL, "transparency_houses", GHK_TOGGLE_TRANSPARENCY + 2),
-		Hotkey('4' | WKC_CTRL, "transparency_industries", GHK_TOGGLE_TRANSPARENCY + 3),
-		Hotkey('5' | WKC_CTRL, "transparency_buildings", GHK_TOGGLE_TRANSPARENCY + 4),
-		Hotkey('6' | WKC_CTRL, "transparency_bridges", GHK_TOGGLE_TRANSPARENCY + 5),
-		Hotkey('7' | WKC_CTRL, "transparency_structures", GHK_TOGGLE_TRANSPARENCY + 6),
-		Hotkey('8' | WKC_CTRL, "transparency_catenary", GHK_TOGGLE_TRANSPARENCY + 7),
-		Hotkey('9' | WKC_CTRL, "transparency_loading", GHK_TOGGLE_TRANSPARENCY + 8),
-		Hotkey('1' | WKC_CTRL | WKC_SHIFT, "invisibility_signs", GHK_TOGGLE_INVISIBILITY),
-		Hotkey('2' | WKC_CTRL | WKC_SHIFT, "invisibility_trees", GHK_TOGGLE_INVISIBILITY + 1),
-		Hotkey('3' | WKC_CTRL | WKC_SHIFT, "invisibility_houses", GHK_TOGGLE_INVISIBILITY + 2),
-		Hotkey('4' | WKC_CTRL | WKC_SHIFT, "invisibility_industries", GHK_TOGGLE_INVISIBILITY + 3),
-		Hotkey('5' | WKC_CTRL | WKC_SHIFT, "invisibility_buildings", GHK_TOGGLE_INVISIBILITY + 4),
-		Hotkey('6' | WKC_CTRL | WKC_SHIFT, "invisibility_bridges", GHK_TOGGLE_INVISIBILITY + 5),
-		Hotkey('7' | WKC_CTRL | WKC_SHIFT, "invisibility_structures", GHK_TOGGLE_INVISIBILITY + 6),
-		Hotkey('8' | WKC_CTRL | WKC_SHIFT, "invisibility_catenary", GHK_TOGGLE_INVISIBILITY + 7),
-		Hotkey('X' | WKC_CTRL, "transparency_toolbar", GHK_TRANSPARENCY_TOOLBAR),
-		Hotkey('X', "toggle_transparency", GHK_TRANSPARENCY),
-		Hotkey({WKC_RETURN, 'T'}, "chat", GHK_CHAT),
-		Hotkey({WKC_SHIFT | WKC_RETURN, WKC_SHIFT | 'T'}, "chat_all", GHK_CHAT_ALL),
-		Hotkey({WKC_CTRL | WKC_RETURN, WKC_CTRL | 'T'}, "chat_company", GHK_CHAT_COMPANY),
-		Hotkey({WKC_CTRL | WKC_SHIFT | WKC_RETURN, WKC_CTRL | WKC_SHIFT | 'T'}, "chat_server", GHK_CHAT_SERVER),
-		Hotkey(WKC_SPACE, "close_news", GHK_CLOSE_NEWS),
-		Hotkey(WKC_SPACE, "close_error", GHK_CLOSE_ERROR),
+		Hotkey('1' | WKC_CTRL, "transparency_signs", STR_HOTKEY_TRANSPARENCY_SIGNS, GHK_TOGGLE_TRANSPARENCY),
+		Hotkey('2' | WKC_CTRL, "transparency_trees", STR_HOTKEY_TRANSPARENCY_TREES, GHK_TOGGLE_TRANSPARENCY + 1),
+		Hotkey('3' | WKC_CTRL, "transparency_houses", STR_HOTKEY_TRANSPARENCY_HOUSES, GHK_TOGGLE_TRANSPARENCY + 2),
+		Hotkey('4' | WKC_CTRL, "transparency_industries", STR_HOTKEY_TRANSPARENCY_INDUSTRIES, GHK_TOGGLE_TRANSPARENCY + 3),
+		Hotkey('5' | WKC_CTRL, "transparency_buildings", STR_HOTKEY_TRANSPARENCY_BUILDINGS, GHK_TOGGLE_TRANSPARENCY + 4),
+		Hotkey('6' | WKC_CTRL, "transparency_bridges", STR_HOTKEY_TRANSPARENCY_BRIDGES, GHK_TOGGLE_TRANSPARENCY + 5),
+		Hotkey('7' | WKC_CTRL, "transparency_structures", STR_HOTKEY_TRANSPARENCY_STRUCTURES, GHK_TOGGLE_TRANSPARENCY + 6),
+		Hotkey('8' | WKC_CTRL, "transparency_catenary", STR_HOTKEY_TRANSPARENCY_CATENARY, GHK_TOGGLE_TRANSPARENCY + 7),
+		Hotkey('9' | WKC_CTRL, "transparency_loading", STR_HOTKEY_TRANSPARENCY_TEXT, GHK_TOGGLE_TRANSPARENCY + 8),
+		Hotkey('1' | WKC_CTRL | WKC_SHIFT, "invisibility_signs", STR_HOTKEY_INVISIBILITY_SIGNS, GHK_TOGGLE_INVISIBILITY),
+		Hotkey('2' | WKC_CTRL | WKC_SHIFT, "invisibility_trees", STR_HOTKEY_INVISIBILITY_TREES, GHK_TOGGLE_INVISIBILITY + 1),
+		Hotkey('3' | WKC_CTRL | WKC_SHIFT, "invisibility_houses", STR_HOTKEY_INVISIBILITY_HOUSES, GHK_TOGGLE_INVISIBILITY + 2),
+		Hotkey('4' | WKC_CTRL | WKC_SHIFT, "invisibility_industries", STR_HOTKEY_INVISIBILITY_INDUSTRIES, GHK_TOGGLE_INVISIBILITY + 3),
+		Hotkey('5' | WKC_CTRL | WKC_SHIFT, "invisibility_buildings", STR_HOTKEY_INVISIBILITY_BUILDINGS, GHK_TOGGLE_INVISIBILITY + 4),
+		Hotkey('6' | WKC_CTRL | WKC_SHIFT, "invisibility_bridges", STR_HOTKEY_INVISIBILITY_BRIDGES, GHK_TOGGLE_INVISIBILITY + 5),
+		Hotkey('7' | WKC_CTRL | WKC_SHIFT, "invisibility_structures", STR_HOTKEY_INVISIBILITY_STRUCTURES, GHK_TOGGLE_INVISIBILITY + 6),
+		Hotkey('8' | WKC_CTRL | WKC_SHIFT, "invisibility_catenary", STR_HOTKEY_INVISIBILITY_CATENARY, GHK_TOGGLE_INVISIBILITY + 7),
+		Hotkey('X' | WKC_CTRL, "transparency_toolbar", STR_HOTKEY_TRANSPARENCY_OPTIONS, GHK_TRANSPARENCY_TOOLBAR),
+		Hotkey('X', "toggle_transparency", STR_HOTKEY_TRANSPARENCY_ALL, GHK_TRANSPARENCY),
+		Hotkey({WKC_RETURN, 'T'}, "chat", STR_HOTKEY_CHAT, GHK_CHAT),
+		Hotkey({WKC_SHIFT | WKC_RETURN, WKC_SHIFT | 'T'}, "chat_all", STR_HOTKEY_CHAT_ALL, GHK_CHAT_ALL),
+		Hotkey({WKC_CTRL | WKC_RETURN, WKC_CTRL | 'T'}, "chat_company", STR_HOTKEY_CHAT_COMPANY, GHK_CHAT_COMPANY),
+		Hotkey({WKC_CTRL | WKC_SHIFT | WKC_RETURN, WKC_CTRL | WKC_SHIFT | 'T'}, "chat_server", STR_HOTKEY_CHAT_SERVER, GHK_CHAT_SERVER),
+		Hotkey(WKC_SPACE, "close_news", STR_HOTKEY_CLOSE_NEWS, GHK_CLOSE_NEWS),
+		Hotkey(WKC_SPACE, "close_error", STR_HOTKEY_CLOSE_ERROR, GHK_CLOSE_ERROR),
+#if defined(__APPLE__)
+		Hotkey({WKC_META | 'F', WKC_META | WKC_RETURN}, "fullscreen", STR_HOTKEY_FULLSCREEN, GHK_FULLSCREEN),
+#else
+		Hotkey({WKC_ALT | 'F', WKC_ALT | WKC_RETURN, WKC_META | 'F', WKC_META | WKC_RETURN}, "fullscreen", STR_HOTKEY_FULLSCREEN, GHK_FULLSCREEN),
+#endif
 	}};
 };
 
@@ -538,6 +544,35 @@ bool IsQuitKey(uint16_t keycode)
 {
 	int num = MainWindow::hotkeys.CheckMatch(keycode);
 	return num == GHK_QUIT;
+}
+
+/**
+ * Does the given keycode match one of the keycodes bound to 'toggle fullscreen'?
+ * Video drivers check this before anything else, so it also works while there is no main window or it does not handle hotkeys.
+ * @param keycode The keycode that was pressed by the user.
+ * @return True iff the keycode should toggle fullscreen.
+ */
+bool IsFullscreenKey(uint16_t keycode)
+{
+	if (IsCapturingHotkey() || IsCapturedKey(keycode)) return false;
+
+	/* Do not get in the way of typing in an edit box. */
+	bool is_text = (keycode & (WKC_CTRL | WKC_ALT | WKC_META)) == 0 && !IsInsideMM(GB(keycode, 0, 8), WKC_F1, WKC_F12 + 1);
+	if (is_text && EditBoxInGlobalFocus()) return false;
+
+	return MainWindow::hotkeys.CheckMatch(keycode) == GHK_FULLSCREEN;
+}
+
+/**
+ * Is this the hotkey for 'toggle fullscreen'? Its keys take precedence over all other hotkeys, see #IsFullscreenKey.
+ * @param hotkey The hotkey to check.
+ * @return True iff the hotkey toggles fullscreen.
+ */
+bool IsFullscreenHotkey(const Hotkey &hotkey)
+{
+	auto hotkeys = MainWindow::hotkeys.GetHotkeys();
+	auto it = std::ranges::find(hotkeys, GHK_FULLSCREEN, &Hotkey::num);
+	return it != std::end(hotkeys) && &*it == &hotkey;
 }
 
 

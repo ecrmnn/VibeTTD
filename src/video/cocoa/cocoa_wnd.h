@@ -14,13 +14,6 @@
 
 class VideoDriver_Cocoa;
 
-/** Right Mouse Button Emulation enum. */
-enum RightMouseButtonEmulationState {
-	RMBE_COMMAND = 0,
-	RMBE_CONTROL = 1,
-	RMBE_OFF     = 2,
-};
-
 extern NSString *OTTDMainLaunchGameEngine;
 
 /** Subclass of NSWindow to cater our special needs */
@@ -49,6 +42,7 @@ extern NSString *OTTDMainLaunchGameEngine;
 - (BOOL)windowShouldClose:(id)sender;
 - (void)windowDidEnterFullScreen:(NSNotification *)aNotification;
 - (void)windowDidChangeBackingProperties:(NSNotification *)notification;
+- (void)windowDidResignKey:(NSNotification *)notification;
 - (NSApplicationPresentationOptions)window:(NSWindow *)window willUseFullScreenPresentationOptions:(NSApplicationPresentationOptions)proposedOptions;
 @end
 
@@ -57,5 +51,8 @@ extern bool _allow_hidpi_window;
 
 bool CocoaSetupApplication();
 void CocoaExitApplication();
+bool CocoaIsKeyDown(uint8_t keycode);
+std::string CocoaGetKeyLabel(uint8_t keycode);
+void CocoaKeyReleased(unsigned short vk);
 
 #endif /* COCOA_WND_H */

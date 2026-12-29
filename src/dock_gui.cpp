@@ -322,15 +322,15 @@ struct BuildDocksToolbarWindow : Window {
 		return w->OnHotkey(hotkey);
 	}
 
-	static inline HotkeyList hotkeys{"dockstoolbar", {
-		Hotkey('1', "canal", WID_DT_CANAL),
-		Hotkey('2', "lock", WID_DT_LOCK),
-		Hotkey('3', "demolish", WID_DT_DEMOLISH),
-		Hotkey('4', "depot", WID_DT_DEPOT),
-		Hotkey('5', "dock", WID_DT_STATION),
-		Hotkey('6', "buoy", WID_DT_BUOY),
-		Hotkey('7', "river", WID_DT_RIVER),
-		Hotkey({'B', '8'}, "aqueduct", WID_DT_BUILD_AQUEDUCT),
+	static inline HotkeyList hotkeys{"dockstoolbar", STR_HOTKEYS_WATER, HotkeyListFlag::GameOnly, {
+		Hotkey('1', "canal", STR_HOTKEY_BUILD_CANAL, WID_DT_CANAL),
+		Hotkey('2', "lock", STR_HOTKEY_BUILD_LOCK, WID_DT_LOCK),
+		Hotkey('3', "demolish", STR_HOTKEY_DEMOLISH, WID_DT_DEMOLISH),
+		Hotkey('4', "depot", STR_HOTKEY_BUILD_DEPOT, WID_DT_DEPOT),
+		Hotkey('5', "dock", STR_HOTKEY_BUILD_DOCK, WID_DT_STATION),
+		Hotkey('6', "buoy", STR_HOTKEY_BUILD_BUOY, WID_DT_BUOY),
+		Hotkey('7', "river", STR_HOTKEY_BUILD_RIVER, WID_DT_RIVER),
+		Hotkey({'B', '8'}, "aqueduct", STR_HOTKEY_BUILD_AQUEDUCT, WID_DT_BUILD_AQUEDUCT),
 	}, DockToolbarGlobalHotkeys};
 };
 

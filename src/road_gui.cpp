@@ -935,43 +935,43 @@ struct BuildRoadToolbarWindow : Window {
 		return RoadTramToolbarGlobalHotkeys(hotkey, _last_built_tramtype, RoadTramType::Tram);
 	}
 
-	static inline HotkeyList road_hotkeys{"roadtoolbar", {
-		Hotkey('1', "build_x", WID_ROT_ROAD_X),
-		Hotkey('2', "build_y", WID_ROT_ROAD_Y),
-		Hotkey('3', "autoroad", WID_ROT_AUTOROAD),
-		Hotkey('4', "demolish", WID_ROT_DEMOLISH),
-		Hotkey('5', "depot", WID_ROT_DEPOT),
-		Hotkey('6', "bus_station", WID_ROT_BUS_STATION),
-		Hotkey('7', "truck_station", WID_ROT_TRUCK_STATION),
-		Hotkey('8', "oneway", WID_ROT_ONE_WAY),
-		Hotkey('9', "waypoint", WID_ROT_BUILD_WAYPOINT),
-		Hotkey('B', "bridge", WID_ROT_BUILD_BRIDGE),
-		Hotkey('T', "tunnel", WID_ROT_BUILD_TUNNEL),
-		Hotkey('R', "remove", WID_ROT_REMOVE),
-		Hotkey('C', "convert", WID_ROT_CONVERT_ROAD),
-		Hotkey(WKC_L_BRACKET, "prev_roadtype", to_underlying(SpecialListHotkeys::PreviousItem)),
-		Hotkey(WKC_R_BRACKET, "next_roadtype", to_underlying(SpecialListHotkeys::NextItem)),
-		Hotkey(WKC_L_BRACKET | WKC_CTRL, "first_roadtype", to_underlying(SpecialListHotkeys::FirstItem)),
-		Hotkey(WKC_R_BRACKET | WKC_CTRL, "last_roadtype", to_underlying(SpecialListHotkeys::LastItem)),
+	static inline HotkeyList road_hotkeys{"roadtoolbar", STR_HOTKEYS_ROAD, {}, {
+		Hotkey('1', "build_x", STR_HOTKEY_BUILD_ROAD_X, WID_ROT_ROAD_X),
+		Hotkey('2', "build_y", STR_HOTKEY_BUILD_ROAD_Y, WID_ROT_ROAD_Y),
+		Hotkey('3', "autoroad", STR_HOTKEY_BUILD_AUTOROAD, WID_ROT_AUTOROAD),
+		Hotkey('4', "demolish", STR_HOTKEY_DEMOLISH, WID_ROT_DEMOLISH),
+		Hotkey('5', "depot", STR_HOTKEY_BUILD_DEPOT, WID_ROT_DEPOT),
+		Hotkey('6', "bus_station", STR_HOTKEY_BUILD_BUS_STATION, WID_ROT_BUS_STATION),
+		Hotkey('7', "truck_station", STR_HOTKEY_BUILD_LORRY_STATION, WID_ROT_TRUCK_STATION),
+		Hotkey('8', "oneway", STR_HOTKEY_ONE_WAY_ROAD, WID_ROT_ONE_WAY),
+		Hotkey('9', "waypoint", STR_HOTKEY_BUILD_WAYPOINT, WID_ROT_BUILD_WAYPOINT),
+		Hotkey('B', "bridge", STR_HOTKEY_BUILD_BRIDGE, WID_ROT_BUILD_BRIDGE),
+		Hotkey('T', "tunnel", STR_HOTKEY_BUILD_TUNNEL, WID_ROT_BUILD_TUNNEL),
+		Hotkey('R', "remove", STR_HOTKEY_TOGGLE_REMOVE, WID_ROT_REMOVE),
+		Hotkey('C', "convert", STR_HOTKEY_CONVERT_ROAD, WID_ROT_CONVERT_ROAD),
+		Hotkey(WKC_L_BRACKET, "prev_roadtype", STR_HOTKEY_PREVIOUS_ROADTYPE, to_underlying(SpecialListHotkeys::PreviousItem)),
+		Hotkey(WKC_R_BRACKET, "next_roadtype", STR_HOTKEY_NEXT_ROADTYPE, to_underlying(SpecialListHotkeys::NextItem)),
+		Hotkey(WKC_L_BRACKET | WKC_CTRL, "first_roadtype", STR_HOTKEY_FIRST_ROADTYPE, to_underlying(SpecialListHotkeys::FirstItem)),
+		Hotkey(WKC_R_BRACKET | WKC_CTRL, "last_roadtype", STR_HOTKEY_LAST_ROADTYPE, to_underlying(SpecialListHotkeys::LastItem)),
 	}, RoadToolbarGlobalHotkeys};
 
-	static inline HotkeyList tram_hotkeys{"tramtoolbar", {
-		Hotkey('1', "build_x", WID_ROT_ROAD_X),
-		Hotkey('2', "build_y", WID_ROT_ROAD_Y),
-		Hotkey('3', "autoroad", WID_ROT_AUTOROAD),
-		Hotkey('4', "demolish", WID_ROT_DEMOLISH),
-		Hotkey('5', "depot", WID_ROT_DEPOT),
-		Hotkey('6', "bus_station", WID_ROT_BUS_STATION),
-		Hotkey('7', "truck_station", WID_ROT_TRUCK_STATION),
-		Hotkey('9', "waypoint", WID_ROT_BUILD_WAYPOINT),
-		Hotkey('B', "bridge", WID_ROT_BUILD_BRIDGE),
-		Hotkey('T', "tunnel", WID_ROT_BUILD_TUNNEL),
-		Hotkey('R', "remove", WID_ROT_REMOVE),
-		Hotkey('C', "convert", WID_ROT_CONVERT_ROAD),
-		Hotkey(WKC_L_BRACKET, "prev_tramtype", to_underlying(SpecialListHotkeys::PreviousItem)),
-		Hotkey(WKC_R_BRACKET, "next_tramtype", to_underlying(SpecialListHotkeys::NextItem)),
-		Hotkey(WKC_L_BRACKET | WKC_CTRL, "first_tramtype", to_underlying(SpecialListHotkeys::FirstItem)),
-		Hotkey(WKC_R_BRACKET | WKC_CTRL, "last_tramtype", to_underlying(SpecialListHotkeys::LastItem)),
+	static inline HotkeyList tram_hotkeys{"tramtoolbar", STR_HOTKEYS_TRAM, {}, {
+		Hotkey('1', "build_x", STR_HOTKEY_BUILD_TRAM_X, WID_ROT_ROAD_X),
+		Hotkey('2', "build_y", STR_HOTKEY_BUILD_TRAM_Y, WID_ROT_ROAD_Y),
+		Hotkey('3', "autoroad", STR_HOTKEY_BUILD_AUTOTRAM, WID_ROT_AUTOROAD),
+		Hotkey('4', "demolish", STR_HOTKEY_DEMOLISH, WID_ROT_DEMOLISH),
+		Hotkey('5', "depot", STR_HOTKEY_BUILD_DEPOT, WID_ROT_DEPOT),
+		Hotkey('6', "bus_station", STR_HOTKEY_BUILD_PASSENGER_TRAM_STATION, WID_ROT_BUS_STATION),
+		Hotkey('7', "truck_station", STR_HOTKEY_BUILD_FREIGHT_TRAM_STATION, WID_ROT_TRUCK_STATION),
+		Hotkey('9', "waypoint", STR_HOTKEY_BUILD_WAYPOINT, WID_ROT_BUILD_WAYPOINT),
+		Hotkey('B', "bridge", STR_HOTKEY_BUILD_BRIDGE, WID_ROT_BUILD_BRIDGE),
+		Hotkey('T', "tunnel", STR_HOTKEY_BUILD_TUNNEL, WID_ROT_BUILD_TUNNEL),
+		Hotkey('R', "remove", STR_HOTKEY_TOGGLE_REMOVE, WID_ROT_REMOVE),
+		Hotkey('C', "convert", STR_HOTKEY_CONVERT_TRAM, WID_ROT_CONVERT_ROAD),
+		Hotkey(WKC_L_BRACKET, "prev_tramtype", STR_HOTKEY_PREVIOUS_TRAMTYPE, to_underlying(SpecialListHotkeys::PreviousItem)),
+		Hotkey(WKC_R_BRACKET, "next_tramtype", STR_HOTKEY_NEXT_TRAMTYPE, to_underlying(SpecialListHotkeys::NextItem)),
+		Hotkey(WKC_L_BRACKET | WKC_CTRL, "first_tramtype", STR_HOTKEY_FIRST_TRAMTYPE, to_underlying(SpecialListHotkeys::FirstItem)),
+		Hotkey(WKC_R_BRACKET | WKC_CTRL, "last_tramtype", STR_HOTKEY_LAST_TRAMTYPE, to_underlying(SpecialListHotkeys::LastItem)),
 	}, TramToolbarGlobalHotkeys};
 };
 
@@ -1600,12 +1600,12 @@ public:
 		CheckRedrawStationCoverage(this);
 	}
 
-	static inline HotkeyList road_hotkeys{"buildroadstop", {
-		Hotkey('F', "focus_filter_box", PCWHK_FOCUS_FILTER_BOX),
+	static inline HotkeyList road_hotkeys{"buildroadstop", STR_HOTKEYS_ROAD_STOP, {}, {
+		Hotkey('F', "focus_filter_box", STR_HOTKEY_FOCUS_FILTER, PCWHK_FOCUS_FILTER_BOX),
 	}};
 
-	static inline HotkeyList tram_hotkeys{"buildtramstop", {
-		Hotkey('F', "focus_filter_box", PCWHK_FOCUS_FILTER_BOX),
+	static inline HotkeyList tram_hotkeys{"buildtramstop", STR_HOTKEYS_TRAM_STOP, {}, {
+		Hotkey('F', "focus_filter_box", STR_HOTKEY_FOCUS_FILTER, PCWHK_FOCUS_FILTER_BOX),
 	}};
 };
 
@@ -1808,8 +1808,8 @@ struct BuildRoadWaypointWindow : public PickerWindow {
 		this->ConstructWindow();
 	}
 
-	static inline HotkeyList hotkeys{"buildroadwaypoint", {
-		Hotkey('F', "focus_filter_box", PCWHK_FOCUS_FILTER_BOX),
+	static inline HotkeyList hotkeys{"buildroadwaypoint", STR_HOTKEYS_ROAD_WAYPOINT, {}, {
+		Hotkey('F', "focus_filter_box", STR_HOTKEY_FOCUS_FILTER, PCWHK_FOCUS_FILTER_BOX),
 	}};
 };
 

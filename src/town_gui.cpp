@@ -1062,8 +1062,8 @@ public:
 		}
 	}
 
-	static inline HotkeyList hotkeys {"towndirectory", {
-		Hotkey('F', "focus_filter_box", WID_TD_FILTER),
+	static inline HotkeyList hotkeys {"towndirectory", STR_HOTKEYS_TOWN_DIRECTORY, {}, {
+		Hotkey('F', "focus_filter_box", STR_HOTKEY_FOCUS_FILTER, WID_TD_FILTER),
 	}};
 };
 
@@ -1872,8 +1872,8 @@ struct BuildHouseWindow : public PickerWindow {
 		this->SetDirty();
 	}};
 
-	static inline HotkeyList hotkeys{"buildhouse", {
-		Hotkey('F', "focus_filter_box", PCWHK_FOCUS_FILTER_BOX),
+	static inline HotkeyList hotkeys{"buildhouse", STR_HOTKEYS_HOUSE, {}, {
+		Hotkey('F', "focus_filter_box", STR_HOTKEY_FOCUS_FILTER, PCWHK_FOCUS_FILTER_BOX),
 	}};
 };
 

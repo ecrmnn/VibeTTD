@@ -10,6 +10,7 @@
 #include "../stdafx.h"
 #include "../openttd.h"
 #include "../gfx_func.h"
+#include "../hotkeys.h"
 #include "../blitter/factory.hpp"
 #include "../thread.h"
 #include "../progress.h"
@@ -447,6 +448,30 @@ static uint ConvertSdlKeycodeIntoMy(SDL_Keycode kc)
 	return key;
 }
 
+bool VideoDriver_SDL_Base::IsKeyDown(uint8_t keycode) const
+{
+	/* ALT+TAB switches to another application. */
+	if (keycode == WKC_TAB && (SDL_GetModState() & SDL_KMOD_ALT) != 0) return false;
+
+	const bool *key_states = SDL_GetKeyboardState(nullptr);
+
+	/* The key left of "1", see ConvertSdlKeyIntoMy. */
+	if (keycode == WKC_BACKQUOTE) return key_states[SDL_SCANCODE_GRAVE];
+
+	return std::ranges::any_of(_vk_mapping, [&](const SDLVkMapping &map) {
+		if (!IsInsideBS(keycode, map.map_to, map.count)) return false;
+		return key_states[SDL_GetScancodeFromKey(map.vk_from + (keycode - map.map_to), nullptr)];
+	});
+}
+
+std::string VideoDriver_SDL_Base::GetKeyLabel(uint8_t keycode) const
+{
+	/* Our other key codes are about what the key types, and not its position. See ConvertSdlKeyIntoMy. */
+	if (keycode != WKC_BACKQUOTE) return {};
+
+	return SDL_GetKeyName(SDL_GetKeyFromScancode(SDL_SCANCODE_GRAVE, SDL_KMOD_NONE, false));
+}
+
 bool VideoDriver_SDL_Base::PollEvent()
 {
 	SDL_Event ev;
@@ -547,14 +572,14 @@ bool VideoDriver_SDL_Base::PollEvent()
 			HandleExitGameRequest();
 			break;
 
-		case SDL_EVENT_KEY_DOWN: // Toggle full-screen on ALT + ENTER/F
-			if ((ev.key.mod & (SDL_KMOD_ALT | SDL_KMOD_GUI)) &&
-					(ev.key.key == SDLK_RETURN || ev.key.key == SDLK_F)) {
+		case SDL_EVENT_KEY_DOWN: {
+			char32_t character;
+
+			uint keycode = ConvertSdlKeyIntoMy(&ev.key, &character);
+			if (IsFullscreenKey(keycode)) {
+				MarkKeyUsed(keycode);
 				if (ev.key.repeat == 0) ToggleFullScreen(!_fullscreen);
 			} else {
-				char32_t character;
-
-				uint keycode = ConvertSdlKeyIntoMy(&ev.key, &character);
 				/* Only handle non-text keys here. Text is handled in
 				 * SDL_EVENT_TEXT_INPUT below. */
 				if (!this->edit_box_focused ||
@@ -575,6 +600,7 @@ bool VideoDriver_SDL_Base::PollEvent()
 				}
 			}
 			break;
+		}
 
 		case SDL_EVENT_TEXT_INPUT: {
 			if (!this->edit_box_focused) break;
@@ -709,22 +735,11 @@ void VideoDriver_SDL_Base::Stop()
 void VideoDriver_SDL_Base::InputLoop()
 {
 	uint32_t mod = SDL_GetModState();
-	const bool *key_states = SDL_GetKeyboardState(nullptr);
 
 	bool old_ctrl_pressed = IsCtrlPressed();
 
 	_input_pressed.Set(ControlInput::Ctrl, (mod & SDL_KMOD_CTRL) != 0);
 	_input_pressed.Set(ControlInput::Shift, (mod & SDL_KMOD_SHIFT) != 0);
-
-	/* Speedup when pressing tab, except when using ALT+TAB
-	 * to switch to another application. */
-	this->fast_forward_key_pressed = key_states[SDL_SCANCODE_TAB] && (mod & SDL_KMOD_ALT) == 0;
-
-	/* Determine which directional keys are down. */
-	_dirkeys.Set(DirectionKey::Left, key_states[SDL_SCANCODE_LEFT]);
-	_dirkeys.Set(DirectionKey::Up, key_states[SDL_SCANCODE_UP]);
-	_dirkeys.Set(DirectionKey::Right, key_states[SDL_SCANCODE_RIGHT]);
-	_dirkeys.Set(DirectionKey::Down, key_states[SDL_SCANCODE_DOWN]);
 
 	if (old_ctrl_pressed != IsCtrlPressed()) HandleCtrlChanged();
 }

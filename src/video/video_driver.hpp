@@ -100,6 +100,27 @@ public:
 	}
 
 	/**
+	 * Check whether a key is currently held down.
+	 * @param keycode The key to check, one of #WindowKeyCodes without modifiers.
+	 * @return True iff the key is down.
+	 */
+	virtual bool IsKeyDown([[maybe_unused]] uint8_t keycode) const
+	{
+		return false;
+	}
+
+	/**
+	 * Get what is printed on a key that types a character, according to the current keyboard layout.
+	 * Several key codes are named after what the key types with a US keyboard layout, which is not what it types with other layouts.
+	 * @param keycode The key, one of #WindowKeyCodes without modifiers.
+	 * @return The label, or an empty string when it is not known or the key code already tells what the key types.
+	 */
+	virtual std::string GetKeyLabel([[maybe_unused]] uint8_t keycode) const
+	{
+		return {};
+	}
+
+	/**
 	 * Populate all sprites in cache.
 	 */
 	virtual void PopulateSystemSprites() {}
@@ -378,7 +399,6 @@ protected:
 
 	const bool uses_hardware_acceleration; ///< Whether hardware acceleration is used or not.
 	const bool supports_animation_buffer; ///< Whether this driver supports hardware accelerated animation.
-	bool fast_forward_key_pressed = false; ///< The fast-forward key is being pressed.
 	bool fast_forward_via_key = false; ///< The fast-forward was enabled by key press.
 	bool is_game_threaded = true; ///< Whether the game is allowed to use threads; cleared in the driver implementation constructors if required.
 

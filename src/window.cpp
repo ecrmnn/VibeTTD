@@ -2732,6 +2732,9 @@ void HandleKeypress(uint keycode, char32_t key)
 	 */
 	if (key == 0 && keycode == 0) return;
 
+	/* The user is choosing a key for a hotkey, so nothing else should react to it. */
+	if (HandleHotkeyCapture(keycode)) return;
+
 	/* Check if the focused window has a focused editbox */
 	if (EditBoxInGlobalFocus()) {
 		/* All input will in this case go to the focused editbox */
@@ -2742,12 +2745,18 @@ void HandleKeypress(uint keycode, char32_t key)
 		}
 	}
 
+	/* The user is scrolling, and holds Ctrl for something else. When typing in an edit box, keys do not scroll. */
+	if (!EditBoxInGlobalFocus() && HandleHeldHotkeyPress(keycode)) return;
+
 	/* Call the event, start with the uppermost window, but ignore the toolbar. */
 	for (Window *w : Window::IterateFromFront()) {
 		if (w->window_class == WindowClass::MainToolbar) continue;
 		if (w->window_desc.hotkeys != nullptr) {
 			int hotkey = w->window_desc.hotkeys->CheckMatch(keycode);
-			if (hotkey >= 0 && HandleHotkey(w, hotkey) == EventState::Handled) return;
+			if (hotkey >= 0 && HandleHotkey(w, hotkey) == EventState::Handled) {
+				MarkKeyUsed(keycode);
+				return;
+			}
 		}
 		if (w->OnKeyPress(key, keycode) == EventState::Handled) return;
 	}
@@ -2757,7 +2766,10 @@ void HandleKeypress(uint keycode, char32_t key)
 	if (w != nullptr) {
 		if (w->window_desc.hotkeys != nullptr) {
 			int hotkey = w->window_desc.hotkeys->CheckMatch(keycode);
-			if (hotkey >= 0 && HandleHotkey(w, hotkey) == EventState::Handled) return;
+			if (hotkey >= 0 && HandleHotkey(w, hotkey) == EventState::Handled) {
+				MarkKeyUsed(keycode);
+				return;
+			}
 		}
 		if (w->OnKeyPress(key, keycode) == EventState::Handled) return;
 	}
@@ -2898,11 +2910,17 @@ static const int8_t scrollamt[16][2] = {
 
 static void HandleKeyScrolling()
 {
+	DirectionKeys dirkeys;
+	dirkeys.Set(DirectionKey::Left, IsHotkeyHeld(HeldHotkey::ScrollLeft));
+	dirkeys.Set(DirectionKey::Up, IsHotkeyHeld(HeldHotkey::ScrollUp));
+	dirkeys.Set(DirectionKey::Right, IsHotkeyHeld(HeldHotkey::ScrollRight));
+	dirkeys.Set(DirectionKey::Down, IsHotkeyHeld(HeldHotkey::ScrollDown));
+
 	/*
 	 * Check that any of the dirkeys is pressed and that the focused window
 	 * doesn't have an edit-box as focused widget.
 	 */
-	if (_dirkeys.Any() && !EditBoxInGlobalFocus()) {
+	if (dirkeys.Any() && !EditBoxInGlobalFocus()) {
 		int factor = IsShiftPressed() ? 50 : 10;
 
 		if (_game_mode != GameMode::Menu && _game_mode != GameMode::Bootstrap) {
@@ -2911,7 +2929,7 @@ static void HandleKeyScrolling()
 			main_window->viewport->CancelFollow(*main_window);
 		}
 
-		ScrollMainViewport(scrollamt[_dirkeys.base()][0] * factor, scrollamt[_dirkeys.base()][1] * factor);
+		ScrollMainViewport(scrollamt[dirkeys.base()][0] * factor, scrollamt[dirkeys.base()][1] * factor);
 	}
 }
 
@@ -3097,7 +3115,12 @@ void HandleMouseEvents()
 		_newgrf_debug_sprite_picker.mode = SPM_REDRAW;
 		MarkWholeScreenDirty();
 	} else {
+		uint hotkey_capture = GetHotkeyCaptureNumber();
 		MouseLoop(click, mousewheel);
+
+		/* Clicking anywhere cancels choosing a key for a hotkey, also when the window waiting for the key is not told about
+		 * the click. The click might just have started that, so only cancel what was already going on before the click. */
+		if (click != MouseClick::None && click != MouseClick::Hover) CancelHotkeyCapture(hotkey_capture);
 	}
 
 	/* We have moved the mouse the required distance,

@@ -11,6 +11,7 @@
 #include "../openttd.h"
 #include "../error_func.h"
 #include "../gfx_func.h"
+#include "../hotkeys.h"
 #include "../os/windows/win32.h"
 #include "../blitter/factory.hpp"
 #include "../core/geometry_func.hpp"
@@ -47,6 +48,11 @@
 #define MAPVK_VK_TO_CHAR    (2)
 #endif
 
+#ifndef MAPVK_VSC_TO_VK
+/** Let MapVirtualKey translate a scancode to a virtual key code. */
+#define MAPVK_VSC_TO_VK     (1)
+#endif
+
 #ifndef PM_QS_INPUT
 #define PM_QS_INPUT 0x20000
 #endif
@@ -54,6 +60,8 @@
 #ifndef WM_DPICHANGED
 #define WM_DPICHANGED 0x02E0
 #endif
+
+static constexpr uint SCANCODE_BACKQUOTE = 41; ///< Scancode of the key left of the '1', no matter the keyboard layout.
 
 bool _window_maximize;
 static Dimension _bck_resolution;
@@ -114,14 +122,25 @@ static const Win32VkMapping _vk_mapping[] = {
 	AS(0xBE,  WKC_PERIOD)
 };
 
-static uint MapWindowsKey(uint sym)
+/**
+ * Convert a pressed key into our key code, including the modifiers that are held down.
+ * @param sym The virtual key code.
+ * @param scancode The scancode of the key.
+ * @return The key code.
+ */
+static uint MapWindowsKey(uint sym, uint scancode)
 {
 	uint key = 0;
 
-	for (const auto &map : _vk_mapping) {
-		if (IsInsideBS(sym, map.vk_from, map.vk_count)) {
-			key = sym - map.vk_from + map.map_to;
-			break;
+	if (scancode == SCANCODE_BACKQUOTE) {
+		/* No matter the keyboard layout, we will map the '~' to the console. */
+		key = WKC_BACKQUOTE;
+	} else {
+		for (const auto &map : _vk_mapping) {
+			if (IsInsideBS(sym, map.vk_from, map.vk_count)) {
+				key = sym - map.vk_from + map.map_to;
+				break;
+			}
 		}
 	}
 
@@ -129,6 +148,38 @@ static uint MapWindowsKey(uint sym)
 	if (GetAsyncKeyState(VK_CONTROL) < 0) key |= WKC_CTRL;
 	if (GetAsyncKeyState(VK_MENU)    < 0) key |= WKC_ALT;
 	return key;
+}
+
+bool VideoDriver_Win32Base::IsKeyDown(uint8_t keycode) const
+{
+	if (!this->has_focus) return false;
+
+	/* ALT+TAB switches to another application. */
+	if (keycode == WKC_TAB && GetAsyncKeyState(VK_MENU) < 0) return false;
+
+	if (keycode == WKC_BACKQUOTE) return GetAsyncKeyState(MapVirtualKey(SCANCODE_BACKQUOTE, MAPVK_VSC_TO_VK)) < 0;
+
+	return std::ranges::any_of(_vk_mapping, [keycode](const Win32VkMapping &map) {
+		return IsInsideBS(keycode, map.map_to, map.vk_count) && GetAsyncKeyState(map.vk_from + (keycode - map.map_to)) < 0;
+	});
+}
+
+std::string VideoDriver_Win32Base::GetKeyLabel(uint8_t keycode) const
+{
+	uint sym = 0;
+	if (keycode == WKC_BACKQUOTE) {
+		sym = MapVirtualKey(SCANCODE_BACKQUOTE, MAPVK_VSC_TO_VK);
+	} else {
+		auto map = std::ranges::find_if(_vk_mapping, [keycode](const Win32VkMapping &map) { return IsInsideBS(keycode, map.map_to, map.vk_count); });
+		if (map != std::end(_vk_mapping)) sym = map->vk_from + (keycode - map->map_to);
+	}
+
+	/* The upper half tells whether it is a dead key, which does not matter here. */
+	wchar_t character = GB(MapVirtualKey(sym, MAPVK_VK_TO_CHAR), 0, 16);
+	if (character == L'\0') return {};
+
+	CharUpperBuff(&character, 1);
+	return FS2OTTD(std::wstring_view(&character, 1));
 }
 
 /**
@@ -731,9 +782,15 @@ LRESULT CALLBACK WndProcGdi(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		}
 
 		case WM_KEYDOWN: {
-			/* No matter the keyboard layout, we will map the '~' to the console. */
 			uint scancode = GB(lParam, 16, 8);
-			keycode = scancode == 41 ? (uint)WKC_BACKQUOTE : MapWindowsKey(wParam);
+			keycode = MapWindowsKey(wParam, scancode);
+
+			if (IsFullscreenKey(keycode)) {
+				MarkKeyUsed(keycode);
+				keycode = 0;
+				if (!HasBit(lParam, 30)) ToggleFullScreen(!video_driver->fullscreen); // Ignore keys repeating.
+				return 0;
+			}
 
 			uint charcode = MapVirtualKey(wParam, MAPVK_VK_TO_CHAR);
 
@@ -765,25 +822,28 @@ LRESULT CALLBACK WndProcGdi(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 			return 0;
 		}
 
-		case WM_SYSKEYDOWN: // user presses F10 or Alt, both activating the title-menu
-			switch (wParam) {
-				case VK_RETURN:
-				case 'F': // Full Screen on ALT + ENTER/F
-					ToggleFullScreen(!video_driver->fullscreen);
-					return 0;
+		case WM_SYSKEYDOWN: { // user presses F10 or Alt, both activating the title-menu
+			uint syskeycode = MapWindowsKey(wParam, GB(lParam, 16, 8));
+			if (IsFullscreenKey(syskeycode)) {
+				MarkKeyUsed(syskeycode);
+				if (!HasBit(lParam, 30)) ToggleFullScreen(!video_driver->fullscreen); // Ignore keys repeating.
+				return 0;
+			}
 
+			switch (wParam) {
 				case VK_MENU: // Just ALT
 					return 0; // do nothing
 
 				case VK_F10: // F10, ignore activation of menu
-					HandleKeypress(MapWindowsKey(wParam), 0);
+					HandleKeypress(syskeycode, 0);
 					return 0;
 
 				default: // ALT in combination with something else
-					HandleKeypress(MapWindowsKey(wParam), 0);
+					HandleKeypress(syskeycode, 0);
 					break;
 			}
 			break;
+		}
 
 		case WM_SIZE:
 			if (wParam != SIZE_MINIMIZED) {
@@ -1049,20 +1109,6 @@ void VideoDriver_Win32Base::InputLoop()
 
 	_input_pressed.Set(ControlInput::Ctrl, this->has_focus && GetAsyncKeyState(VK_CONTROL) < 0);
 	_input_pressed.Set(ControlInput::Shift, this->has_focus && GetAsyncKeyState(VK_SHIFT) < 0);
-
-	/* Speedup when pressing tab, except when using ALT+TAB
-	 * to switch to another application. */
-	this->fast_forward_key_pressed = this->has_focus && GetAsyncKeyState(VK_TAB) < 0 && GetAsyncKeyState(VK_MENU) >= 0;
-
-	/* Determine which directional keys are down. */
-	if (this->has_focus) {
-		_dirkeys.Set(DirectionKey::Left, GetAsyncKeyState(VK_LEFT));
-		_dirkeys.Set(DirectionKey::Up, GetAsyncKeyState(VK_UP));
-		_dirkeys.Set(DirectionKey::Right, GetAsyncKeyState(VK_RIGHT));
-		_dirkeys.Set(DirectionKey::Down, GetAsyncKeyState(VK_DOWN));
-	} else {
-		_dirkeys.Reset();
-	}
 
 	if (old_ctrl_pressed != IsCtrlPressed()) HandleCtrlChanged();
 }

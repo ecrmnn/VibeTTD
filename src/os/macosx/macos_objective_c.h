@@ -14,15 +14,19 @@
 #define Rect OTTDRect
 /** Macro that prevents name conflicts between included headers. */
 #define Point OTTDPoint
+/** Macro that prevents name conflicts between included headers. */
+#define WindowClass OTTDWindowClass
 #include <AppKit/AppKit.h>
 
 #ifdef WITH_COCOA
+#import <Carbon/Carbon.h>
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
 #endif /* WITH_COCOA */
 
 #undef Rect
 #undef Point
+#undef WindowClass
 
 #endif /* MACOS_OBJECTIVE_C_H */
 

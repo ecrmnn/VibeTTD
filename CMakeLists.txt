@@ -166,6 +166,7 @@ if(APPLE)
 
     find_library(AUDIOTOOLBOX_LIBRARY AudioToolbox)
     find_library(AUDIOUNIT_LIBRARY AudioUnit)
+    find_library(CARBON_LIBRARY Carbon)
     find_library(COCOA_LIBRARY Cocoa)
     find_library(QUARTZCORE_LIBRARY QuartzCore)
 endif()
@@ -204,6 +205,9 @@ if(APPLE)
     endif()
     if(NOT AUDIOUNIT_LIBRARY)
         message(FATAL_ERROR "AudioUnit is required for this platform")
+    endif()
+    if(NOT CARBON_LIBRARY)
+        message(FATAL_ERROR "Carbon is required for this platform")
     endif()
     if(NOT COCOA_LIBRARY)
         message(FATAL_ERROR "Cocoa is required for this platform")
@@ -353,6 +357,7 @@ if(APPLE)
     target_link_libraries(openttd_lib
         ${AUDIOTOOLBOX_LIBRARY}
         ${AUDIOUNIT_LIBRARY}
+        ${CARBON_LIBRARY}
         ${COCOA_LIBRARY}
         ${QUARTZCORE_LIBRARY}
     )

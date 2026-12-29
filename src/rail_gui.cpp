@@ -1436,13 +1436,18 @@ public:
 	 */
 	static EventState BuildRailStationGlobalHotkeys(int hotkey)
 	{
-		if (_game_mode == GameMode::Menu) return EventState::NotHandled;
-		Window *w = ShowStationBuilder(FindWindowById(WindowClass::BuildToolbar, TransportType::Rail));
+		if (_game_mode != GameMode::Normal) return EventState::NotHandled;
+
+		/* This window belongs to the toolbar, which can only be opened when there is a company to build for. */
+		Window *toolbar = ShowBuildRailToolbar(_last_built_railtype);
+		if (toolbar == nullptr) return EventState::NotHandled;
+
+		Window *w = ShowStationBuilder(toolbar);
 		if (w == nullptr) return EventState::NotHandled;
 		return w->OnHotkey(hotkey);
 	}
 
-	static inline HotkeyList hotkeys{"buildrailstation", STR_HOTKEYS_RAIL_STATION, {}, {
+	static inline HotkeyList hotkeys{"buildrailstation", STR_HOTKEYS_RAIL_STATION, HotkeyListFlag::GameOnly, {
 		Hotkey('F', "focus_filter_box", STR_HOTKEY_FOCUS_FILTER, PCWHK_FOCUS_FILTER_BOX),
 	}, BuildRailStationGlobalHotkeys};
 };

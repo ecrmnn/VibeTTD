@@ -9,6 +9,7 @@
 
 #include "stdafx.h"
 #include "command_func.h"
+#include "company_base.h"
 #include "company_func.h"
 #include "hotkeys.h"
 #include "newgrf.h"
@@ -369,6 +370,7 @@ public:
 	static EventState BuildObjectGlobalHotkeys(int hotkey)
 	{
 		if (_game_mode == GameMode::Menu) return EventState::NotHandled;
+		if (_game_mode == GameMode::Normal && !Company::IsValidID(_local_company)) return EventState::NotHandled;
 		Window *w = ShowBuildObjectPicker();
 		if (w == nullptr) return EventState::NotHandled;
 		return w->OnHotkey(hotkey);

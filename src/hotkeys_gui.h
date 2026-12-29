@@ -13,6 +13,7 @@
 #include "hotkeys.h"
 #include "querystring_gui.h"
 #include "stringfilter_type.h"
+#include "textbuf_gui.h"
 #include "window_gui.h"
 
 /** Contents of the hotkeys tab of the game options window. */
@@ -21,8 +22,9 @@ public:
 	/**
 	 * Create the editor.
 	 * @param window The window with the WID_GO_HOTKEY widgets.
+	 * @param reassign_callback Callback for the query whether to take a key from other hotkeys. It must call #OnReassignConfirmed.
 	 */
-	HotkeyEditor(Window &window) : window(window) {}
+	HotkeyEditor(Window &window, QueryCallbackProc *reassign_callback) : window(window), reassign_callback(reassign_callback) {}
 
 	/** Ensure nobody calls us back once we are gone. */
 	~HotkeyEditor() { this->StopCapture(); }
@@ -38,6 +40,7 @@ public:
 
 	bool StopCapture();
 	void ResetAll();
+	void OnReassignConfirmed(bool confirmed);
 
 private:
 	/** A single row in the list of hotkeys. */
@@ -49,7 +52,15 @@ private:
 		bool operator==(const Row &) const = default;
 	};
 
+	/** A key binding that waits for the user to confirm taking the key from other hotkeys. */
+	struct PendingBinding {
+		Row row{}; ///< The row that was selected when the key was chosen.
+		uint16_t old_keycode = 0; ///< The keycode to replace, or 0 to only add a keycode.
+		uint16_t keycode = 0; ///< The new keycode.
+	};
+
 	Window &window; ///< The window we are in.
+	QueryCallbackProc *const reassign_callback; ///< Callback for the query whether to take a key from other hotkeys.
 	Scrollbar *vscroll = nullptr; ///< Scrollbar of the list.
 	QueryString filter_editbox{50}; ///< Edit box of the filter.
 	StringFilter filter{}; ///< Which hotkeys to show.
@@ -58,6 +69,7 @@ private:
 	Row selected{}; ///< The selected hotkey, if any.
 	std::vector<HotkeyReference> unbound{}; ///< The hotkeys that just lost a key to the selected hotkey.
 	bool capturing = false; ///< Whether we are waiting for the user to press a key.
+	PendingBinding pending{}; ///< The binding waiting for confirmation, if any.
 
 	bool IsFiltered(const HotkeyList &list, const Hotkey &hotkey);
 	void BuildRows();
@@ -65,6 +77,7 @@ private:
 
 	void ClickRow(const Row &row, int click_count);
 	void StartCapture(WidgetID button, uint16_t old_keycode);
+	void RequestBindSelected(uint16_t old_keycode, uint16_t keycode);
 	void BindSelected(uint16_t old_keycode, uint16_t keycode);
 	void OnHotkeysChanged();
 

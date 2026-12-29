@@ -2261,9 +2261,9 @@ STR_HOTKEYS_NOT_BOUND                                           :not set
 STR_HOTKEYS_GLOBAL_KEY                                          :{RAW_STRING} (global)
 
 STR_HOTKEYS_CHANGE                                              :Change key
-STR_HOTKEYS_CHANGE_TOOLTIP                                      :{BLACK}Replace the selected key with the next key you press. Conflicting actions lose that key
+STR_HOTKEYS_CHANGE_TOOLTIP                                      :{BLACK}Replace the selected key with the next key you press. If that key is already in use, you are asked before it is taken from the other actions
 STR_HOTKEYS_ADD                                                 :Add key
-STR_HOTKEYS_ADD_TOOLTIP                                         :{BLACK}Add the next key you press as an extra key for the selected action. Conflicting actions lose that key
+STR_HOTKEYS_ADD_TOOLTIP                                         :{BLACK}Add the next key you press as an extra key for the selected action. If that key is already in use, you are asked before it is taken from the other actions
 STR_HOTKEYS_REMOVE                                              :Remove key
 STR_HOTKEYS_REMOVE_TOOLTIP                                      :{BLACK}Remove the selected key
 STR_HOTKEYS_RESET                                               :Reset to default
@@ -2273,6 +2273,9 @@ STR_HOTKEYS_GLOBAL_TOGGLE_TOOLTIP                               :{BLACK}Most con
 
 STR_HOTKEYS_RESET_ALL                                           :Reset all hotkeys
 STR_HOTKEYS_RESET_ALL_CONFIRMATION_DIALOG_TEXT                  :{WHITE}This action will reset all hotkeys to their default keys.{}Are you sure you want to proceed?
+
+STR_HOTKEYS_REASSIGN_CONFIRMATION_DIALOG_CAPTION                :{WHITE}Key already in use
+STR_HOTKEYS_REASSIGN_CONFIRMATION_DIALOG_TEXT                   :{WHITE}{RAW_STRING} is already assigned to: {RAW_STRING}.{}{}Do you want to reassign it to "{RAW_STRING}"?
 
 STR_HOTKEYS_INFO_SELECT                                         :Select an action to change its keys
 STR_HOTKEYS_INFO_PRESS_KEY                                      :Press the new key, or key combination, for "{RAW_STRING}". Click anywhere to cancel

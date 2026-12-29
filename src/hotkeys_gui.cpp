@@ -130,6 +130,21 @@ static std::string GetKeycodeNames(const std::set<uint16_t> &keycodes)
 	return names;
 }
 
+/**
+ * Get the names of several hotkeys, together with where they can be used.
+ * @param hotkeys The hotkeys.
+ * @return The names to show to the user.
+ */
+static std::string GetHotkeyNames(const std::vector<HotkeyReference> &hotkeys)
+{
+	std::string names;
+	for (const HotkeyReference &ref : hotkeys) {
+		if (!names.empty()) names += GetListSeparator();
+		names += GetString(STR_HOTKEYS_INFO_CONFLICT_ITEM, ref.hotkey->GetDescription(), ref.list->title);
+	}
+	return names;
+}
+
 /** Initialise the editor. To be called once the widgets of the window exist. */
 void HotkeyEditor::Init()
 {
@@ -283,7 +298,7 @@ void HotkeyEditor::OnClick(Point pt, WidgetID widget, int click_count)
 			break;
 
 		case WID_GO_HOTKEY_GLOBAL_BUTTON:
-			this->BindSelected(this->selected.keycode, this->selected.keycode ^ WKC_GLOBAL_HOTKEY);
+			this->RequestBindSelected(this->selected.keycode, this->selected.keycode ^ WKC_GLOBAL_HOTKEY);
 			break;
 	}
 }
@@ -324,12 +339,48 @@ void HotkeyEditor::StartCapture(WidgetID button, uint16_t old_keycode)
 		keycode |= old_keycode & WKC_GLOBAL_HOTKEY;
 
 		SndClickBeep();
-		this->BindSelected(old_keycode, keycode);
+		this->RequestBindSelected(old_keycode, keycode);
 	});
 	this->capturing = true;
 
 	this->window.LowerWidget(button);
 	this->window.SetDirty();
+}
+
+/**
+ * Bind the selected hotkey to a key. When other hotkeys use that key, first ask the user whether to take it from them.
+ * @param old_keycode The keycode to replace, or 0 to only add a keycode.
+ * @param keycode The new keycode.
+ */
+void HotkeyEditor::RequestBindSelected(uint16_t old_keycode, uint16_t keycode)
+{
+	std::vector<HotkeyReference> conflicts = FindConflictingHotkeys(*this->selected.list, *this->selected.hotkey, keycode);
+	if (conflicts.empty()) {
+		this->BindSelected(old_keycode, keycode);
+		return;
+	}
+
+	this->pending = {this->selected, old_keycode, keycode};
+	ShowQuery(
+		GetEncodedString(STR_HOTKEYS_REASSIGN_CONFIRMATION_DIALOG_CAPTION),
+		GetEncodedString(STR_HOTKEYS_REASSIGN_CONFIRMATION_DIALOG_TEXT, GetKeycodeName(keycode), GetHotkeyNames(conflicts), this->selected.hotkey->GetDescription()),
+		&this->window,
+		this->reassign_callback
+	);
+}
+
+/**
+ * Handle the answer to whether to take a key from other hotkeys.
+ * @param confirmed Whether the user wants the key to be taken.
+ */
+void HotkeyEditor::OnReassignConfirmed(bool confirmed)
+{
+	PendingBinding pending = std::exchange(this->pending, {});
+	if (!confirmed || pending.row.hotkey == nullptr) return;
+
+	/* The user might have selected another row in the meantime. */
+	this->selected = pending.row;
+	this->BindSelected(pending.old_keycode, pending.keycode);
 }
 
 /**
@@ -489,13 +540,8 @@ std::string HotkeyEditor::GetInfoText() const
 	auto add_hotkeys = [&text](StringID str, const std::vector<HotkeyReference> &hotkeys) {
 		if (hotkeys.empty()) return;
 
-		std::string names;
-		for (const HotkeyReference &ref : hotkeys) {
-			if (!names.empty()) names += GetListSeparator();
-			names += GetString(STR_HOTKEYS_INFO_CONFLICT_ITEM, ref.hotkey->GetDescription(), ref.list->title);
-		}
 		text += '\n';
-		text += GetString(str, std::move(names));
+		text += GetString(str, GetHotkeyNames(hotkeys));
 	};
 	add_hotkeys(STR_HOTKEYS_INFO_UNBOUND, this->unbound);
 	add_hotkeys(STR_HOTKEYS_INFO_CONFLICT, FindConflictingHotkeys(*list, *hotkey, keycode));

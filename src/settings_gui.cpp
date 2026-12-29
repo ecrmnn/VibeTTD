@@ -390,6 +390,7 @@ static void ResetAllSettingsConfirmationCallback(Window *w, bool confirmed)
 }
 
 static void ResetAllHotkeysConfirmationCallback(Window *w, bool confirmed);
+static void ReassignHotkeyConfirmationCallback(Window *w, bool confirmed);
 
 struct GameOptionsWindow : Window {
 	GameSettings *settings_ptr; ///< Pointer to the game settings being displayed and modified.
@@ -410,7 +411,7 @@ struct GameOptionsWindow : Window {
 	Scrollbar *vscroll_description;
 	static constexpr uint NUM_DESCRIPTION_LINES = 5;
 
-	HotkeyEditor hotkey_editor{*this}; ///< Contents of the hotkeys tab.
+	HotkeyEditor hotkey_editor{*this, ReassignHotkeyConfirmationCallback}; ///< Contents of the hotkeys tab.
 
 	bool reload = false;
 	bool gui_scale_changed = false;
@@ -1654,6 +1655,16 @@ struct GameOptionsWindow : Window {
 static void ResetAllHotkeysConfirmationCallback(Window *w, bool confirmed)
 {
 	if (confirmed) static_cast<GameOptionsWindow *>(w)->hotkey_editor.ResetAll();
+}
+
+/**
+ * Callback function for taking a key from other hotkeys.
+ * @param w Window which is calling this callback.
+ * @param confirmed Whether yes was clicked.
+ */
+static void ReassignHotkeyConfirmationCallback(Window *w, bool confirmed)
+{
+	static_cast<GameOptionsWindow *>(w)->hotkey_editor.OnReassignConfirmed(confirmed);
 }
 
 static constexpr std::initializer_list<NWidgetPart> _nested_game_options_widgets = {

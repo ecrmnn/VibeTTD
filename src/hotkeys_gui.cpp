@@ -339,6 +339,8 @@ void HotkeyEditor::StartCapture(WidgetID button, uint16_t old_keycode)
 		uint16_t keycode = *pressed;
 		if (this->selected.list->flags.Test(HotkeyListFlag::HeldDown)) keycode = GB(keycode, 0, 8);
 		keycode |= old_keycode & WKC_GLOBAL_HOTKEY;
+		/* Choosing a key that the hotkey already has as global key should not silently make it a normal key. */
+		if (this->selected.hotkey->keycodes.contains(keycode | WKC_GLOBAL_HOTKEY)) keycode |= WKC_GLOBAL_HOTKEY;
 
 		SndClickBeep();
 		this->RequestBindSelected(old_keycode, keycode);

@@ -464,12 +464,6 @@ struct GameOptionsWindow : Window {
 		this->Window::Close();
 	}
 
-	void OnFocusLost(bool closing) override
-	{
-		this->hotkey_editor.StopCapture();
-		this->Window::OnFocusLost(closing);
-	}
-
 	/**
 	 * Build the dropdown list for a specific widget.
 	 * @param widget         Widget to build list for

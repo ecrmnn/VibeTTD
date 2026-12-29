@@ -13,7 +13,9 @@
 
 #include "../core/backup_type.hpp"
 #include "../landscape.h"
+#include "../tilehighlight_func.h"
 #include "../view_rotation.h"
+#include "../window_gui.h"
 
 #include "../safeguards.h"
 
@@ -178,5 +180,81 @@ TEST_CASE("ViewRotation - Parts of large buildings")
 				}
 			}
 		}
+	}
+}
+
+TEST_CASE("ViewRotation - An area extends downwards from the tile at the top of the screen")
+{
+	Map::Allocate(64, 128);
+
+	for (ViewRotation r : ROTATIONS) {
+		AutoRestoreBackup backup(_view_rotation, r);
+
+		for (const Point &size : {Point{1, 1}, Point{4, 1}, Point{1, 4}, Point{3, 5}}) {
+			const Point north = GetNorthernTileOfArea(30, 40, size.x, size.y);
+			const Point top = TileCoordToView(30, 40);
+			const Point view_size = IsViewAxisSwapped() ? Point{size.y, size.x} : size;
+
+			for (int x = north.x; x < north.x + size.x; x++) {
+				for (int y = north.y; y < north.y + size.y; y++) {
+					const Point view = TileCoordToView(x, y);
+					CHECK(IsInsideBS(view.x, top.x, view_size.x));
+					CHECK(IsInsideBS(view.y, top.y, view_size.y));
+				}
+			}
+		}
+	}
+
+	/* An area that does not fit is moved to the edge of the map, and still has the tile at the top. */
+	CHECK(GetNorthernTileOfArea(1, 1, 3, 4, ViewRotation::None) == Point{1, 1});
+	CHECK(GetNorthernTileOfArea(1, 1, 3, 4, ViewRotation::Right90) == Point{0, 1});
+	CHECK(GetNorthernTileOfArea(1, 1, 3, 4, ViewRotation::Half) == Point{0, 0});
+	CHECK(GetNorthernTileOfArea(1, 1, 3, 4, ViewRotation::Left90) == Point{1, 0});
+}
+
+TEST_CASE("ViewRotation - Turning the view keeps the direction of the selected tool on the screen")
+{
+	Map::Allocate(64, 64);
+	AutoRestoreBackup rotation_backup(_view_rotation, ViewRotation::None);
+	AutoRestoreBackup mode_backup(_thd.place_mode);
+
+	for (Track track : {Track::X, Track::Y, Track::Upper, Track::Lower, Track::Left, Track::Right}) {
+		_thd.place_mode = HT_LINE | static_cast<HighLightStyle>(track);
+		for (ViewRotation r : {ViewRotation::Right90, ViewRotation::Half, ViewRotation::Left90, ViewRotation::Right90, ViewRotation::None}) {
+			SetViewRotation(r);
+			CHECK((_thd.place_mode & HT_DRAG_MASK) == HT_LINE);
+			CHECK(TrackToView(static_cast<Track>(_thd.place_mode & HT_DIR_MASK)) == track);
+		}
+	}
+
+	/* Other tools have no direction. */
+	_thd.place_mode = HT_RECT | HT_DIAGONAL;
+	SetViewRotation(ViewRotation::Right90);
+	CHECK(_thd.place_mode == (HT_RECT | HT_DIAGONAL));
+}
+
+TEST_CASE("ViewRotation - The view cannot be turned while dragging")
+{
+	Map::Allocate(64, 64);
+	AutoRestoreBackup rotation_backup(_view_rotation, ViewRotation::None);
+	AutoRestoreBackup mode_backup(_special_mouse_mode);
+
+	for (SpecialMouseMode mode : {SpecialMouseMode::DragDrop, SpecialMouseMode::Sizing, SpecialMouseMode::Dragging}) {
+		_special_mouse_mode = mode;
+		CHECK_FALSE(RotateView(true));
+		CHECK_FALSE(RotateView(false));
+		CHECK(_view_rotation == ViewRotation::None);
+	}
+
+	/* In presize mode a tool like the one for tunnels is selected, but nothing is being dragged. */
+	for (SpecialMouseMode mode : {SpecialMouseMode::None, SpecialMouseMode::Presize}) {
+		_special_mouse_mode = mode;
+		CHECK(RotateView(true));
+		CHECK(_view_rotation == ViewRotation::Right90);
+		CHECK(RotateView(false));
+		CHECK(RotateView(false));
+		CHECK(_view_rotation == ViewRotation::Left90);
+		CHECK(RotateView(true));
+		CHECK(_view_rotation == ViewRotation::None);
 	}
 }

@@ -19,6 +19,7 @@
 #include "waypoint_func.h"
 #include "window_func.h"
 #include "vehicle_func.h"
+#include "view_rotation.h"
 #include "sound_func.h"
 #include "company_func.h"
 #include "tunnelbridge.h"
@@ -65,7 +66,7 @@ static bool _place_road_end_half;
 
 static RoadType _cur_roadtype;
 
-static DiagDirection _road_depot_orientation;
+static DiagDirection _road_depot_orientation; ///< Selected direction of the road depot, as seen on the screen.
 
 struct RoadWaypointPickerSelection {
 	RoadStopClassID sel_class; ///< Selected road waypoint class.
@@ -76,7 +77,7 @@ static RoadWaypointPickerSelection _waypoint_gui; ///< Settings of the road wayp
 struct RoadStopPickerSelection {
 	RoadStopClassID sel_class; ///< Selected road stop class.
 	uint16_t sel_type; ///< Selected road stop type within the class.
-	DiagDirection orientation; ///< Selected orientation of the road stop.
+	DiagDirection orientation; ///< Selected orientation of the road stop, as seen on the screen.
 };
 static RoadStopPickerSelection _roadstop_gui;
 
@@ -235,6 +236,7 @@ static void PlaceRoadStop(TileIndex start_tile, TileIndex end_tile, RoadStopType
 	DiagDirection ddir = _roadstop_gui.orientation;
 	bool drive_through = ddir >= DiagDirection::End;
 	if (drive_through) ddir = ddir - DiagDirection::End; // Adjust picker result to actual direction.
+	ddir = DiagDirToWorld(ddir);
 	RoadStopClassID spec_class = _roadstop_gui.sel_class;
 	uint16_t spec_index = _roadstop_gui.sel_type;
 
@@ -284,7 +286,7 @@ static void PlaceRoad_BusStation(TileIndex tile)
 		VpStartPlaceSizing(tile, VPM_X_AND_Y, DDSP_REMOVE_BUSSTOP);
 	} else {
 		if (_roadstop_gui.orientation < DiagDirection::End) { // Not a drive-through stop.
-			VpStartPlaceSizing(tile, (DiagDirToAxis(_roadstop_gui.orientation) == Axis::X) ? VPM_X_LIMITED : VPM_Y_LIMITED, DDSP_BUILD_BUSSTOP);
+			VpStartPlaceSizing(tile, (DiagDirToAxis(DiagDirToWorld(_roadstop_gui.orientation)) == Axis::X) ? VPM_X_LIMITED : VPM_Y_LIMITED, DDSP_BUILD_BUSSTOP);
 		} else {
 			VpStartPlaceSizing(tile, VPM_X_AND_Y_LIMITED, DDSP_BUILD_BUSSTOP);
 		}
@@ -302,7 +304,7 @@ static void PlaceRoad_TruckStation(TileIndex tile)
 		VpStartPlaceSizing(tile, VPM_X_AND_Y, DDSP_REMOVE_TRUCKSTOP);
 	} else {
 		if (_roadstop_gui.orientation < DiagDirection::End) { // Not a drive-through stop.
-			VpStartPlaceSizing(tile, (DiagDirToAxis(_roadstop_gui.orientation) == Axis::X) ? VPM_X_LIMITED : VPM_Y_LIMITED, DDSP_BUILD_TRUCKSTOP);
+			VpStartPlaceSizing(tile, (DiagDirToAxis(DiagDirToWorld(_roadstop_gui.orientation)) == Axis::X) ? VPM_X_LIMITED : VPM_Y_LIMITED, DDSP_BUILD_TRUCKSTOP);
 		} else {
 			VpStartPlaceSizing(tile, VPM_X_AND_Y_LIMITED, DDSP_BUILD_TRUCKSTOP);
 		}
@@ -672,15 +674,16 @@ struct BuildRoadToolbarWindow : Window {
 		_one_way_button_clicked = RoadTypeIsRoad(this->roadtype) ? this->IsWidgetLowered(WID_ROT_ONE_WAY) : false;
 		switch (this->last_started_action) {
 			case WID_ROT_ROAD_X:
-				_place_road_dir = Axis::X;
-				_place_road_start_half_x = _tile_fract_coords.x >= 8;
-				VpStartPlaceSizing(tile, VPM_FIX_Y, DDSP_PLACE_ROAD_X_DIR);
-				break;
-
 			case WID_ROT_ROAD_Y:
-				_place_road_dir = Axis::Y;
-				_place_road_start_half_y = _tile_fract_coords.y >= 8;
-				VpStartPlaceSizing(tile, VPM_FIX_X, DDSP_PLACE_ROAD_Y_DIR);
+				/* The buttons show the direction on the screen. */
+				_place_road_dir = RotateAxis(this->last_started_action == WID_ROT_ROAD_X ? Axis::X : Axis::Y);
+				if (_place_road_dir == Axis::X) {
+					_place_road_start_half_x = _tile_fract_coords.x >= 8;
+					VpStartPlaceSizing(tile, VPM_FIX_Y, DDSP_PLACE_ROAD_X_DIR);
+				} else {
+					_place_road_start_half_y = _tile_fract_coords.y >= 8;
+					VpStartPlaceSizing(tile, VPM_FIX_X, DDSP_PLACE_ROAD_Y_DIR);
+				}
 				break;
 
 			case WID_ROT_AUTOROAD:
@@ -696,7 +699,7 @@ struct BuildRoadToolbarWindow : Window {
 
 			case WID_ROT_DEPOT:
 				Command<Commands::BuildRoadDepot>::Post(GetRoadTypeInfo(this->roadtype)->strings.err_depot, CcRoadDepot,
-						tile, _cur_roadtype, _road_depot_orientation);
+						tile, _cur_roadtype, DiagDirToWorld(_road_depot_orientation));
 				break;
 
 			case WID_ROT_BUILD_WAYPOINT:

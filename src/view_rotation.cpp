@@ -9,6 +9,7 @@
 
 #include "stdafx.h"
 #include "landscape.h"
+#include "tilehighlight_func.h"
 #include "vehicle_func.h"
 #include "view_rotation.h"
 #include "viewport_func.h"
@@ -42,6 +43,12 @@ void SetViewRotation(ViewRotation rotation)
 		centres.emplace_back(w,
 				InverseRemapCoords2(vp.scrollpos_x + vp.virtual_width / 2, vp.scrollpos_y + vp.virtual_height / 2, true),
 				InverseRemapCoords2(vp.dest_scrollpos_x + vp.virtual_width / 2, vp.dest_scrollpos_y + vp.virtual_height / 2, true));
+	}
+
+	/* A tool for building rails in one direction keeps its direction on the screen. */
+	if ((_thd.place_mode & HT_DRAG_MASK) == HT_LINE) {
+		Track track = TrackToView(static_cast<Track>(_thd.place_mode & HT_DIR_MASK));
+		_thd.place_mode = (_thd.place_mode & ~HT_DIR_MASK) | static_cast<HighLightStyle>(TrackToWorld(track, rotation));
 	}
 
 	_view_rotation = rotation;
@@ -85,7 +92,8 @@ void ResetViewRotation()
  */
 bool RotateView(bool clockwise)
 {
-	if (_special_mouse_mode != SpecialMouseMode::None) return false;
+	/* The tools for tunnels, docks and the like are in presize mode while nothing is being dragged yet. */
+	if (_special_mouse_mode != SpecialMouseMode::None && _special_mouse_mode != SpecialMouseMode::Presize) return false;
 
 	uint rotation = to_underlying(_view_rotation) + (clockwise ? 1 : 3);
 	SetViewRotation(static_cast<ViewRotation>(rotation % to_underlying(ViewRotation::End)));

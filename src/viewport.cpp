@@ -2630,6 +2630,18 @@ static bool CheckClickOnLandscape(const Viewport &vp, int x, int y)
 	return true;
 }
 
+/**
+ * Get the northern tile of the area that is selected when the cursor is at some position.
+ * The area always extends downwards from the cursor on the screen. It depends on the rotation of the view which tile of the area that is.
+ * @param pt World coordinates of the position of the cursor.
+ * @return World coordinates of the northern tile, or of the northern corner when selecting corners.
+ */
+static Point GetSelectionStart(Point pt)
+{
+	Point tile = GetNorthernTileOfArea(pt.x / TILE_SIZE, pt.y / TILE_SIZE, _thd.new_size.x / TILE_SIZE, _thd.new_size.y / TILE_SIZE);
+	return {static_cast<int>(tile.x * TILE_SIZE), static_cast<int>(tile.y * TILE_SIZE)};
+}
+
 static void PlaceObject()
 {
 	Point pt;
@@ -2646,8 +2658,12 @@ static void PlaceObject()
 	_tile_fract_coords.x = pt.x & TILE_UNIT_MASK;
 	_tile_fract_coords.y = pt.y & TILE_UNIT_MASK;
 
+	/* Other tools select more than one tile only while dragging, or they choose the tiles themselves. */
+	HighLightStyle mode = _thd.place_mode & HT_DRAG_MASK;
+	Point start = (mode == HT_RECT || mode == HT_POINT) ? GetSelectionStart(pt) : pt;
+
 	w = _thd.GetCallbackWnd();
-	if (w != nullptr) w->OnPlaceObject(pt, TileVirtXY(pt.x, pt.y));
+	if (w != nullptr) w->OnPlaceObject(pt, TileVirtXY(start.x, start.y));
 }
 
 
@@ -2916,8 +2932,12 @@ void UpdateTileSelection()
 				default:
 					NOT_REACHED();
 			}
-			_thd.new_pos.x = x1 & ~TILE_UNIT_MASK;
-			_thd.new_pos.y = y1 & ~TILE_UNIT_MASK;
+			if (new_drawstyle == HT_RECT || new_drawstyle == HT_POINT) {
+				_thd.new_pos = GetSelectionStart({x1, y1});
+			} else {
+				_thd.new_pos.x = x1 & ~TILE_UNIT_MASK;
+				_thd.new_pos.y = y1 & ~TILE_UNIT_MASK;
+			}
 		}
 	}
 

@@ -15,6 +15,7 @@
 #include "water.h"
 #include "window_func.h"
 #include "vehicle_func.h"
+#include "view_rotation.h"
 #include "sound_func.h"
 #include "viewport_func.h"
 #include "gfx_func.h"
@@ -208,7 +209,7 @@ struct BuildDocksToolbarWindow : Window {
 				break;
 
 			case WID_DT_DEPOT: // Build depot button
-				Command<Commands::BuildShipDepot>::Post(STR_ERROR_CAN_T_BUILD_SHIP_DEPOT, CcBuildDocks, tile, _ship_depot_direction);
+				Command<Commands::BuildShipDepot>::Post(STR_ERROR_CAN_T_BUILD_SHIP_DEPOT, CcBuildDocks, tile, RotateAxis(_ship_depot_direction));
 				break;
 
 			case WID_DT_STATION: { // Build station button
@@ -520,7 +521,7 @@ struct BuildDocksDepotWindow : public PickerWindowBase {
 private:
 	static void UpdateDocksDirection()
 	{
-		if (_ship_depot_direction != Axis::X) {
+		if (RotateAxis(_ship_depot_direction) != Axis::X) {
 			SetTileSelectSize(1, 2);
 		} else {
 			SetTileSelectSize(2, 1);
@@ -533,6 +534,13 @@ public:
 		this->InitNested(TransportType::Water);
 		this->LowerWidget(WID_BDD_X + _ship_depot_direction);
 		UpdateDocksDirection();
+	}
+
+	void OnPaint() override
+	{
+		/* The view may have been turned. */
+		UpdateDocksDirection();
+		this->DrawWidgets();
 	}
 
 	void UpdateWidgetSize(WidgetID widget, Dimension &size, [[maybe_unused]] const Dimension &padding, [[maybe_unused]] Dimension &fill, [[maybe_unused]] Dimension &resize) override

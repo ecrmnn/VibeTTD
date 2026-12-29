@@ -409,4 +409,21 @@ inline Point GetBuildingTileSwapOffset(int x, int y, int size_x, int size_y, Vie
 	};
 }
 
+/**
+ * Get the northern tile of an area, from the tile of the area that is at the top of the screen.
+ * The coordinates never get negative; an area that does not fit is moved to the edge of the map.
+ * @param x X coordinate of the tile at the top.
+ * @param y Y coordinate of the tile at the top.
+ * @param w Width of the area, i.e. the size along the X axis of the map.
+ * @param h Height of the area, i.e. the size along the Y axis of the map.
+ * @param r The rotation of the view.
+ * @return Coordinates of the northern tile.
+ */
+inline Point GetNorthernTileOfArea(int x, int y, int w, int h, ViewRotation r = _view_rotation)
+{
+	if (IsAxisReversedInView(Axis::X, r)) x = std::max(x - (w - 1), 0);
+	if (IsAxisReversedInView(Axis::Y, r)) y = std::max(y - (h - 1), 0);
+	return {x, y};
+}
+
 #endif /* VIEW_ROTATION_H */

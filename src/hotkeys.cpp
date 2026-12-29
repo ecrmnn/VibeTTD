@@ -19,6 +19,7 @@
 #include "window_gui.h"
 #include "core/string_consumer.hpp"
 #include "video/video_driver.hpp"
+#include <utility>
 
 #include "table/strings.h"
 

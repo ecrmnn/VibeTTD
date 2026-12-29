@@ -20,6 +20,7 @@
 #include "textfile_type.h"
 #include "core/utf8.hpp"
 #include "video/video_driver.hpp"
+#include <utility>
 
 #include "widgets/settings_widget.h"
 

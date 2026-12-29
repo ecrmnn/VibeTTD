@@ -121,5 +121,18 @@
   Converted: true, only underground: true
   Town station: ok
   Station is gone: true
+
+--Ordinary tunnels--
+  Ridge: ok
+  Tunnel: ok
+  Track crossing below the tunnel: ok
+  Track below the entrance: ok
+  Track first: ok
+  Tunnel above that track: ok
+  Ramp on an entrance: failed, ERR_AREA_NOT_CLEAR
+  Ramp next to a tunnel: ok
+  Tunnel on a ramp: failed, ERR_AREA_NOT_CLEAR
+  Tunnel ending on a ramp: failed, ERR_TUNNEL_END_SITE_UNSUITABLE
+  Other ends: surface 99,96 / underground 97,97 / surface 99,98
 END
 ERROR: The script died unexpectedly.

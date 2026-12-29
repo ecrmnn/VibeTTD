@@ -51,6 +51,27 @@ function SubwayTest::TestMap()
 	print("  Same coverage as above: " + (AITile.GetCargoAcceptance(U(CITY_X, CITY_Y), 0, 1, 1, 3) == AITile.GetCargoAcceptance(S(CITY_X, CITY_Y), 0, 1, 1, 3)));
 }
 
+/** Ordinary tunnels and the subway do not block each other, unless their entrances are on the same tile. */
+function SubwayTest::TestTunnels()
+{
+	print("");
+	print("--Ordinary tunnels--");
+	/* A ridge with a slope on both sides. */
+	for (local x = 95; x <= 100; x++) for (local y = 94; y <= 101; y++) if (!AITile.IsBuildable(S(x, y)) || AITile.HasTreeOnTile(S(x, y))) AITile.DemolishTile(S(x, y));
+	Report("Ridge", AITile.RaiseTile(S(97, 95), AITile.SLOPE_N) && AITile.LevelTiles(S(97, 95), S(99, 101)));
+
+	Report("Tunnel", AITunnel.BuildTunnel(AIVehicle.VT_RAIL, S(96, 96)));
+	Report("Track crossing below the tunnel", AIRail.BuildRailTrack(U(97, 96), AIRail.RAILTRACK_NW_SE));
+	Report("Track below the entrance", AIRail.BuildRailTrack(U(96, 96), AIRail.RAILTRACK_NE_SW));
+	Report("Track first", AIRail.BuildRailTrack(U(97, 98), AIRail.RAILTRACK_NW_SE));
+	Report("Tunnel above that track", AITunnel.BuildTunnel(AIVehicle.VT_RAIL, S(96, 98)));
+	Report("Ramp on an entrance", AITunnel.BuildSubwayRamp(S(99, 96)));
+	Report("Ramp next to a tunnel", AITunnel.BuildSubwayRamp(S(96, 97)));
+	Report("Tunnel on a ramp", AITunnel.BuildTunnel(AIVehicle.VT_RAIL, S(96, 97)));
+	Report("Tunnel ending on a ramp", AITunnel.BuildTunnel(AIVehicle.VT_RAIL, S(99, 97)));
+	print("  Other ends: " + Name(AITunnel.GetOtherTunnelEnd(S(96, 96))) + " / " + Name(AITunnel.GetOtherTunnelEnd(S(96, 97))) + " / " + Name(AITunnel.GetOtherTunnelEnd(S(96, 98))));
+}
+
 /** Everything except rail construction must be refused underground. */
 function SubwayTest::TestRefused()
 {
@@ -283,5 +304,7 @@ function SubwayTest::Start()
 	print("  Converted: " + (AIRail.GetRailType(U(22, 60)) == electrified.Begin()) + ", only underground: " + (AIRail.GetRailType(S(77, 72)) == AIRail.GetCurrentRailType()));
 	Report("Town station", AIRail.RemoveRailStationTileRectangle(U(22, 47), U(22, 50), false));
 	print("  Station is gone: " + !AIRail.IsRailStationTile(U(22, 47)));
+
+	this.TestTunnels();
 	print("END");
 }

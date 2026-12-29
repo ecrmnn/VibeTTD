@@ -558,6 +558,8 @@ bool AfterLoadGame()
 {
 	SetSignalHandlers();
 
+	AfterLoadSubwayRamps();
+
 	extern TileIndex _cur_tileloop_tile; // From landscape.cpp.
 	/* The LFSR used in RunTileLoop iteration cannot have a zeroed state, make it non-zeroed. */
 	if (_cur_tileloop_tile == 0) _cur_tileloop_tile = TileIndex{1};
@@ -939,6 +941,7 @@ bool AfterLoadGame()
 
 				/* Set up station spread */
 				bst->spread.Add(SurfaceTile(t));
+				if (IsUndergroundTile(t)) bst->underground_station.Add(t);
 
 				/* Waypoints don't have road stops/oil rigs in the old format */
 				if (!Station::IsExpected(bst)) break;

@@ -44,6 +44,22 @@ void ResetViewportAfterLoadGame();
 void ConvertOldMultiheadToNew();
 void ConnectMultiheadedTrains();
 
+/** Features of VibeTTD that store data in savegames which OpenTTD does not know. */
+enum class VibeTTDFeature : uint8_t {
+	Underground, ///< Tracks and stations below the surface, and the ramps to them.
+	End, ///< End marker.
+};
+
+/** Bitset of \c VibeTTDFeature elements. */
+using VibeTTDFeatures = EnumBitSet<VibeTTDFeature, uint8_t, VibeTTDFeature::End>;
+
+static constexpr uint16_t VIBETTD_SAVEGAME_MARK = 0x8000; ///< Bit in the version of a savegame that marks savegames which need features of VibeTTD.
+
+bool DetermineVibeTTDFeaturesToSave();
+void ResetLoadedVibeTTDFeatures();
+uint16_t GetLoadedVibeTTDFeatureVersion(VibeTTDFeature feature);
+void AfterLoadSubwayRamps();
+
 void ResetTempEngineData();
 Engine *GetTempDataEngine(EngineID index, VehicleType type = VehicleType::Invalid, uint16_t local_id = 0);
 void CopyTempEngineData();

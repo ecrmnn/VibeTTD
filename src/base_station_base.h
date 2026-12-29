@@ -59,7 +59,7 @@ struct BaseStation : StationPool::PoolItem<&_station_pool> {
 	CargoTypes cached_roadstop_cargo_triggers{}; ///< NOSAVE: Combined cargo trigger bitmask for road stops
 
 	TileArea train_station{INVALID_TILE, 0, 0}; ///< Tile area the train 'station' part covers
-	TileArea underground_station{INVALID_TILE, 0, 0}; ///< Tile area the train 'station' part covers below the surface, as underground tiles.
+	TileArea underground_station{INVALID_TILE, 0, 0}; ///< NOSAVE: Tile area the train 'station' part covers below the surface, as underground tiles.
 	TileArea spread{}; ///< NOSAVE: Station spread tile area. For underground tiles it contains the tiles above them.
 
 	std::vector<RoadStopTileData> custom_roadstop_tile_data{}; ///< List of custom road stop tile data

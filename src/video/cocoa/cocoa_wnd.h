@@ -14,13 +14,6 @@
 
 class VideoDriver_Cocoa;
 
-/** Right Mouse Button Emulation enum. */
-enum RightMouseButtonEmulationState {
-	RMBE_COMMAND = 0,
-	RMBE_CONTROL = 1,
-	RMBE_OFF     = 2,
-};
-
 extern NSString *OTTDMainLaunchGameEngine;
 
 /** Subclass of NSWindow to cater our special needs */

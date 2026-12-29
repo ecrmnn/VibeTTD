@@ -11,6 +11,7 @@
 #include "hotkeys_gui.h"
 #include "openttd.h"
 #include "settingentry_gui.h"
+#include "settings_type.h"
 #include "sound_func.h"
 #include "string_func.h"
 #include "strings_func.h"
@@ -104,14 +105,18 @@ static std::string GetKeyName(uint8_t key)
 static std::string GetKeycodeName(uint16_t keycode)
 {
 	std::string name = GetKeyName(GB(keycode, 0, 8));
+	bool ctrl = (keycode & WKC_CTRL) != 0;
+	bool meta = (keycode & WKC_META) != 0;
 #if defined(__APPLE__)
-	if (keycode & WKC_META) name = GetString(STR_HOTKEY_KEY_COMMAND, std::move(name));
+	/* Name the keys the user has to press, see OTTD_CocoaView::internalHandleKeycode. */
+	if (_settings_client.gui.right_mouse_btn_emulation == RMBE_CONTROL) std::swap(ctrl, meta);
+	if (meta) name = GetString(STR_HOTKEY_KEY_COMMAND, std::move(name));
 #else
-	if (keycode & WKC_META) name = GetString(STR_HOTKEY_KEY_META, std::move(name));
+	if (meta) name = GetString(STR_HOTKEY_KEY_META, std::move(name));
 #endif
 	if (keycode & WKC_SHIFT) name = GetString(STR_HOTKEY_KEY_SHIFT, std::move(name));
 	if (keycode & WKC_ALT) name = GetString(STR_HOTKEY_KEY_ALT, std::move(name));
-	if (keycode & WKC_CTRL) name = GetString(STR_HOTKEY_KEY_CTRL, std::move(name));
+	if (ctrl) name = GetString(STR_HOTKEY_KEY_CTRL, std::move(name));
 	if (keycode & WKC_GLOBAL_HOTKEY) name = GetString(STR_HOTKEYS_GLOBAL_KEY, std::move(name));
 	return name;
 }

@@ -72,6 +72,19 @@ using RailWaypointTypeFilter = GenericWaypointTypeFilter<false, TileType::Railwa
 using RoadWaypointTypeFilter = GenericWaypointTypeFilter<true, TileType::Road>;
 
 /**
+ * Get the tile to show when the player wants to see a station.
+ * @param st The station or waypoint.
+ * @return Its underground platforms when the player is looking at the underground, or when there is nothing on the surface. Otherwise the location of its sign.
+ */
+TileIndex GetStationViewTile(const BaseStation *st)
+{
+	if (st->underground_station.tile == INVALID_TILE) return st->xy;
+
+	bool only_underground = st->facilities == StationFacilities{StationFacility::Train} && st->train_station.tile == INVALID_TILE;
+	return only_underground || GetMainWindow()->viewport->underground ? st->underground_station.GetCentreTile() : st->xy;
+}
+
+/**
  * Calculates and draws the accepted or supplied cargo around the selected tile(s)
  * @param r Rect where the string is to be drawn.
  * @param sct which type of cargo is to be displayed (passengers/non-passengers)
@@ -631,9 +644,9 @@ public:
 				assert(st->owner == this->window_number || st->owner == OWNER_NONE);
 
 				if (IsCtrlPressed()) {
-					ShowExtraViewportWindow(st->xy);
+					ShowExtraViewportWindow(GetStationViewTile(st));
 				} else {
-					ScrollMainWindowToTile(st->xy);
+					ScrollMainWindowToTile(GetStationViewTile(st));
 				}
 				break;
 			}
@@ -1866,7 +1879,7 @@ struct StationViewWindow : public Window {
 					if (grouping == GR_NEXT && str == STR_STATION_VIEW_VIA) str = this->SearchNonStop(cd, station, column);
 
 					if (pos == -this->scroll_to_row && Station::IsValidID(station)) {
-						ScrollMainWindowToTile(Station::Get(station)->xy);
+						ScrollMainWindowToTile(GetStationViewTile(Station::Get(station)));
 					}
 				}
 
@@ -2010,9 +2023,9 @@ struct StationViewWindow : public Window {
 
 			case WID_SV_LOCATION:
 				if (IsCtrlPressed()) {
-					ShowExtraViewportWindow(Station::Get(this->window_number)->xy);
+					ShowExtraViewportWindow(GetStationViewTile(Station::Get(this->window_number)));
 				} else {
-					ScrollMainWindowToTile(Station::Get(this->window_number)->xy);
+					ScrollMainWindowToTile(GetStationViewTile(Station::Get(this->window_number)));
 				}
 				break;
 

@@ -20,6 +20,7 @@
 #include "tilehighlight_func.h"
 #include "network/network.h"
 #include "station_base.h"
+#include "station_gui.h"
 #include "industry.h"
 #include "core/geometry_func.hpp"
 #include "hotkeys.h"
@@ -1188,7 +1189,8 @@ public:
 				VehicleOrderID sel = this->GetOrderFromPt(pt.y);
 
 				if (IsCtrlPressed() && sel < this->vehicle->GetNumOrders()) {
-					TileIndex xy = this->vehicle->GetOrder(sel)->GetLocation(this->vehicle);
+					const Order *order = this->vehicle->GetOrder(sel);
+					TileIndex xy = order->IsType(OT_GOTO_STATION) ? GetStationViewTile(Station::Get(order->GetDestination().ToStationID())) : order->GetLocation(this->vehicle);
 					if (xy != INVALID_TILE) ScrollMainWindowToTile(xy);
 					return;
 				}

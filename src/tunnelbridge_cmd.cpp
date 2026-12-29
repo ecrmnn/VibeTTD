@@ -13,6 +13,7 @@
 #include "stdafx.h"
 #include "bridge.h"
 #include "viewport_func.h"
+#include "underground.h"
 #include "command_func.h"
 #include "town.h"
 #include "train.h"
@@ -1390,7 +1391,13 @@ static void DrawTile_TunnelBridge(TileInfo *ti)
 		if (HasTunnelBridgeSnowOrDesert(ti->tile)) image += railtype_overlay != 0 ? 8 : 32;
 
 		image += to_underlying(tunnelbridge_direction) * 2;
-		DrawGroundSprite(image, PAL_NONE);
+		PaletteID pal = PAL_NONE;
+		if (IsUndergroundTile(ti->tile)) {
+			/* The sprites are made for a slope, so they do not cover all of a flat tile. There is no grass underground either. */
+			DrawSolidRock(ti);
+			pal = PALETTE_NEWSPAPER;
+		}
+		DrawGroundSprite(image, pal);
 
 		if (transport_type == TransportType::Road) {
 			RoadType road_rt = GetRoadTypeRoad(ti->tile);
@@ -1451,8 +1458,8 @@ static void DrawTile_TunnelBridge(TileInfo *ti)
 				if (surface != 0) DrawGroundSprite(surface + to_underlying(tunnelbridge_direction), PAL_NONE);
 			}
 
-			/* PBS debugging, draw reserved tracks darker */
-			if (_game_mode != GameMode::Menu && _settings_client.gui.show_track_reservation && HasTunnelBridgeReservation(ti->tile)) {
+			/* PBS debugging, draw reserved tracks darker. Underground there is no hill to hide the part of the track that is inside the tunnel. */
+			if (_game_mode != GameMode::Menu && _settings_client.gui.show_track_reservation && HasTunnelBridgeReservation(ti->tile) && !IsUndergroundTile(ti->tile)) {
 				if (rti->UsesOverlay()) {
 					SpriteID overlay = GetCustomRailSprite(rti, ti->tile, RailSpriteType::Overlay);
 					DrawGroundSprite(overlay + RailTrackOffset::X + to_underlying(DiagDirToAxis(tunnelbridge_direction)), PALETTE_CRASH);
@@ -1474,7 +1481,7 @@ static void DrawTile_TunnelBridge(TileInfo *ti)
 
 		if (railtype_overlay != 0 && !catenary) StartSpriteCombine();
 
-		AddSortableSpriteToDraw(image + 1, PAL_NONE, *ti, roof_bounds[tunnelbridge_direction], false);
+		AddSortableSpriteToDraw(image + 1, pal, *ti, roof_bounds[tunnelbridge_direction], false);
 		/* Draw railtype tunnel portal overlay if defined. */
 		if (railtype_overlay != 0) AddSortableSpriteToDraw(railtype_overlay + to_underlying(tunnelbridge_direction), PAL_NONE, *ti, roof_bounds[tunnelbridge_direction], false);
 
@@ -1813,7 +1820,11 @@ static void GetTileDesc_TunnelBridge(TileIndex tile, TileDesc &td)
 	TransportType tt = GetTunnelBridgeTransportType(tile);
 
 	if (IsTunnel(tile)) {
-		td.str = (tt == TransportType::Rail) ? STR_LAI_TUNNEL_DESCRIPTION_RAILROAD : STR_LAI_TUNNEL_DESCRIPTION_ROAD;
+		if (IsSubwayRamp(tile)) {
+			td.str = STR_LAI_TUNNEL_DESCRIPTION_SUBWAY_RAMP;
+		} else {
+			td.str = (tt == TransportType::Rail) ? STR_LAI_TUNNEL_DESCRIPTION_RAILROAD : STR_LAI_TUNNEL_DESCRIPTION_ROAD;
+		}
 	} else { // IsBridge(tile)
 		td.str = (tt == TransportType::Water) ? STR_LAI_BRIDGE_DESCRIPTION_AQUEDUCT : GetBridgeSpec(GetBridgeType(tile))->transport_name[to_underlying(tt)];
 	}

@@ -1326,7 +1326,7 @@ static constexpr NonSteepSlopeIndexArray<uint8_t> _road_sloped_sprites = {
  * @param bits Roadbits
  * @return Offset for the sprite within the spritegroup.
  */
-static uint GetRoadSpriteOffset(Slope slope, RoadBits bits)
+uint GetRoadSpriteOffset(Slope slope, RoadBits bits)
 {
 	if (slope != SLOPE_FLAT) {
 		switch (slope) {

@@ -15,6 +15,7 @@
 #include "landscape.h"
 #include "genworld.h"
 #include "slope_func.h"
+#include "underground.h"
 #include "viewport_func.h"
 #include "water_map.h"
 #include "core/random_func.hpp"
@@ -148,6 +149,11 @@ static void DrawClearLandFence(const TileInfo *ti)
 /** @copydoc DrawTileProc */
 static void DrawTile_Clear(TileInfo *ti)
 {
+	if (IsUndergroundTile(ti->tile)) {
+		DrawSolidRock(ti);
+		return;
+	}
+
 	if (IsSnowTile(ti->tile)) {
 		uint8_t density = GetClearDensity(ti->tile);
 		DrawGroundSprite(_clear_land_sprites_snow_desert[density] + SlopeToSpriteOffset(ti->tileh), PAL_NONE);
@@ -476,6 +482,12 @@ void GenerateClearTile()
 /** @copydoc GetTileDescProc */
 static void GetTileDesc_Clear(TileIndex tile, TileDesc &td)
 {
+	if (IsUndergroundTile(tile)) {
+		td.str = STR_LAI_CLEAR_DESCRIPTION_SOLID_ROCK;
+		td.owner[0] = GetTileOwner(tile);
+		return;
+	}
+
 	/* Each pair holds a normal and a snowy ClearGround description. */
 	static constexpr EnumIndexArray<std::pair<StringID, StringID>, ClearGround, ClearGround::MaxSize> clear_land_str{{{
 		{STR_LAI_CLEAR_DESCRIPTION_GRASS,      STR_LAI_CLEAR_DESCRIPTION_SNOWY_GRASS}, // Description for grass.

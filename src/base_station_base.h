@@ -35,6 +35,7 @@ struct RoadStopTileData {
 struct BaseStation : StationPool::PoolItem<&_station_pool> {
 	TileIndex xy = INVALID_TILE; ///< Base tile of the station
 	TrackedViewportSign sign{}; ///< NOSAVE: Dimensions of sign
+	TrackedViewportSign underground_sign{}; ///< NOSAVE: Dimensions of the sign in the underground view, only valid for stations with underground platforms.
 	uint8_t delete_ctr = 0; ///< Delete counter. If greater than 0 then it is decremented until it reaches 0; the waypoint is then is deleted.
 
 	std::string name{}; ///< Custom name

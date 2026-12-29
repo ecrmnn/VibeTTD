@@ -201,7 +201,7 @@ void ResetVehicleColourMap();
 
 uint8_t GetBestFittingSubType(Vehicle *v_from, Vehicle *v_for, CargoType dest_cargo_type);
 
-void ViewportAddVehicles(DrawPixelInfo *dpi);
+void ViewportAddVehicles(DrawPixelInfo *dpi, bool underground);
 void UpdateAllVehiclesInView();
 Point GetVehicleViewPosition(VehicleType type, int x, int y, Direction direction);
 

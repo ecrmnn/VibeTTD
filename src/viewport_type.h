@@ -42,6 +42,7 @@ struct Viewport {
 	int virtual_height;  ///< height << zoom
 
 	ZoomLevel zoom; ///< The zoom level of the viewport.
+	bool underground = false; ///< Whether the viewport shows the underground instead of the surface.
 	std::shared_ptr<LinkGraphOverlay> overlay;
 };
 

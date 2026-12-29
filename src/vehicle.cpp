@@ -1176,10 +1176,21 @@ static void DoDrawVehicle(const Vehicle *v)
 }
 
 /**
+ * Check whether this vehicle is below the surface.
+ * Aircraft and disasters never are, but they can fly beyond the edge of the map, where the coordinates of the underground start.
+ * @return \c true iff the vehicle has to be shown in the underground view.
+ */
+bool Vehicle::IsUnderground() const
+{
+	return (this->type == VehicleType::Train || this->type == VehicleType::Effect) && this->y_pos >= UndergroundVirtOffset();
+}
+
+/**
  * Add the vehicle sprites that should be drawn at a part of the screen.
  * @param dpi Rectangle being drawn.
+ * @param underground Whether to draw the vehicles that are underground, instead of those on the surface.
  */
-void ViewportAddVehicles(DrawPixelInfo *dpi)
+void ViewportAddVehicles(DrawPixelInfo *dpi, bool underground)
 {
 	/* The bounding rectangle */
 	const int l = dpi->left;
@@ -1219,6 +1230,7 @@ void ViewportAddVehicles(DrawPixelInfo *dpi)
 			while (v != nullptr) {
 
 				if (!v->vehstatus.Test(VehState::Hidden) &&
+					v->IsUnderground() == underground &&
 					l <= v->coord.right + xb &&
 					t <= v->coord.bottom + yb &&
 					r >= v->coord.left - xb &&
@@ -1301,6 +1313,7 @@ Vehicle *CheckClickOnVehicle(const Viewport &vp, int x, int y)
 
 			while (v != nullptr) {
 				if (!v->vehstatus.Any({VehState::Hidden, VehState::Unclickable}) &&
+					v->IsUnderground() == vp.underground &&
 					x >= v->coord.left && x <= v->coord.right &&
 					y >= v->coord.top && y <= v->coord.bottom) {
 

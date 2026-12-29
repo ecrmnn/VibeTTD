@@ -466,6 +466,19 @@ void Station::UpdateVirtCoord()
 
 	_viewport_sign_kdtree.Insert(ViewportSignKdtreeItem::MakeStation(this->index));
 
+	if (this->underground_sign.kdtree_valid) _viewport_sign_kdtree.Remove(ViewportSignKdtreeItem::MakeUndergroundStation(this->index));
+
+	if (this->underground_station.tile != INVALID_TILE) {
+		/* Show another sign above the middle of the underground platforms, as they do not have to be close to the sign on the surface. */
+		pt = RemapTileCoords(this->underground_station.GetCentreTile());
+		this->underground_sign.UpdatePosition(pt.x, pt.y - 32 * ZOOM_BASE, GetString(STR_VIEWPORT_STATION, this->index, this->facilities), GetString(STR_STATION_NAME, this->index, this->facilities));
+
+		_viewport_sign_kdtree.Insert(ViewportSignKdtreeItem::MakeUndergroundStation(this->index));
+	} else if (this->underground_sign.kdtree_valid) {
+		this->underground_sign.MarkDirty();
+		this->underground_sign.kdtree_valid = false;
+	}
+
 	SetWindowDirty(WindowClass::StationView, this->index);
 }
 

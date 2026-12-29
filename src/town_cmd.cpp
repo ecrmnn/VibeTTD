@@ -394,6 +394,7 @@ void Town::UpdateVirtCoord()
 	Point pt = RemapTileCoords(this->xy);
 
 	if (this->cache.sign.kdtree_valid) _viewport_sign_kdtree.Remove(ViewportSignKdtreeItem::MakeTown(this->index));
+	if (this->cache.underground_sign.kdtree_valid) _viewport_sign_kdtree.Remove(ViewportSignKdtreeItem::MakeUndergroundTown(this->index));
 
 	std::string town_string;
 	if (this->larger_town) {
@@ -408,6 +409,10 @@ void Town::UpdateVirtCoord()
 );
 
 	_viewport_sign_kdtree.Insert(ViewportSignKdtreeItem::MakeTown(this->index));
+
+	pt = RemapTileCoords(UndergroundTile(this->xy));
+	this->cache.underground_sign.UpdatePosition(pt.x, pt.y - 24 * ZOOM_BASE, town_string, GetString(STR_TOWN_NAME, this->index, this->cache.population));
+	_viewport_sign_kdtree.Insert(ViewportSignKdtreeItem::MakeUndergroundTown(this->index));
 
 	SetWindowDirty(WindowClass::TownView, this->index);
 }
@@ -3472,6 +3477,7 @@ CommandCost CmdDeleteTown(DoCommandFlags flags, TownID town_id)
 	if (flags.Test(DoCommandFlag::Execute)) {
 		_town_kdtree.Remove(t->index);
 		if (t->cache.sign.kdtree_valid) _viewport_sign_kdtree.Remove(ViewportSignKdtreeItem::MakeTown(t->index));
+		if (t->cache.underground_sign.kdtree_valid) _viewport_sign_kdtree.Remove(ViewportSignKdtreeItem::MakeUndergroundTown(t->index));
 		delete t;
 	}
 

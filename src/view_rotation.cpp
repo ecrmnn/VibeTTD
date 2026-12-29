@@ -41,8 +41,8 @@ void SetViewRotation(ViewRotation rotation)
 
 		const ViewportData &vp = *w->viewport;
 		centres.emplace_back(w,
-				InverseRemapCoords2(vp.scrollpos_x + vp.virtual_width / 2, vp.scrollpos_y + vp.virtual_height / 2, true),
-				InverseRemapCoords2(vp.dest_scrollpos_x + vp.virtual_width / 2, vp.dest_scrollpos_y + vp.virtual_height / 2, true));
+				InverseRemapCoords2(vp.scrollpos_x + vp.virtual_width / 2, vp.scrollpos_y + vp.virtual_height / 2, true, nullptr, vp.underground),
+				InverseRemapCoords2(vp.dest_scrollpos_x + vp.virtual_width / 2, vp.dest_scrollpos_y + vp.virtual_height / 2, true, nullptr, vp.underground));
 	}
 
 	/* A tool for building rails in one direction keeps its direction on the screen. */

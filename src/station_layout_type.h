@@ -19,14 +19,67 @@ private:
 	std::span<const StationGfx> layout{}; ///< Predefined tile layout.
 	uint platforms; ///< Number of platforms.
 	uint length; ///< Length of platforms.
+	bool reverse_tracks; ///< Whether the layout starts at the last track.
+	bool reverse_platforms; ///< Whether the layout starts at the far end of the platforms.
+
+	/**
+	 * Get the position in the layout to use for a tile of the station.
+	 * @param position The position of the tile, counted along the first platform, then along the second, and so on.
+	 * @return The position in the layout, which is counted from another corner when the layout is reversed.
+	 */
+	uint GetLayoutPosition(uint position) const
+	{
+		return this->GetLayoutPlatform(position / this->length) * this->length + this->GetLayoutTile(position % this->length);
+	}
+
 public:
-	RailStationTileLayout(const StationSpec *spec, uint8_t platforms, uint8_t length) : platforms(platforms), length(length)
+	/**
+	 * Create the layout of a station.
+	 * @param spec The specification of the station, or \c nullptr for the default one.
+	 * @param platforms The number of platforms.
+	 * @param length The length of the platforms.
+	 * @param reverse_tracks Whether the layout starts at the last track.
+	 * @param reverse_platforms Whether the layout starts at the far end of the platforms.
+	 */
+	RailStationTileLayout(const StationSpec *spec, uint8_t platforms, uint8_t length, bool reverse_tracks = false, bool reverse_platforms = false) :
+			platforms(platforms), length(length), reverse_tracks(reverse_tracks), reverse_platforms(reverse_platforms)
 	{
 		if (spec == nullptr) return;
 
 		/* Look for a predefined layout for the required size. */
 		auto found = spec->layouts.find(GetStationLayoutKey(platforms, length));
 		if (found != std::end(spec->layouts)) this->layout = found->second;
+	}
+
+	/**
+	 * Get the platform in the layout to use for a platform of the station.
+	 * @param platform The number of the platform in the station.
+	 * @return The number of the platform in the layout.
+	 */
+	uint GetLayoutPlatform(uint platform) const
+	{
+		return this->reverse_tracks ? this->platforms - 1 - platform : platform;
+	}
+
+	/**
+	 * Get the tile along the platform in the layout to use for one of the station.
+	 * @param tile The number of the tile along the platform in the station.
+	 * @return The number of the tile along the platform in the layout.
+	 */
+	uint GetLayoutTile(uint tile) const
+	{
+		return this->reverse_platforms ? this->length - 1 - tile : tile;
+	}
+
+	/**
+	 * Get the graphics to build for a tile, given the ones in the layout, or the other way around.
+	 * The northern and southern part of the large roof trade places when the tracks are reversed.
+	 * @param gfx The graphics in the layout.
+	 * @return The graphics to build.
+	 */
+	StationGfx GetBuiltGfx(StationGfx gfx) const
+	{
+		return this->reverse_tracks && IsInsideMM(gfx, 4, 8) ? gfx ^ 2 : gfx;
 	}
 
 	class Iterator {

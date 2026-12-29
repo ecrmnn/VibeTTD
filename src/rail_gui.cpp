@@ -213,6 +213,8 @@ static void PlaceRail_Station(TileIndex tile)
 		int h = _settings_client.gui.station_platlength;
 		StationPickerSelection params = _station_gui;
 		params.axis = RotateAxis(params.axis);
+		const bool reverse_tracks = IsAxisReversedInView(OtherAxis(params.axis));
+		const bool reverse_platforms = IsAxisReversedInView(params.axis);
 		if (params.axis == Axis::X) std::swap(w, h);
 
 		RailType rt = _cur_railtype;
@@ -222,9 +224,9 @@ static void PlaceRail_Station(TileIndex tile)
 
 		auto proc = [=](bool test, StationID to_join) -> bool {
 			if (test) {
-				return Command<Commands::BuildRailStation>::Do(CommandFlagsToDCFlags(GetCommandFlags<Commands::BuildRailStation>()), tile, rt, params.axis, numtracks, platlength, params.sel_class, params.sel_type, StationID::Invalid(), adjacent).Succeeded();
+				return Command<Commands::BuildRailStation>::Do(CommandFlagsToDCFlags(GetCommandFlags<Commands::BuildRailStation>()), tile, rt, params.axis, numtracks, platlength, params.sel_class, params.sel_type, StationID::Invalid(), adjacent, reverse_tracks, reverse_platforms).Succeeded();
 			} else {
-				return Command<Commands::BuildRailStation>::Post(STR_ERROR_CAN_T_BUILD_RAILROAD_STATION, CcStation, tile, rt, params.axis, numtracks, platlength, params.sel_class, params.sel_type, to_join, adjacent);
+				return Command<Commands::BuildRailStation>::Post(STR_ERROR_CAN_T_BUILD_RAILROAD_STATION, CcStation, tile, rt, params.axis, numtracks, platlength, params.sel_class, params.sel_type, to_join, adjacent, reverse_tracks, reverse_platforms);
 			}
 		};
 
@@ -1021,6 +1023,8 @@ static void HandleStationPlacement(TileIndex start, TileIndex end)
 
 	StationPickerSelection params = _station_gui;
 	params.axis = RotateAxis(params.axis);
+	const bool reverse_tracks = IsAxisReversedInView(OtherAxis(params.axis));
+	const bool reverse_platforms = IsAxisReversedInView(params.axis);
 	if (params.axis == Axis::X) std::swap(numtracks, platlength);
 
 	RailType rt = _cur_railtype;
@@ -1028,9 +1032,9 @@ static void HandleStationPlacement(TileIndex start, TileIndex end)
 
 	auto proc = [=](bool test, StationID to_join) -> bool {
 		if (test) {
-			return Command<Commands::BuildRailStation>::Do(CommandFlagsToDCFlags(GetCommandFlags<Commands::BuildRailStation>()), ta.tile, rt, params.axis, numtracks, platlength, params.sel_class, params.sel_type, StationID::Invalid(), adjacent).Succeeded();
+			return Command<Commands::BuildRailStation>::Do(CommandFlagsToDCFlags(GetCommandFlags<Commands::BuildRailStation>()), ta.tile, rt, params.axis, numtracks, platlength, params.sel_class, params.sel_type, StationID::Invalid(), adjacent, reverse_tracks, reverse_platforms).Succeeded();
 		} else {
-			return Command<Commands::BuildRailStation>::Post(STR_ERROR_CAN_T_BUILD_RAILROAD_STATION, CcStation, ta.tile, rt, params.axis, numtracks, platlength, params.sel_class, params.sel_type, to_join, adjacent);
+			return Command<Commands::BuildRailStation>::Post(STR_ERROR_CAN_T_BUILD_RAILROAD_STATION, CcStation, ta.tile, rt, params.axis, numtracks, platlength, params.sel_class, params.sel_type, to_join, adjacent, reverse_tracks, reverse_platforms);
 		}
 	};
 

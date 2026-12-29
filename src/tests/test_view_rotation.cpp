@@ -15,6 +15,7 @@
 #include "../landscape.h"
 #include "../newgrf_airport.h"
 #include "../station_base.h"
+#include "../station_layout_type.h"
 #include "../tilehighlight_func.h"
 #include "../view_rotation.h"
 #include "../window_gui.h"
@@ -303,6 +304,36 @@ TEST_CASE("ViewRotation - Rotations can be combined")
 		for (ViewRotation b : ROTATIONS) {
 			for (DiagDirection d : {DiagDirection::NE, DiagDirection::SE, DiagDirection::SW, DiagDirection::NW}) {
 				CHECK(DiagDirToView(d, CombineViewRotations(a, b)) == DiagDirToView(DiagDirToView(d, a), b));
+			}
+		}
+	}
+}
+
+TEST_CASE("ViewRotation - Stations can be laid out from any corner")
+{
+	using Layout = RailStationTileLayout<StationType::Rail>;
+
+	for (uint8_t platforms = 1; platforms <= 7; platforms++) {
+		for (uint8_t length = 1; length <= 7; length++) {
+			const Layout normal{nullptr, platforms, length};
+			std::vector<StationGfx> expected;
+			for (auto it = normal.begin(); it != normal.end(); ++it) expected.push_back(*it);
+
+			for (bool reverse_tracks : {false, true}) {
+				for (bool reverse_platforms : {false, true}) {
+					const Layout layout{nullptr, platforms, length, reverse_tracks, reverse_platforms};
+					uint position = 0;
+					for (auto it = layout.begin(); it != layout.end(); ++it, ++position) {
+						const uint platform = reverse_tracks ? platforms - 1 - position / length : position / length;
+						const uint tile = reverse_platforms ? length - 1 - position % length : position % length;
+						StationGfx gfx = expected[platform * length + tile];
+						/* The two halves of the large roof still have to face each other. */
+						if (reverse_tracks && gfx == 4) gfx = 6; else if (reverse_tracks && gfx == 6) gfx = 4;
+						CHECK(*it == gfx);
+						CHECK(layout.GetBuiltGfx(layout.GetBuiltGfx(*it)) == *it);
+					}
+					CHECK(position == static_cast<uint>(platforms * length));
+				}
 			}
 		}
 	}

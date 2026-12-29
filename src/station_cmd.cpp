@@ -1214,26 +1214,28 @@ static CommandCost CheckFlatLandRoadStop(TileIndex cur_tile, int &allowed_z, con
 template <>
 StationGfx RailStationTileLayout<StationType::Rail>::Iterator::operator*() const
 {
+	const uint position = this->stl.GetLayoutPosition(this->position);
+
 	/* Use predefined layout if it exists. Mask bit zero which will indicate axis. */
-	if (!stl.layout.empty()) return this->stl.layout[this->position] & ~1;
+	if (!stl.layout.empty()) return this->stl.GetBuiltGfx(this->stl.layout[position] & ~1);
 
 	if (this->stl.length == 1) {
 		/* Special case for 1-long platforms, all bare platforms except one small building. */
-		return this->position == ((this->stl.platforms - 1) / 2) ? 2 : 0;
+		return position == ((this->stl.platforms - 1) / 2) ? 2 : 0;
 	}
 
-	if ((this->position < this->stl.length && (this->stl.platforms % 2 == 1))) {
+	if ((position < this->stl.length && (this->stl.platforms % 2 == 1))) {
 		/* Number of tracks is odd, make the first platform bare with a small building. */
-		return this->position == ((this->stl.length - 1) / 2) ? 2 : 0;
+		return position == ((this->stl.length - 1) / 2) ? 2 : 0;
 	}
 
-	if (this->stl.length > 4 && ((this->position % this->stl.length) == 0 || (this->position % this->stl.length) == this->stl.length - 1)) {
+	if (this->stl.length > 4 && ((position % this->stl.length) == 0 || (position % this->stl.length) == this->stl.length - 1)) {
 		/* Station is longer than 4 tiles, place bare platforms at either end. */
 		return 0;
 	}
 
 	/* None of the above so must be north or south part of larger station. */
-	return (((this->position / this->stl.length) % 2) == (this->stl.platforms % 2)) ? 4 : 6;
+	return this->stl.GetBuiltGfx((((position / this->stl.length) % 2) == (this->stl.platforms % 2)) ? 4 : 6);
 }
 
 /**
@@ -1429,9 +1431,11 @@ void SetRailStationTileFlags(TileIndex tile, const StationSpec *statspec)
  * @param spec_index custom station id
  * @param station_to_join station ID to join (NEW_STATION if build new one)
  * @param adjacent allow stations directly adjacent to other stations.
+ * @param reverse_tracks whether the layout of the station starts at the last track.
+ * @param reverse_platforms whether the layout of the station starts at the far end of the platforms.
  * @return the cost of this operation or an error
  */
-CommandCost CmdBuildRailStation(DoCommandFlags flags, TileIndex tile_org, RailType rt, Axis axis, uint8_t numtracks, uint8_t plat_len, StationClassID spec_class, uint16_t spec_index, StationID station_to_join, bool adjacent)
+CommandCost CmdBuildRailStation(DoCommandFlags flags, TileIndex tile_org, RailType rt, Axis axis, uint8_t numtracks, uint8_t plat_len, StationClassID spec_class, uint16_t spec_index, StationID station_to_join, bool adjacent, bool reverse_tracks, bool reverse_platforms)
 {
 	/* Does the authority allow this? */
 	CommandCost ret = CheckIfAuthorityAllowsNewStation(tile_org, flags);
@@ -1489,7 +1493,7 @@ CommandCost CmdBuildRailStation(DoCommandFlags flags, TileIndex tile_org, RailTy
 	TileIndexDiff tile_delta = TileOffsByAxis(axis); // offset to go to the next platform tile
 	TileIndexDiff track_delta = TileOffsByAxis(OtherAxis(axis)); // offset to go to the next track
 
-	RailStationTileLayout<StationType::Rail> stl{statspec, numtracks, plat_len};
+	RailStationTileLayout<StationType::Rail> stl{statspec, numtracks, plat_len, reverse_tracks, reverse_platforms};
 	for (auto [i, it, tile_track] = std::make_tuple(0, stl.begin(), tile_org); i != numtracks; ++i, tile_track += track_delta) {
 		for (auto [j, tile] = std::make_tuple(0, tile_track); j != plat_len; ++j, tile += tile_delta, ++it) {
 			/* Don't check the layout if there's no bridge above anyway. */
@@ -1497,10 +1501,10 @@ CommandCost CmdBuildRailStation(DoCommandFlags flags, TileIndex tile_org, RailTy
 
 			StationGfx gfx = *it + to_underlying(axis);
 			if (statspec != nullptr) {
-				uint32_t platinfo = GetPlatformInfo(gfx, numtracks, plat_len, i, j, false);
+				uint32_t platinfo = GetPlatformInfo(stl.GetBuiltGfx(gfx), numtracks, plat_len, stl.GetLayoutPlatform(i), stl.GetLayoutTile(j), false);
 				/* As the station is not yet completely finished, the station does not yet exist. */
 				uint16_t callback = GetStationCallback(CBID_STATION_BUILD_TILE_LAYOUT, platinfo, 0, statspec, nullptr, INVALID_TILE);
-				if (callback != CALLBACK_FAILED && callback <= UINT8_MAX) gfx = (callback & ~1) + to_underlying(axis);
+				if (callback != CALLBACK_FAILED && callback <= UINT8_MAX) gfx = stl.GetBuiltGfx(callback & ~1) + to_underlying(axis);
 			}
 
 			ret = IsRailStationBridgeAboveOk(tile, statspec, StationType::Rail, gfx);
@@ -1572,13 +1576,13 @@ CommandCost CmdBuildRailStation(DoCommandFlags flags, TileIndex tile_org, RailTy
 				SetAnimationFrame(tile, 0);
 
 				if (statspec != nullptr) {
-					uint32_t platinfo = GetPlatformInfo(*it + to_underlying(axis), numtracks, plat_len, i, j, false);
+					uint32_t platinfo = GetPlatformInfo(stl.GetBuiltGfx(*it) + to_underlying(axis), numtracks, plat_len, stl.GetLayoutPlatform(i), stl.GetLayoutTile(j), false);
 
 					/* As the station is not yet completely finished, the station does not yet exist. */
 					uint16_t callback = GetStationCallback(CBID_STATION_BUILD_TILE_LAYOUT, platinfo, 0, statspec, nullptr, tile);
 					if (callback != CALLBACK_FAILED) {
 						if (callback <= UINT8_MAX) {
-							SetStationGfx(tile, (callback & ~1) + to_underlying(axis));
+							SetStationGfx(tile, stl.GetBuiltGfx(callback & ~1) + to_underlying(axis));
 						} else {
 							ErrorUnknownCallbackResult(statspec->grf_prop.grfid, CBID_STATION_BUILD_TILE_LAYOUT, callback);
 						}

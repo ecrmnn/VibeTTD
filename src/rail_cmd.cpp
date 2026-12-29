@@ -1062,12 +1062,13 @@ CommandCost CmdBuildTrainDepot(DoCommandFlags flags, TileIndex tile, RailType ra
  * @param convert_signal convert the present signal type and variant
  * @param cycle_start start cycle from this signal type
  * @param cycle_stop wrap around after this signal type
- * @param num_dir_cycle cycle the direction of a new signal, or of a two-way signal that becomes a one-way path signal, this many times
+ * @param num_dir_cycle cycle the signal direction this many times
  * @param skip_existing_signals true = don't modify an existing signal but don't fail either, false = always set new signal type
  * @param signals_copy used for CmdBuildManySignals() to copy direction of first signal
+ * @param opposite_side_first when a signal becomes one-way, start with the other side than usual
  * @return the cost of this operation or an error
  */
-CommandCost CmdBuildSingleSignal(DoCommandFlags flags, TileIndex tile, Track track, SignalType sigtype, SignalVariant sigvar, bool convert_signal, bool skip_existing_signals, bool ctrl_pressed, SignalType cycle_start, SignalType cycle_stop, uint8_t num_dir_cycle, uint8_t signals_copy)
+CommandCost CmdBuildSingleSignal(DoCommandFlags flags, TileIndex tile, Track track, SignalType sigtype, SignalVariant sigvar, bool convert_signal, bool skip_existing_signals, bool ctrl_pressed, SignalType cycle_start, SignalType cycle_stop, uint8_t num_dir_cycle, uint8_t signals_copy, bool opposite_side_first)
 {
 	if (sigtype >= SignalType::End || sigvar >= SignalVariant::End) return CMD_ERROR;
 	if (cycle_start > cycle_stop || cycle_stop >= SignalType::End) return CMD_ERROR;
@@ -1148,6 +1149,7 @@ CommandCost CmdBuildSingleSignal(DoCommandFlags flags, TileIndex tile, Track tra
 				SetSignalType(tile, track, sigtype);
 				SetSignalVariant(tile, track, sigvar);
 				while (num_dir_cycle-- > 0) CycleSignalSide(tile, track);
+				if (opposite_side_first && IsPbsSignal(sigtype)) CycleSignalSide(tile, track);
 			} else {
 				if (convert_signal) {
 					/* convert signal button pressed */
@@ -1162,7 +1164,7 @@ CommandCost CmdBuildSingleSignal(DoCommandFlags flags, TileIndex tile, Track tra
 						SetSignalVariant(tile, track, sigvar);
 						if (IsPbsSignal(sigtype) && (GetPresentSignals(tile) & SignalOnTrack(track)) == SignalOnTrack(track)) {
 							SetPresentSignals(tile, (GetPresentSignals(tile) & ~SignalOnTrack(track)) | KillFirstBit(SignalOnTrack(track)));
-							while (num_dir_cycle-- > 0) CycleSignalSide(tile, track);
+							if (opposite_side_first) CycleSignalSide(tile, track);
 						}
 					}
 
@@ -1175,13 +1177,15 @@ CommandCost CmdBuildSingleSignal(DoCommandFlags flags, TileIndex tile, Track tra
 					SetSignalType(tile, track, sigtype);
 					if (IsPbsSignal(sigtype) && (GetPresentSignals(tile) & SignalOnTrack(track)) == SignalOnTrack(track)) {
 						SetPresentSignals(tile, (GetPresentSignals(tile) & ~SignalOnTrack(track)) | KillFirstBit(SignalOnTrack(track)));
-						while (num_dir_cycle-- > 0) CycleSignalSide(tile, track);
+						if (opposite_side_first) CycleSignalSide(tile, track);
 					}
 				} else {
 					/* cycle the signal side: both -> left -> right -> both -> ... */
 					CycleSignalSide(tile, track);
 					/* Query current signal type so the check for PBS signals below works. */
 					sigtype = GetSignalType(tile, track);
+					/* Three steps bring back the same sides, so two steps go the other way around. Path signals only have two steps. */
+					if (opposite_side_first && !IsPbsSignal(sigtype)) CycleSignalSide(tile, track);
 				}
 			}
 		} else {
@@ -1346,7 +1350,7 @@ static CommandCost CmdSignalTrackHelper(DoCommandFlags flags, TileIndex tile, Ti
 		if (HasBit(signal_dir, 1)) signals |= SignalAgainstTrackdir(trackdir);
 
 		DoCommandFlags do_flags = test_only ? DoCommandFlags{flags}.Reset(DoCommandFlag::Execute) : flags;
-		CommandCost ret = remove ? Command<Commands::RemoveSignal>::Do(do_flags, tile, TrackdirToTrack(trackdir)) : Command<Commands::BuildSignal>::Do(do_flags, tile, TrackdirToTrack(trackdir), sigtype, sigvar, false, signal_ctr == 0, mode, SignalType::Block, SignalType::Block, 0, signals);
+		CommandCost ret = remove ? Command<Commands::RemoveSignal>::Do(do_flags, tile, TrackdirToTrack(trackdir)) : Command<Commands::BuildSignal>::Do(do_flags, tile, TrackdirToTrack(trackdir), sigtype, sigvar, false, signal_ctr == 0, mode, SignalType::Block, SignalType::Block, 0, signals, false);
 
 		if (test_only) return ret.Succeeded();
 

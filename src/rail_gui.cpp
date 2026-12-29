@@ -296,20 +296,18 @@ static void GenericPlaceSignals(TileIndex tile)
 			}
 		}
 
-		/* One-way signals face the same way on the screen from every side. New block signals face both ways. */
-		auto get_num_dir_cycle = [&](SignalType sigtype) -> uint8_t {
-			if (!IsValidTrack(track) || !(tile_has_signal || IsPbsSignal(sigtype))) return 0;
-			return IsNewSignalReversedInView(track) ? 1 : 0;
-		};
+		/* The sides are built in the same order on the screen from every side. */
+		const bool opposite_side_first = IsValidTrack(track) && IsNewSignalReversedInView(track);
+
 
 		if (FindWindowById(WindowClass::BuildSignal, 0) != nullptr) {
 			/* signal GUI is used */
 			Command<Commands::BuildSignal>::Post(_convert_signal_button ? STR_ERROR_SIGNAL_CAN_T_CONVERT_SIGNALS_HERE : STR_ERROR_CAN_T_BUILD_SIGNALS_HERE, CcPlaySound_CONSTRUCTION_RAIL,
-				tile, track, _cur_signal_type, _cur_signal_variant, _convert_signal_button, false, IsCtrlPressed(), cycle_start, cycle_end, get_num_dir_cycle(_cur_signal_type), 0);
+				tile, track, _cur_signal_type, _cur_signal_variant, _convert_signal_button, false, IsCtrlPressed(), cycle_start, cycle_end, 0, 0, opposite_side_first);
 		} else {
 			SignalVariant sigvar = TimerGameCalendar::year < _settings_client.gui.semaphore_build_before ? SignalVariant::Semaphore : SignalVariant::Electric;
 			Command<Commands::BuildSignal>::Post(STR_ERROR_CAN_T_BUILD_SIGNALS_HERE, CcPlaySound_CONSTRUCTION_RAIL,
-				tile, track, _settings_client.gui.default_signal_type, sigvar, false, false, IsCtrlPressed(), cycle_start, cycle_end, get_num_dir_cycle(_settings_client.gui.default_signal_type), 0);
+				tile, track, _settings_client.gui.default_signal_type, sigvar, false, false, IsCtrlPressed(), cycle_start, cycle_end, 0, 0, opposite_side_first);
 
 		}
 	}

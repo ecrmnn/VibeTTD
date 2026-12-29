@@ -22,19 +22,21 @@
  * Draw a tile without anything underground.
  * To help the player to find the way, streets, plots with buildings and water on the surface remain faintly visible.
  * @param ti The underground tile to draw.
+ * @param brightness How many steps to draw it brighter than normal, for when all will be made darker later.
  */
-void DrawSolidRock(const TileInfo *ti)
+void DrawSolidRock(const TileInfo *ti, int brightness)
 {
 	TileIndex surface_tile = SurfaceTile(ti->tile);
-	SpriteID image = SPR_FLAT_ROCKY_LAND_1;
-	int darkness = 4;
+	SpriteID image = SPR_FLAT_BARE_LAND;
+	PaletteID pal = PAL_NONE;
+	int darkness = 3;
 
 	switch (GetTileType(surface_tile)) {
 		case TileType::Road: {
 			RoadBits bits = RoadBitsToView(GetAnyRoadBits(surface_tile, RoadTramType::Road) | GetAnyRoadBits(surface_tile, RoadTramType::Tram));
 			if (bits.None()) break;
-			image = SPR_ROAD_PAVED_STRAIGHT_Y + GetRoadSpriteOffset(SLOPE_FLAT, bits);
-			darkness = 2;
+			image = SPR_ROAD_Y + GetRoadSpriteOffset(SLOPE_FLAT, bits);
+			pal = PALETTE_TO_BARE_LAND;
 			break;
 		}
 
@@ -42,17 +44,18 @@ void DrawSolidRock(const TileInfo *ti)
 		case TileType::Industry:
 		case TileType::Station:
 			image = SPR_CONCRETE_GROUND;
-			darkness = 3;
 			break;
 
 		case TileType::Water:
 			image = SPR_FLAT_WATER_TILE;
 			break;
 
-		default: break;
+		default:
+			darkness = 4;
+			break;
 	}
 
-	DrawGroundSprite(image, PALETTE_NEWSPAPER);
+	DrawGroundSprite(image, pal);
 	/* Drawing any transparent sprite makes everything below it a bit darker. */
-	for (int i = 0; i < darkness; i++) DrawGroundSprite(SetBit(image, PALETTE_MODIFIER_TRANSPARENT), PALETTE_TO_TRANSPARENT);
+	for (int i = brightness; i < darkness; i++) DrawGroundSprite(SetBit(image, PALETTE_MODIFIER_TRANSPARENT), PALETTE_TO_TRANSPARENT);
 }

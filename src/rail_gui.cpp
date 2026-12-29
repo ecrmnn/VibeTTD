@@ -1269,6 +1269,7 @@ public:
 	{
 		this->coverage_height = 2 * GetCharacterHeight(FontSize::Normal) + WidgetDimensions::scaled.vsep_normal;
 		this->ConstructWindow();
+		MarkWholeScreenDirty(); // The underground view now shows the city.
 	}
 
 	void OnInit() override
@@ -1290,6 +1291,7 @@ public:
 	{
 		CloseWindowById(WindowClass::JoinStation, 0);
 		this->PickerWindow::Close();
+		MarkWholeScreenDirty(); // The underground view no longer shows the city.
 	}
 
 	void OnInvalidateData([[maybe_unused]] int data = 0, [[maybe_unused]] bool gui_scope = true) override

@@ -81,6 +81,8 @@
 #include "waypoint_func.h"
 #include "window_func.h"
 #include "tilehighlight_func.h"
+#include "transparency.h"
+#include "underground.h"
 #include "window_gui.h"
 #include "linkgraph/linkgraph_gui.h"
 #include "viewport_kdtree.h"
@@ -1334,12 +1336,43 @@ static void ResetFoundation()
 	_vd.last_foundation_child[FoundationPart::Halftile] = LAST_CHILD_NONE;
 }
 
+static constexpr int CITY_DARKNESS = 1; ///< How many steps the city is made darker when it is shown in the underground view.
+
+/**
+ * Draw what is on the surface above the current underground tile, when the city is shown in the underground view.
+ * Only buildings are drawn as they are, as those are what an underground station is built for.
+ */
+static void DrawCityTile()
+{
+	TileIndex surface_tile = SurfaceTile(_cur_ti.tile);
+	TileType type = GetTileType(surface_tile);
+
+	if (type == TileType::House || type == TileType::Industry) {
+		/* The position remains underground, so the buildings are at the right place in this view. */
+		TileInfo ti = _cur_ti;
+		ti.tile = surface_tile;
+		_tile_type_procs[type]->draw_tile_proc(&ti);
+	} else {
+		DrawSolidRock(&_cur_ti, CITY_DARKNESS);
+	}
+}
+
+/** The parts of the landscape that can be drawn in a viewport. */
+enum class LandscapePart : uint8_t {
+	Surface, ///< Everything on the surface.
+	Underground, ///< Everything underground.
+	City, ///< The city, at the position it has when it is shown in the underground view.
+	UndergroundOnCity, ///< Everything underground except solid rock, to be drawn on top of the city.
+};
+
 /**
  * Add the landscape to the viewport, i.e. all ground tiles and buildings.
- * @param underground Whether to add the underground instead of the surface.
+ * @param part What to add.
  */
-static void ViewportAddLandscape(bool underground)
+static void ViewportAddLandscape(LandscapePart part)
 {
+	bool underground = part != LandscapePart::Surface;
+
 	assert(_vd.dpi.top <= _vd.dpi.top + _vd.dpi.height);
 	assert(_vd.dpi.left <= _vd.dpi.left + _vd.dpi.width);
 
@@ -1447,10 +1480,16 @@ static void ViewportAddLandscape(bool underground)
 				last_row = false;
 				ResetFoundation();
 
+				if (part == LandscapePart::City) {
+					if (tile_type != TileType::Void) DrawCityTile();
+					SetSpriteMirroring(false);
+					continue;
+				}
+
 				if (underground && tile_type == TileType::Void) {
 					/* There never is any water at the edges of the underground. */
 					DrawGroundSprite(SPR_FLAT_BARE_LAND, PALETTE_ALL_BLACK);
-				} else {
+				} else if (part != LandscapePart::UndergroundOnCity || tile_type != TileType::Clear) {
 					_tile_type_procs[tile_type]->draw_tile_proc(&_cur_ti);
 				}
 				SetSpriteMirroring(false);
@@ -2087,6 +2126,25 @@ static void ViewportDrawStrings(ZoomLevel zoom, const StringSpriteToDrawVector *
 	}
 }
 
+/** Draw a dark version of the city, as background for the underground view. */
+static void ViewportDrawCity()
+{
+	{
+		/* The buildings are the reason to draw the city, so also show them when they are transparent on the surface. */
+		AutoRestoreBackup transparency_backup(_transparency_opt, TransparencyOptions{});
+		ViewportAddLandscape(LandscapePart::City);
+	}
+	ViewportDrawAllSprites();
+	ClearViewportDrawer();
+	_vd.last_child = LAST_CHILD_NONE;
+
+	int width = UnScaleByZoom(_vd.dpi.width, _vd.dpi.zoom);
+	int height = UnScaleByZoom(_vd.dpi.height, _vd.dpi.zoom);
+	for (int i = 0; i < CITY_DARKNESS; i++) {
+		BlitterFactory::GetCurrentBlitter()->DrawColourMappingRect(_vd.dpi.dst_ptr, width, height, PALETTE_TO_TRANSPARENT);
+	}
+}
+
 void ViewportDoDraw(const Viewport &vp, int left, int top, int right, int bottom)
 {
 	_vd.dpi.zoom = vp.zoom;
@@ -2107,7 +2165,15 @@ void ViewportDoDraw(const Viewport &vp, int left, int top, int right, int bottom
 	_vd.dpi.dst_ptr = BlitterFactory::GetCurrentBlitter()->MoveTo(_cur_dpi->dst_ptr, x - _cur_dpi->left, y - _cur_dpi->top);
 	AutoRestoreBackup dpi_backup(_cur_dpi, &_vd.dpi);
 
-	ViewportAddLandscape(vp.underground);
+	if (!vp.underground) {
+		ViewportAddLandscape(LandscapePart::Surface);
+	} else if (FindWindowById(WindowClass::BuildStation, TransportType::Rail) != nullptr) {
+		/* Show the city while choosing a place for a station. */
+		ViewportDrawCity();
+		ViewportAddLandscape(LandscapePart::UndergroundOnCity);
+	} else {
+		ViewportAddLandscape(LandscapePart::Underground);
+	}
 	ViewportAddVehicles(&_vd.dpi, vp.underground);
 
 	ViewportAddKdtreeSigns(&_vd.dpi, vp.underground);

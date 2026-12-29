@@ -42,6 +42,7 @@
 #include "elrail_func.h"
 #include "station_base.h"
 #include "station_func.h"
+#include "spritecache.h"
 #include "station_kdtree.h"
 #include "roadstop_base.h"
 #include "newgrf_railtype.h"
@@ -3385,6 +3386,11 @@ static AirportTileView GetAirportTileView(const DrawTileSprites &layout, ViewRot
 				return view;
 			}
 
+			case SPR_AIRFIELD_HANGAR_REAR:
+				/* The part that is seen through the opening, see DrawAirfieldHangarRearWall(). */
+				if (IsAxisReversedInView(Axis::Y, rotation)) continue;
+				break;
+
 			case SPR_AIRPORT_FENCE_X:
 			case SPR_AIRPORT_FENCE_Y: {
 				/* A fence along the X axis is at one of the edges in Y direction, and the other way around. */
@@ -3428,6 +3434,44 @@ static AirportTileView GetAirportTileView(const DrawTileSprites &layout, ViewRot
 
 	view.layout.seq = view.seq;
 	return view;
+}
+
+/**
+ * Close the opening of the wooden hangar of small airfields, when it is seen from behind.
+ * There are no graphics for that, so the wall on the other visible side of the hangar is drawn mirrored in front of the opening.
+ * @pre The last sprite that was drawn is the front of the hangar.
+ * @param palette The palette of the owner.
+ * @param rotation The rotation of the graphics.
+ */
+static void DrawAirfieldHangarRearWall(PaletteID palette, ViewRotation rotation)
+{
+	static constexpr int WIDTH = 30; ///< Width of the wall in pixels, without the corner post.
+	static constexpr int LEFT = -2; ///< Left side of the wall in the sprite.
+	static constexpr int TOP = -16; ///< Top of the wall at its left side. It goes down by one pixel for every two pixels to the right.
+	static constexpr int MIRRORED_OFFSET = 56; ///< Distance between the positions of the normal and the mirrored sprite in the tile.
+
+	/* A sprite can only be cut into rectangles, so the wall consists of slices. They must be static as only a pointer is stored. */
+	static constexpr auto get_slices = [](bool mirrored) {
+		std::array<SubSprite, WIDTH / 2> slices{};
+		for (int i = 0; i < WIDTH / 2; i++) {
+			int left = LEFT + 2 * i;
+			if (mirrored) left = MIRRORED_SPRITE_AXIS / ZOOM_BASE - 2 - left;
+			slices[i] = {left, TOP + i, left + 1, INT16_MAX};
+		}
+		return slices;
+	};
+	static constexpr auto normal_slices = get_slices(false);
+	static constexpr auto mirrored_slices = get_slices(true);
+
+	/* The wall is on the other side than in the sprite of the hangar itself. */
+	const bool mirrored = !IsViewAxisSwapped(rotation);
+	SpriteID image = SPR_AIRFIELD_HANGAR_FRONT | (1U << PALETTE_MODIFIER_COLOUR);
+	if (mirrored) SetBit(image, SPRITE_MODIFIER_MIRRORED);
+
+	SetSpriteMirroring(false);
+	for (const SubSprite &slice : mirrored ? mirrored_slices : normal_slices) {
+		AddChildSpriteScreen(image, palette, mirrored ? MIRRORED_OFFSET : -MIRRORED_OFFSET, 0, false, &slice, true, false);
+	}
 }
 
 /** @copydoc DrawTileProc */
@@ -3700,6 +3744,10 @@ static void DrawTile_Station(TileInfo *ti)
 	}
 
 	DrawRailTileSeq(ti, t, TransparencyOption::Buildings, total_offset, relocation, palette);
+	if (IsAirport(ti->tile) && gfx == APT_SMALL_DEPOT_SE && IsAxisReversedInView(Axis::Y, airport_rotation) &&
+			!IsInvisibilitySet(TransparencyOption::Buildings) && !IsTransparencySet(TransparencyOption::Buildings)) {
+		DrawAirfieldHangarRearWall(palette, airport_rotation);
+	}
 	DrawBridgeMiddle(ti, GetStationBlockedPillars(bridgeable_info, view_gfx));
 }
 

@@ -130,6 +130,7 @@ std::vector<HotkeyReference> UnbindConflictingHotkeys(const HotkeyList &list, co
 void HandleGlobalHotkeys(char32_t key, uint16_t keycode);
 bool IsHotkeyHeld(HeldHotkey hotkey);
 void MarkKeyUsed(uint16_t keycode);
+bool HandleHeldHotkeyPress(uint16_t keycode);
 void UpdateReleasedKeys();
 
 /**

@@ -14,6 +14,7 @@
 #include "ini_type.h"
 #include "string_func.h"
 #include "strings_func.h"
+#include "tilehighlight_func.h"
 #include "window_func.h"
 #include "window_gui.h"
 #include "core/string_consumer.hpp"
@@ -44,6 +45,8 @@ static HotkeyCaptureCallback _hotkey_capture; ///< Who to tell about the next ke
 static uint _hotkey_capture_number = 0; ///< Number of the last started capture, to tell captures apart.
 static uint8_t _captured_key = WKC_NONE; ///< The key that was last captured, until it is released.
 static std::set<uint8_t> _used_keys; ///< Keys that triggered a hotkey with modifiers, until they are released.
+static std::set<uint8_t> _held_down_keys; ///< Keys that are in use for the hotkeys that are held down, until they are released.
+static bool _ctrl_used_for_tool = false; ///< Whether a tool was active since Ctrl got pressed, until it is released.
 
 /** String representation of a keycode */
 struct KeycodeNames {
@@ -570,13 +573,50 @@ void MarkKeyUsed(uint16_t keycode)
 	if ((keycode & (WKC_CTRL | WKC_ALT | WKC_META)) != 0) _used_keys.insert(GB(keycode, 0, 8));
 }
 
-/** Regularly check whether the keys that are to be ignored got released. */
+/**
+ * Handle a key press that might only be meant for the hotkeys that are held down, even though there are modifiers.
+ * Ctrl also changes what tools do. While using it for that, scrolling should not trigger the hotkeys with Ctrl and the same key.
+ * For example, with 'W' for scrolling that would abandon the game.
+ * @param keycode The pressed key, including modifiers.
+ * @return True iff the key press should not trigger any other hotkeys.
+ */
+bool HandleHeldHotkeyPress(uint16_t keycode)
+{
+	uint8_t key = GB(keycode, 0, 8);
+	if (key == WKC_NONE) return false;
+
+	bool is_held_hotkey = std::ranges::any_of(_held_hotkeys.GetHotkeys(), [key](const Hotkey &hotkey) {
+		return std::ranges::any_of(hotkey.keycodes, [key](uint16_t other) { return GB(other, 0, 8) == key; });
+	});
+	if (!is_held_hotkey) return false;
+
+	uint16_t modifiers = keycode & (WKC_CTRL | WKC_ALT | WKC_META); // Shift changes the speed of scrolling.
+	if (modifiers == 0) {
+		_held_down_keys.insert(key);
+		return false;
+	}
+
+	/* The operating system repeats keys that are held down, with the modifiers that got pressed since. */
+	if (_held_down_keys.contains(key)) return true;
+
+	if (modifiers == WKC_CTRL && (_ctrl_used_for_tool || _thd.place_mode != HT_NONE)) {
+		_held_down_keys.insert(key);
+		return true;
+	}
+	return false;
+}
+
+/** Regularly check whether the keys that are to be ignored, or treated differently, got released. */
 void UpdateReleasedKeys()
 {
 	auto is_released = [](uint8_t key) { return !VideoDriver::GetInstance()->IsKeyDown(key); };
 
 	if (_captured_key != WKC_NONE && is_released(_captured_key)) _captured_key = WKC_NONE;
 	std::erase_if(_used_keys, is_released);
+	std::erase_if(_held_down_keys, is_released);
+
+	/* Building something might deactivate the tool while Ctrl is still held down. */
+	_ctrl_used_for_tool = IsCtrlPressed() && (_ctrl_used_for_tool || _thd.place_mode != HT_NONE);
 }
 
 /**

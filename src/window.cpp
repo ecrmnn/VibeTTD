@@ -2745,6 +2745,9 @@ void HandleKeypress(uint keycode, char32_t key)
 		}
 	}
 
+	/* The user is scrolling, and holds Ctrl for something else. When typing in an edit box, keys do not scroll. */
+	if (!EditBoxInGlobalFocus() && HandleHeldHotkeyPress(keycode)) return;
+
 	/* Call the event, start with the uppermost window, but ignore the toolbar. */
 	for (Window *w : Window::IterateFromFront()) {
 		if (w->window_class == WindowClass::MainToolbar) continue;

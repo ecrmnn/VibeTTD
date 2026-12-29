@@ -11,12 +11,33 @@
 
 #include "../3rdparty/catch2/catch.hpp"
 
-#include "../gfx_type.h"
+#include "../gfx_func.h"
 #include "../hotkeys.h"
 #include "../ini_type.h"
+#include "../tilehighlight_func.h"
+#include "../video/null_v.h"
 #include "../table/strings.h"
 
 #include "../safeguards.h"
+
+static std::set<uint8_t> _test_keys_down; ///< The keys that are held down according to #VideoDriver_TestKeys.
+
+/** Video driver for which the tests decide what keys are held down. */
+class VideoDriver_TestKeys : public VideoDriver_Null {
+public:
+	std::optional<std::string_view> Start(const StringList &) override { return std::nullopt; }
+	std::string_view GetName() const override { return "test_keys"; }
+	bool IsKeyDown(uint8_t keycode) const override { return _test_keys_down.contains(keycode); }
+};
+
+/** Factory for the video driver for testing keys. */
+class FVideoDriver_TestKeys : public DriverFactoryBase {
+public:
+	FVideoDriver_TestKeys() : DriverFactoryBase(Driver::Type::Video, 0, "test_keys", "Test Keys Video Driver") {}
+	std::unique_ptr<Driver> CreateInstance() const override { return std::make_unique<VideoDriver_TestKeys>(); }
+};
+
+static FVideoDriver_TestKeys _test_keys_video_driver;
 
 /** All keys that video drivers can tell us about. */
 static std::vector<uint16_t> GetAllKeys()
@@ -257,4 +278,69 @@ TEST_CASE("Hotkeys - cancelling capture")
 	CHECK(captured.size() == 1);
 
 	StopHotkeyCapture();
+}
+
+TEST_CASE("Hotkeys - scrolling while holding Ctrl for a tool")
+{
+	DriverFactoryBase::SelectDriver("test_keys", Driver::Type::Video);
+	Hotkey &scroll_up = GetHotkey(GetList(STR_HOTKEYS_HELD), "scroll_up");
+	scroll_up.keycodes = {'W'};
+
+	auto press = [](uint16_t keycode) {
+		_test_keys_down.insert(GB(keycode, 0, 8));
+		return HandleHeldHotkeyPress(keycode);
+	};
+	auto release_all = []() {
+		_test_keys_down.clear();
+		_input_pressed.Reset(ControlInput::Ctrl);
+		UpdateReleasedKeys();
+	};
+	release_all();
+
+	SECTION("Without a tool the key combination works as usual") {
+		_input_pressed.Set(ControlInput::Ctrl);
+		UpdateReleasedKeys();
+		CHECK(!press(WKC_CTRL | 'W'));
+	}
+
+	SECTION("With a tool the key scrolls") {
+		_thd.place_mode = HT_RECT;
+		CHECK(press(WKC_CTRL | 'W'));
+		CHECK(IsHotkeyHeld(HeldHotkey::ScrollUp));
+		CHECK(press(WKC_CTRL | WKC_SHIFT | 'W'));
+
+		/* Other keys, and other modifiers, are not for scrolling with a tool. */
+		CHECK(!press(WKC_CTRL | 'S'));
+		release_all();
+		CHECK(!press(WKC_ALT | 'W'));
+		CHECK(!press(WKC_META | 'W'));
+		CHECK(!press(WKC_CTRL | WKC_ALT | 'W'));
+	}
+
+	SECTION("Building deactivates the tool while Ctrl is still held") {
+		_thd.place_mode = HT_RECT;
+		_input_pressed.Set(ControlInput::Ctrl);
+		UpdateReleasedKeys();
+		_thd.place_mode = HT_NONE;
+		UpdateReleasedKeys();
+		CHECK(press(WKC_CTRL | 'W'));
+
+		/* The next time Ctrl is pressed it is not for the tool. */
+		release_all();
+		CHECK(!press(WKC_CTRL | 'W'));
+	}
+
+	SECTION("Pressing Ctrl while already scrolling") {
+		CHECK(!press('W'));
+		UpdateReleasedKeys();
+		CHECK(press(WKC_CTRL | 'W'));
+		CHECK(IsHotkeyHeld(HeldHotkey::ScrollUp));
+
+		release_all();
+		CHECK(!press(WKC_CTRL | 'W'));
+	}
+
+	_thd.place_mode = HT_NONE;
+	release_all();
+	scroll_up.ResetToDefault();
 }

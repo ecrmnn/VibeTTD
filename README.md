@@ -6,7 +6,7 @@ It aims to be a more modern, iterative and adaptive version of OpenTTD.
 
 ## What's different from OpenTTD
 
-No features have been merged yet. They will be listed here.
+- **Hotkeys tab:** view and change all hotkeys in the game options, including those for scrolling, fast forward and fullscreen. Conflicting keys are shown in red. ([#1](https://github.com/ecrmnn/VibeTTD/pull/1))
 
 ## Relationship to OpenTTD
 

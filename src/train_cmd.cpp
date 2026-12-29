@@ -522,6 +522,9 @@ void Train::GetImage(Direction direction, EngineImageType image_type, VehicleSpr
 {
 	uint8_t spritenum = this->spritenum;
 
+	/* On the map the vehicle is seen from the direction in which the map is turned. */
+	if (image_type == EngineImageType::OnMap) direction = DirectionToView(direction);
+
 	if (this->flags.Test(VehicleRailFlag::Flipped)) direction = ReverseDir(direction);
 
 	if (IsCustomVehicleSpriteNum(spritenum)) {
@@ -1548,7 +1551,7 @@ void Train::UpdateDeltaXY()
 	/* If flipped and vehicle length is odd, we need to adjust the bounding box offset slightly. */
 	int flip_offs = flipped && (this->gcache.cached_veh_length & 1);
 
-	Direction dir = this->direction;
+	Direction dir = DirectionToView(this->direction);
 	if (flipped) dir = ReverseDir(dir);
 
 	if (!IsDiagonalDirection(dir)) {

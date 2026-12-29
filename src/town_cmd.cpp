@@ -381,7 +381,7 @@ static bool IsCloseToTown(TileIndex tile, uint dist)
 /** Resize the sign (label) of the town after it changes population. */
 void Town::UpdateVirtCoord()
 {
-	Point pt = RemapCoords2(TileX(this->xy) * TILE_SIZE, TileY(this->xy) * TILE_SIZE);
+	Point pt = RemapTileCoords(this->xy);
 
 	if (this->cache.sign.kdtree_valid) _viewport_sign_kdtree.Remove(ViewportSignKdtreeItem::MakeTown(this->index));
 

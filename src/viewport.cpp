@@ -185,9 +185,12 @@ struct ViewportDrawer {
 	EnumIndexArray<int, FoundationPart, FoundationPart::End> foundation; ///< Foundation sprites (index into parent_sprites_to_draw).
 	EnumIndexArray<int, FoundationPart, FoundationPart::End> last_foundation_child; ///< Tail of ChildSprite list of the foundations. (index into child_screen_sprites_to_draw)
 	EnumIndexArray<Point, FoundationPart, FoundationPart::End> foundation_offset; ///< Pixel offset for ground sprites on the foundations.
+
+	bool mirror_sprites = false; ///< Whether the sprites of the current tile get mirrored. @see SetSpriteMirroring
 };
 
 static bool MarkViewportDirty(const Viewport &vp, int left, int top, int right, int bottom);
+static void AddChildSprite(SpriteID image, PaletteID pal, int x, int y, bool transparent, const SubSprite *sub, bool relative);
 
 static ViewportDrawer _vd;
 
@@ -498,8 +501,8 @@ void HandleZoomMessage(Window *w, const Viewport &vp, WidgetID widget_zoom_in, W
  *
  * @param image the image to draw.
  * @param pal the provided palette.
- * @param x position x (world coordinates) of the sprite.
- * @param y position y (world coordinates) of the sprite.
+ * @param x position x (view coordinates) of the sprite.
+ * @param y position y (view coordinates) of the sprite.
  * @param z position z (world coordinates) of the sprite.
  * @param sub Only draw a part of the sprite.
  * @param extra_offs_x Pixel X offset for the sprite position.
@@ -513,7 +516,7 @@ static void AddTileSpriteToDraw(SpriteID image, PaletteID pal, int32_t x, int32_
 	ts.image = image;
 	ts.pal = pal;
 	ts.sub = sub;
-	Point pt = RemapCoords(x, y, z);
+	Point pt = RemapViewCoords(x, y, z);
 	ts.x = pt.x + extra_offs_x;
 	ts.y = pt.y + extra_offs_y;
 }
@@ -538,17 +541,17 @@ static void AddChildSpriteToFoundation(SpriteID image, PaletteID pal, const SubS
 
 	/* Change the active ChildSprite list to the one of the foundation */
 	AutoRestoreBackup backup(_vd.last_child, _vd.last_foundation_child[foundation_part]);
-	AddChildSpriteScreen(image, pal, offs.x + extra_offs_x, offs.y + extra_offs_y, false, sub, false, false);
+	AddChildSprite(image, pal, offs.x + extra_offs_x, offs.y + extra_offs_y, false, sub, false);
 }
 
 /**
- * Draws a ground sprite at a specific world-coordinate relative to the current tile.
+ * Draws a ground sprite at a specific view coordinate relative to the current tile.
  * If the current tile is drawn on top of a foundation the sprite is added as child sprite to the "foundation"-ParentSprite.
  *
  * @param image the image to draw.
  * @param pal the provided palette.
- * @param x position x (world coordinates) of the sprite relative to current tile.
- * @param y position y (world coordinates) of the sprite relative to current tile.
+ * @param x position x (view coordinates) of the sprite relative to current tile.
+ * @param y position y (view coordinates) of the sprite relative to current tile.
  * @param z position z (world coordinates) of the sprite relative to current tile.
  * @param sub Only draw a part of the sprite.
  * @param extra_offs_x Pixel X offset for the sprite position.
@@ -559,8 +562,15 @@ void DrawGroundSpriteAt(SpriteID image, PaletteID pal, int32_t x, int32_t y, int
 	/* Switch to first foundation part, if no foundation was drawn */
 	if (_vd.foundation_part == FoundationPart::None) _vd.foundation_part = FoundationPart::Normal;
 
+	if (_vd.mirror_sprites) {
+		assert(sub == nullptr);
+		SetBit(image, SPRITE_MODIFIER_MIRRORED);
+		std::swap(x, y);
+		extra_offs_x = -extra_offs_x;
+	}
+
 	if (_vd.foundation[_vd.foundation_part] != -1) {
-		Point pt = RemapCoords(x, y, z);
+		Point pt = RemapViewCoords(x, y, z);
 		AddChildSpriteToFoundation(image, pal, sub, _vd.foundation_part, pt.x + extra_offs_x * ZOOM_BASE, pt.y + extra_offs_y * ZOOM_BASE);
 	} else {
 		AddTileSpriteToDraw(image, pal, _cur_ti.x + x, _cur_ti.y + y, _cur_ti.z + z, sub, extra_offs_x * ZOOM_BASE, extra_offs_y * ZOOM_BASE);
@@ -629,8 +639,8 @@ void OffsetGroundSprite(int x, int y)
  */
 static void AddCombinedSprite(SpriteID image, PaletteID pal, int x, int y, int z, const SubSprite *sub)
 {
-	Point pt = RemapCoords(x, y, z);
-	const Sprite *spr = GetSprite(image & SPRITE_MASK, SpriteType::Normal);
+	Point pt = RemapViewCoords(x, y, z);
+	const Sprite *spr = GetViewportSprite(image);
 
 	if (pt.x + spr->x_offs >= _vd.dpi.left + _vd.dpi.width ||
 			pt.x + spr->x_offs + spr->width <= _vd.dpi.left ||
@@ -639,7 +649,7 @@ static void AddCombinedSprite(SpriteID image, PaletteID pal, int x, int y, int z
 		return;
 
 	const ParentSpriteToDraw &pstd = _vd.parent_sprites_to_draw.back();
-	AddChildSpriteScreen(image, pal, pt.x - pstd.left, pt.y - pstd.top, false, sub, false);
+	AddChildSprite(image, pal, pt.x - pstd.left, pt.y - pstd.top, false, sub, true);
 }
 
 /**
@@ -655,18 +665,29 @@ static void AddCombinedSprite(SpriteID image, PaletteID pal, int x, int y, int z
  *
  * @param image the image to combine and draw,
  * @param pal the provided palette,
- * @param x position X (world) of the sprite,
- * @param y position Y (world) of the sprite,
+ * @param x position X (view) of the sprite,
+ * @param y position Y (view) of the sprite,
  * @param z position Z (world) of the sprite,
- * @param bounds Bounding box extent towards positive X/Y/Z (world).
+ * @param sprite_bounds Bounding box extent towards positive X/Y (view) and Z (world).
  * @param transparent if true, switch the palette between the provided palette and the transparent palette,
  * @param sub Only draw a part of the sprite.
  */
-void AddSortableSpriteToDraw(SpriteID image, PaletteID pal, int x, int y, int z, const SpriteBounds &bounds, bool transparent, const SubSprite *sub)
+void AddSortableSpriteToDraw(SpriteID image, PaletteID pal, int x, int y, int z, const SpriteBounds &sprite_bounds, bool transparent, const SubSprite *sub)
 {
 	int32_t left, right, top, bottom;
 
 	assert((image & SPRITE_MASK) < MAX_SPRITES);
+
+	SpriteBounds bounds = sprite_bounds;
+	if (_vd.mirror_sprites) {
+		/* Mirroring on the screen swaps the axes within the tile. */
+		assert(sub == nullptr);
+		if (image != SPR_EMPTY_BOUNDING_BOX) SetBit(image, SPRITE_MODIFIER_MIRRORED);
+		std::tie(x, y) = std::make_tuple(_cur_ti.x + y - _cur_ti.y, _cur_ti.y + x - _cur_ti.x);
+		std::swap(bounds.origin.x, bounds.origin.y);
+		std::swap(bounds.extent.x, bounds.extent.y);
+		std::swap(bounds.offset.x, bounds.offset.y);
+	}
 
 	/* Move to bounding box. */
 	x += bounds.origin.x;
@@ -686,17 +707,17 @@ void AddSortableSpriteToDraw(SpriteID image, PaletteID pal, int x, int y, int z,
 
 	_vd.last_child = LAST_CHILD_NONE;
 
-	Point pt = RemapCoords(x + bounds.offset.x, y + bounds.offset.y, z + bounds.offset.z);
+	Point pt = RemapViewCoords(x + bounds.offset.x, y + bounds.offset.y, z + bounds.offset.z);
 	int tmp_left, tmp_top, tmp_x = pt.x, tmp_y = pt.y;
 
 	/* Compute screen extents of sprite */
 	if (image == SPR_EMPTY_BOUNDING_BOX) {
-		left = tmp_left = RemapCoords(x + bounds.extent.x, y, z).x;
-		right           = RemapCoords(x, y + bounds.extent.y, z).x + 1;
-		top  = tmp_top  = RemapCoords(x, y, z + bounds.extent.z).y;
-		bottom          = RemapCoords(x + bounds.extent.x, y + bounds.extent.y, z).y + 1;
+		left = tmp_left = RemapViewCoords(x + bounds.extent.x, y, z).x;
+		right           = RemapViewCoords(x, y + bounds.extent.y, z).x + 1;
+		top  = tmp_top  = RemapViewCoords(x, y, z + bounds.extent.z).y;
+		bottom          = RemapViewCoords(x + bounds.extent.x, y + bounds.extent.y, z).y + 1;
 	} else {
-		const Sprite *spr = GetSprite(image & SPRITE_MASK, SpriteType::Normal);
+		const Sprite *spr = GetViewportSprite(image);
 		left = tmp_left = (pt.x += spr->x_offs);
 		right           = (pt.x +  spr->width );
 		top  = tmp_top  = (pt.y += spr->y_offs);
@@ -705,10 +726,10 @@ void AddSortableSpriteToDraw(SpriteID image, PaletteID pal, int x, int y, int z,
 
 	if (_draw_bounding_boxes && (image != SPR_EMPTY_BOUNDING_BOX)) {
 		/* Compute maximal extents of sprite and its bounding box */
-		left   = std::min(left  , RemapCoords(x + bounds.extent.x, y, z).x);
-		right  = std::max(right , RemapCoords(x, y + bounds.extent.y, z).x + 1);
-		top    = std::min(top   , RemapCoords(x, y, z + bounds.extent.z).y);
-		bottom = std::max(bottom, RemapCoords(x + bounds.extent.x, y + bounds.extent.y, z).y + 1);
+		left   = std::min(left  , RemapViewCoords(x + bounds.extent.x, y, z).x);
+		right  = std::max(right , RemapViewCoords(x, y + bounds.extent.y, z).x + 1);
+		top    = std::min(top   , RemapViewCoords(x, y, z + bounds.extent.z).y);
+		bottom = std::max(bottom, RemapViewCoords(x + bounds.extent.x, y + bounds.extent.y, z).y + 1);
 	}
 
 	/* Do not add the sprite to the viewport, if it is outside */
@@ -817,14 +838,13 @@ bool IsInsideRotatedRectangle(int x, int y)
  *
  * @param image the image to draw.
  * @param pal the provided palette.
- * @param x sprite x-offset (screen coordinates) relative to parent sprite.
- * @param y sprite y-offset (screen coordinates) relative to parent sprite.
+ * @param x sprite x-offset (viewport coordinates) relative to parent sprite.
+ * @param y sprite y-offset (viewport coordinates) relative to parent sprite.
  * @param transparent if true, switch the palette between the provided palette and the transparent palette,
  * @param sub Only draw a part of the sprite.
- * @param scale if true, scale offsets to base zoom level.
  * @param relative if true, draw sprite relative to parent sprite offsets.
  */
-void AddChildSpriteScreen(SpriteID image, PaletteID pal, int x, int y, bool transparent, const SubSprite *sub, bool scale, bool relative)
+static void AddChildSprite(SpriteID image, PaletteID pal, int x, int y, bool transparent, const SubSprite *sub, bool relative)
 {
 	assert((image & SPRITE_MASK) < MAX_SPRITES);
 
@@ -848,8 +868,8 @@ void AddChildSpriteScreen(SpriteID image, PaletteID pal, int x, int y, bool tran
 	cs.image = image;
 	cs.pal = pal;
 	cs.sub = sub;
-	cs.x = scale ? x * ZOOM_BASE : x;
-	cs.y = scale ? y * ZOOM_BASE : y;
+	cs.x = x;
+	cs.y = y;
 	cs.relative = relative;
 	cs.next = LAST_CHILD_NONE;
 
@@ -859,6 +879,57 @@ void AddChildSpriteScreen(SpriteID image, PaletteID pal, int x, int y, bool tran
 	if (_vd.last_foundation_child[FoundationPart::Normal] == _vd.last_child) _vd.last_foundation_child[FoundationPart::Normal] = child_id;
 	if (_vd.last_foundation_child[FoundationPart::Halftile] == _vd.last_child) _vd.last_foundation_child[FoundationPart::Halftile] = child_id;
 	_vd.last_child = child_id;
+}
+
+/**
+ * Add a child sprite to a parent sprite.
+ *
+ * @param image the image to draw.
+ * @param pal the provided palette.
+ * @param x sprite x-offset (screen coordinates) relative to parent sprite.
+ * @param y sprite y-offset (screen coordinates) relative to parent sprite.
+ * @param transparent if true, switch the palette between the provided palette and the transparent palette,
+ * @param sub Only draw a part of the sprite.
+ * @param scale if true, scale offsets to base zoom level.
+ * @param relative if true, draw sprite relative to parent sprite offsets.
+ */
+void AddChildSpriteScreen(SpriteID image, PaletteID pal, int x, int y, bool transparent, const SubSprite *sub, bool scale, bool relative)
+{
+	/* If the ParentSprite was clipped by the viewport bounds, do not draw the ChildSprites either */
+	if (_vd.last_child == LAST_CHILD_NONE) return;
+
+	if (scale) {
+		x *= ZOOM_BASE;
+		y *= ZOOM_BASE;
+	}
+
+	if (_vd.mirror_sprites) {
+		assert(sub == nullptr);
+		SetBit(image, SPRITE_MODIFIER_MIRRORED);
+		x = -x;
+		if (relative) {
+			/* The offset is from the left side of the parent sprite, which has become the right side. */
+			const ParentSpriteToDraw &parent = _vd.parent_sprites_to_draw.back();
+			if (parent.image == SPR_EMPTY_BOUNDING_BOX) {
+				x += (parent.xmax + 1 - parent.xmin + parent.ymax + 1 - parent.ymin) * 2 * ZOOM_BASE;
+			} else {
+				x += GetViewportSprite(parent.image)->width - MIRRORED_SPRITE_AXIS;
+			}
+		}
+	}
+
+	AddChildSprite(image, pal, x, y, transparent, sub, relative);
+}
+
+/**
+ * Choose whether the sprites of the current tile are mirrored horizontally on the screen.
+ * This is for things that only have graphics for one side, to make them fit when the X and Y axis are swapped in the view.
+ * Their sprites and offsets are then the ones for when north is up, and they get mirrored together.
+ * @param enable Whether to mirror the sprites that are drawn from now on. Has no effect when the axes are not swapped.
+ */
+void SetSpriteMirroring(bool enable)
+{
+	_vd.mirror_sprites = enable && IsViewAxisSwapped();
 }
 
 /**
@@ -978,6 +1049,9 @@ static void DrawAutorailSelection(const TileInfo *ti, HighLightStyle highlight_s
 {
 	SpriteID image;
 	PaletteID pal;
+
+	/* The highlight directions have the same values as the tracks. */
+	highlight_style = static_cast<HighLightStyle>(TrackToView(static_cast<Track>(highlight_style & HT_DIR_MASK)));
 
 	FoundationPart foundation_part = FoundationPart::Normal;
 	Slope slope = RemoveHalftileSlope(ti->tileh);
@@ -1114,6 +1188,27 @@ static void HighlightTownLocalAuthorityTiles(const TileInfo *ti)
 }
 
 /**
+ * Get the tile of which the northern corner is at the upper corner of a tile on the screen.
+ * @param tile Any tile, in view coordinates.
+ * @return Coordinates on the map, which may be outside of the map.
+ */
+static Point GetUpperCorner(Point tile)
+{
+	return UnrotatePosition(tile.x, tile.y, Map::SizeX(), Map::SizeY(), _view_rotation);
+}
+
+/**
+ * Get the height of the upper corner of a tile on the screen.
+ * @param tile Any tile, in view coordinates.
+ * @return The height of the corner.
+ */
+static int GetUpperCornerPixelZ(Point tile)
+{
+	Point corner = GetUpperCorner(tile);
+	return TilePixelHeightOutsideMap(corner.x, corner.y);
+}
+
+/**
  * Checks if the specified tile is selected and if so draws selection using correct selectionstyle.
  * @param *ti TileInfo Tile that is being drawn
  */
@@ -1132,14 +1227,24 @@ static void DrawTileSelection(const TileInfo *ti)
 	/* No tile selection active? */
 	if ((_thd.drawstyle & HT_DRAG_MASK) == HT_NONE) return;
 
+	/* The selection is in world coordinates. */
+	int x = TileX(ti->tile) * TILE_SIZE;
+	int y = TileY(ti->tile) * TILE_SIZE;
+	if (_thd.drawstyle & HT_POINT && !(_thd.drawstyle & HT_RECT)) {
+		/* A point is the northern corner of the selected tile, but gets drawn with the tile that has it as its upper corner. */
+		Point corner = GetUpperCorner(TileCoordToView(TileX(ti->tile), TileY(ti->tile)));
+		x = corner.x * TILE_SIZE;
+		y = corner.y * TILE_SIZE;
+	}
+
 	if (_thd.diagonal) { // We're drawing a 45 degrees rotated (diagonal) rectangle
-		if (IsInsideRotatedRectangle((int)ti->x, (int)ti->y)) goto draw_inner;
+		if (IsInsideRotatedRectangle(x, y)) goto draw_inner;
 		return;
 	}
 
 	/* Inside the inner area? */
-	if (IsInsideBS(ti->x, _thd.pos.x, _thd.size.x) &&
-			IsInsideBS(ti->y, _thd.pos.y, _thd.size.y)) {
+	if (IsInsideBS(x, _thd.pos.x, _thd.size.x) &&
+			IsInsideBS(y, _thd.pos.y, _thd.size.y)) {
 draw_inner:
 		if (_thd.drawstyle & HT_RECT) {
 			if (!is_redsq) DrawTileSelectionRect(ti, _thd.make_square_red ? PALETTE_SEL_TILE_RED : PAL_NONE);
@@ -1165,7 +1270,7 @@ draw_inner:
 			HighLightStyle type = _thd.drawstyle & HT_DIR_MASK;
 			assert(type < HT_DIR_END);
 			DrawAutorailSelection(ti, _autorail_type[type][0]);
-		} else if (IsPartOfAutoLine(ti->x, ti->y)) {
+		} else if (IsPartOfAutoLine(x, y)) {
 			/* autorail highlighting long line */
 			HighLightStyle dir = _thd.drawstyle & HT_DIR_MASK;
 			uint side;
@@ -1184,8 +1289,8 @@ draw_inner:
 
 	/* Check if it's inside the outer area? */
 	if (!is_redsq && (tht == TileHighlightType::None || tht == TileHighlightType::Red) && _thd.outersize.x > 0 &&
-			IsInsideBS(ti->x, _thd.pos.x + _thd.offs.x, _thd.size.x + _thd.outersize.x) &&
-			IsInsideBS(ti->y, _thd.pos.y + _thd.offs.y, _thd.size.y + _thd.outersize.y)) {
+			IsInsideBS(x, _thd.pos.x + _thd.offs.x, _thd.size.x + _thd.outersize.x) &&
+			IsInsideBS(y, _thd.pos.y + _thd.offs.y, _thd.size.y + _thd.outersize.y)) {
 		/* Draw a blue rect. */
 		DrawTileSelectionRect(ti, PALETTE_SEL_TILE_BLUE);
 		return;
@@ -1195,13 +1300,13 @@ draw_inner:
 /**
  * Returns the y coordinate in the viewport coordinate system where the given
  * tile is painted.
- * @param tile Any tile.
+ * @param tile Any tile, in view coordinates.
  * @return The viewport y coordinate where the tile is painted.
  */
 static int GetViewportY(Point tile)
 {
 	/* Each increment in X or Y direction moves down by half a tile, i.e. TILE_PIXELS / 2. */
-	return (tile.y * (int)(TILE_PIXELS / 2) + tile.x * (int)(TILE_PIXELS / 2) - TilePixelHeightOutsideMap(tile.x, tile.y)) << ZOOM_BASE_SHIFT;
+	return (tile.y * (int)(TILE_PIXELS / 2) + tile.x * (int)(TILE_PIXELS / 2) - GetUpperCornerPixelZ(tile)) << ZOOM_BASE_SHIFT;
 }
 
 /**
@@ -1212,8 +1317,10 @@ static void ViewportAddLandscape()
 	assert(_vd.dpi.top <= _vd.dpi.top + _vd.dpi.height);
 	assert(_vd.dpi.left <= _vd.dpi.left + _vd.dpi.width);
 
-	Point upper_left = InverseRemapCoords(_vd.dpi.left, _vd.dpi.top);
-	Point upper_right = InverseRemapCoords(_vd.dpi.left + _vd.dpi.width, _vd.dpi.top);
+	Point upper_left = InverseRemapViewCoords(_vd.dpi.left, _vd.dpi.top);
+	Point upper_right = InverseRemapViewCoords(_vd.dpi.left + _vd.dpi.width, _vd.dpi.top);
+
+	/* Everything is drawn in view coordinates. Only for looking up the tiles they are converted to world coordinates. */
 
 	/* Transformations between tile coordinates and viewport rows/columns: See vp_column_row
 	 *   column = y - x
@@ -1255,9 +1362,10 @@ static void ViewportAddLandscape()
 			_cur_ti.x = tilecoord.x * TILE_SIZE;
 			_cur_ti.y = tilecoord.y * TILE_SIZE;
 
-			if (IsInsideBS(tilecoord.x, 0, Map::SizeX()) && IsInsideBS(tilecoord.y, 0, Map::SizeY())) {
+			Point world = TileCoordToWorld(tilecoord.x, tilecoord.y);
+			if (IsInsideBS(world.x, 0, Map::SizeX()) && IsInsideBS(world.y, 0, Map::SizeY())) {
 				/* This includes the south border at Map::MaxX / Map::MaxY. When terraforming we still draw tile selections there. */
-				_cur_ti.tile = TileXY(tilecoord.x, tilecoord.y);
+				_cur_ti.tile = TileXY(world.x, world.y);
 				tile_type = GetTileType(_cur_ti.tile);
 			} else {
 				_cur_ti.tile = INVALID_TILE;
@@ -1269,8 +1377,9 @@ static void ViewportAddLandscape()
 				std::tie(_cur_ti.tileh, _cur_ti.z) = GetTilePixelSlope(_cur_ti.tile);
 			} else {
 				/* We are outside the map => paint black. */
-				std::tie(_cur_ti.tileh, _cur_ti.z) = GetTilePixelSlopeOutsideMap(tilecoord.x, tilecoord.y);
+				std::tie(_cur_ti.tileh, _cur_ti.z) = GetTilePixelSlopeOutsideMap(world.x, world.y);
 			}
+			_cur_ti.tileh = SlopeToView(_cur_ti.tileh);
 
 			int viewport_y = GetViewportY(tilecoord);
 
@@ -1291,7 +1400,7 @@ static void ViewportAddLandscape()
 				if (IsBridgeAbove(_cur_ti.tile)) {
 					/* Is the bridge visible? */
 					TileIndex bridge_tile = GetNorthernBridgeEnd(_cur_ti.tile);
-					int bridge_height = ZOOM_BASE * (GetBridgePixelHeight(bridge_tile) - TilePixelHeight(_cur_ti.tile));
+					int bridge_height = ZOOM_BASE * (GetBridgePixelHeight(bridge_tile) - GetUpperCornerPixelZ(tilecoord));
 					if (min_visible_height < bridge_height + MAX_TILE_EXTENT_TOP) tile_visible = true;
 				}
 
@@ -1299,7 +1408,7 @@ static void ViewportAddLandscape()
 				 * If yes, we need to loop over more rows to possibly find one. */
 				if (min_visible_height < potential_bridge_height + MAX_TILE_EXTENT_TOP) last_row = false;
 			} else {
-				/* Outside of map. If we are on the north border of the map, there may still be a bridge visible,
+				/* Outside of map. If we are on the upper border of the map, there may still be a bridge visible,
 				 * so we need to loop over more rows to possibly find one. */
 				if ((tilecoord.x <= 0 || tilecoord.y <= 0) && min_visible_height < potential_bridge_height + MAX_TILE_EXTENT_TOP) last_row = false;
 			}
@@ -1313,6 +1422,7 @@ static void ViewportAddLandscape()
 				_vd.last_foundation_child[FoundationPart::Halftile] = LAST_CHILD_NONE;
 
 				_tile_type_procs[tile_type]->draw_tile_proc(&_cur_ti);
+				SetSpriteMirroring(false);
 				if (_cur_ti.tile != INVALID_TILE) DrawTileSelection(&_cur_ti);
 			}
 		}
@@ -1741,10 +1851,10 @@ static void ViewportDrawParentSprites(const ParentSpriteToSortVector *psd, const
 static void ViewportDrawBoundingBoxes(const ParentSpriteToSortVector *psd)
 {
 	for (const ParentSpriteToDraw *ps : *psd) {
-		Point pt1 = RemapCoords(ps->xmax + 1, ps->ymax + 1, ps->zmax + 1); // top front corner
-		Point pt2 = RemapCoords(ps->xmin    , ps->ymax + 1, ps->zmax + 1); // top left corner
-		Point pt3 = RemapCoords(ps->xmax + 1, ps->ymin    , ps->zmax + 1); // top right corner
-		Point pt4 = RemapCoords(ps->xmax + 1, ps->ymax + 1, ps->zmin    ); // bottom front corner
+		Point pt1 = RemapViewCoords(ps->xmax + 1, ps->ymax + 1, ps->zmax + 1); // top front corner
+		Point pt2 = RemapViewCoords(ps->xmin    , ps->ymax + 1, ps->zmax + 1); // top left corner
+		Point pt3 = RemapViewCoords(ps->xmax + 1, ps->ymin    , ps->zmax + 1); // top right corner
+		Point pt4 = RemapViewCoords(ps->xmax + 1, ps->ymax + 1, ps->zmin    ); // bottom front corner
 
 		DrawBox(        pt1.x,         pt1.y,
 		        pt2.x - pt1.x, pt2.y - pt1.y,
@@ -2130,10 +2240,13 @@ void ConstrainAllViewportsZoom()
  */
 void MarkTileDirtyByTile(TileIndex tile, int bridge_level_offset, int tile_height_override)
 {
-	Point pt = RemapCoords(TileX(tile) * TILE_SIZE, TileY(tile) * TILE_SIZE, tile_height_override * TILE_HEIGHT);
+	Point view = TileCoordToView(TileX(tile), TileY(tile));
+	Point pt = RemapViewCoords(view.x * TILE_SIZE, view.y * TILE_SIZE, tile_height_override * TILE_HEIGHT);
+	/* The height is the one of the northern corner. If that is not the upper one, the upper one may be higher. */
+	int extra_top = _view_rotation == ViewRotation::None ? 0 : ZOOM_BASE * 2 * TILE_HEIGHT;
 	MarkAllViewportsDirty(
 			pt.x - MAX_TILE_EXTENT_LEFT,
-			pt.y - MAX_TILE_EXTENT_TOP - ZOOM_BASE * TILE_HEIGHT * bridge_level_offset,
+			pt.y - MAX_TILE_EXTENT_TOP - extra_top - ZOOM_BASE * TILE_HEIGHT * bridge_level_offset,
 			pt.x + MAX_TILE_EXTENT_RIGHT,
 			pt.y + MAX_TILE_EXTENT_BOTTOM);
 }
@@ -2176,6 +2289,19 @@ static void SetSelectionTilesDirty()
 		/* make sure everything is multiple of TILE_SIZE */
 		assert((x_end | y_end | x_start | y_start) % TILE_SIZE == 0);
 
+		/* Continue with the coordinates on the screen. */
+		Point start = TileCoordToView(x_start / TILE_SIZE, y_start / TILE_SIZE);
+		Point end = TileCoordToView(x_end / TILE_SIZE, y_end / TILE_SIZE);
+		x_start = std::min(start.x, end.x) * TILE_SIZE;
+		y_start = std::min(start.y, end.y) * TILE_SIZE;
+		x_end = std::max(start.x, end.x) * TILE_SIZE;
+		y_end = std::max(start.y, end.y) * TILE_SIZE;
+
+		auto get_tile = [](int x, int y) {
+			Point world = SubTileToWorld(x, y);
+			return TileVirtXY(world.x, world.y);
+		};
+
 		/* How it works:
 		 * Suppose we have to mark dirty rectangle of 3x4 tiles:
 		 *   x
@@ -2201,12 +2327,12 @@ static void SetSelectionTilesDirty()
 
 		do {
 			/* topmost dirty point */
-			TileIndex top_tile = TileVirtXY(top_x, top_y);
-			Point top = RemapCoords(top_x, top_y, GetTileMaxPixelZ(top_tile));
+			TileIndex top_tile = get_tile(top_x, top_y);
+			Point top = RemapViewCoords(top_x, top_y, GetTileMaxPixelZ(top_tile));
 
 			/* bottommost point */
-			TileIndex bottom_tile = TileVirtXY(bot_x, bot_y);
-			Point bot = RemapCoords(bot_x + TILE_SIZE, bot_y + TILE_SIZE, GetTilePixelZ(bottom_tile)); // bottommost point
+			TileIndex bottom_tile = get_tile(bot_x, bot_y);
+			Point bot = RemapViewCoords(bot_x + TILE_SIZE, bot_y + TILE_SIZE, GetTilePixelZ(bottom_tile)); // bottommost point
 
 			/* the 'x' coordinate of 'top' and 'bot' is the same (and always in the same distance from tile middle),
 			 * tile height/slope affects only the 'y' on-screen coordinate! */
@@ -3596,11 +3722,7 @@ void ResetObjectToPlace()
 
 Point GetViewportStationMiddle(const Viewport &vp, const Station *st)
 {
-	int x = TileX(st->xy) * TILE_SIZE;
-	int y = TileY(st->xy) * TILE_SIZE;
-	int z = GetSlopePixelZ(Clamp(x, 0, Map::SizeX() * TILE_SIZE - 1), Clamp(y, 0, Map::SizeY() * TILE_SIZE - 1));
-
-	Point p = RemapCoords(x, y, z);
+	Point p = RemapTileCoords(st->xy);
 	p.x = UnScaleByZoom(p.x - vp.virtual_left, vp.zoom) + vp.left;
 	p.y = UnScaleByZoom(p.y - vp.virtual_top, vp.zoom) + vp.top;
 	return p;

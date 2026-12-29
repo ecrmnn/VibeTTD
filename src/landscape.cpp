@@ -108,7 +108,7 @@ static const uint TILE_UPDATE_FREQUENCY = 1 << TILE_UPDATE_FREQUENCY_LOG;  ///< 
 static std::unique_ptr<SnowLine> _snow_line;
 
 /**
- * Map 2D viewport or smallmap coordinate to 3D world or tile coordinate.
+ * Map 2D viewport or smallmap coordinate to 3D world coordinate.
  * Function takes into account height of tiles and foundations.
  *
  * @param x X viewport 2D coordinate.
@@ -118,30 +118,45 @@ static std::unique_ptr<SnowLine> _snow_line;
  * @return 3D world coordinate of point visible at the given screen coordinate (3D perspective).
  *
  * @note Inverse of #RemapCoords2 function. Smaller values may get rounded.
- * @see InverseRemapCoords
+ * @see InverseRemapViewCoords
  */
 Point InverseRemapCoords2(int x, int y, bool clamp_to_map, bool *clamped)
 {
 	if (clamped != nullptr) *clamped = false; // Not clamping yet.
 
-	/* Initial x/y world coordinate is like if the landscape
+	/* Initial x/y view coordinate is like if the landscape
 	 * was completely flat on height 0. */
-	Point pt = InverseRemapCoords(x, y);
+	Point pt = InverseRemapViewCoords(x, y);
 
-	const uint min_coord = _settings_game.construction.freeform_edges ? TILE_SIZE : 0;
-	const uint max_x = Map::MaxX() * TILE_SIZE - 1;
-	const uint max_y = Map::MaxY() * TILE_SIZE - 1;
+	const int min_coord = _settings_game.construction.freeform_edges ? TILE_SIZE : 0;
+
+	/* The part of the map without void tiles, as seen in the view. */
+	const Point corner_a = SubTileToView(min_coord, min_coord);
+	const Point corner_b = SubTileToView(Map::MaxX() * TILE_SIZE - 1, Map::MaxY() * TILE_SIZE - 1);
+	const auto [min_x, max_x] = std::minmax(corner_a.x, corner_b.x);
+	const auto [min_y, max_y] = std::minmax(corner_a.y, corner_b.y);
 
 	if (clamp_to_map) {
 		/* Bring the coordinates near to a valid range. At the top we allow a number
-		 * of extra tiles. This is mostly due to the tiles on the north side of
+		 * of extra tiles. This is mostly due to the tiles on the upper side of
 		 * the map possibly being drawn higher due to the extra height levels. */
 		int extra_tiles = CeilDiv(_settings_game.construction.map_height_limit * TILE_HEIGHT, TILE_PIXELS);
+		int extra = extra_tiles * TILE_SIZE + min_coord;
 		Point old_pt = pt;
-		pt.x = Clamp(pt.x, -extra_tiles * TILE_SIZE, max_x);
-		pt.y = Clamp(pt.y, -extra_tiles * TILE_SIZE, max_y);
+		pt.x = Clamp(pt.x, min_x - extra, max_x);
+		pt.y = Clamp(pt.y, min_y - extra, max_y);
 		if (clamped != nullptr) *clamped = (pt.x != old_pt.x) || (pt.y != old_pt.y);
 	}
+
+	auto get_height = [&](int offset) {
+		if (clamp_to_map) {
+			Point world = SubTileToWorld(Clamp(pt.x + offset, min_x, max_x), Clamp(pt.y + offset, min_y, max_y));
+			return GetSlopePixelZ(world.x, world.y) / 2;
+		} else {
+			Point world = SubTileToWorld(pt.x + offset, pt.y + offset);
+			return GetSlopePixelZOutsideMap(world.x, world.y) / 2;
+		}
+	};
 
 	/* Now find the Z-world coordinate by fix point iteration.
 	 * This is a bit tricky because the tile height is non-continuous at foundations.
@@ -149,26 +164,32 @@ Point InverseRemapCoords2(int x, int y, bool clamp_to_map, bool *clamped)
 	 * (FOUNDATION_HALFTILE_LOWER on SLOPE_STEEP_S hides north halftile completely)
 	 * So give it a z-malus of 4 in the first iterations. */
 	int z = 0;
-	if (clamp_to_map) {
-		for (int i = 0; i < 5; i++) z = GetSlopePixelZ(Clamp(pt.x + std::max(z, 4) - 4, min_coord, max_x), Clamp(pt.y + std::max(z, 4) - 4, min_coord, max_y)) / 2;
-		for (int m = 3; m > 0; m--) z = GetSlopePixelZ(Clamp(pt.x + std::max(z, m) - m, min_coord, max_x), Clamp(pt.y + std::max(z, m) - m, min_coord, max_y)) / 2;
-		for (int i = 0; i < 5; i++) z = GetSlopePixelZ(Clamp(pt.x + z,             min_coord, max_x), Clamp(pt.y + z,             min_coord, max_y)) / 2;
-	} else {
-		for (int i = 0; i < 5; i++) z = GetSlopePixelZOutsideMap(pt.x + std::max(z, 4) - 4, pt.y + std::max(z, 4) - 4) / 2;
-		for (int m = 3; m > 0; m--) z = GetSlopePixelZOutsideMap(pt.x + std::max(z, m) - m, pt.y + std::max(z, m) - m) / 2;
-		for (int i = 0; i < 5; i++) z = GetSlopePixelZOutsideMap(pt.x + z,             pt.y + z            ) / 2;
-	}
+	for (int i = 0; i < 5; i++) z = get_height(std::max(z, 4) - 4);
+	for (int m = 3; m > 0; m--) z = get_height(std::max(z, m) - m);
+	for (int i = 0; i < 5; i++) z = get_height(z);
 
 	pt.x += z;
 	pt.y += z;
 	if (clamp_to_map) {
 		Point old_pt = pt;
-		pt.x = Clamp(pt.x, min_coord, max_x);
-		pt.y = Clamp(pt.y, min_coord, max_y);
+		pt.x = Clamp(pt.x, min_x, max_x);
+		pt.y = Clamp(pt.y, min_y, max_y);
 		if (clamped != nullptr) *clamped = *clamped || (pt.x != old_pt.x) || (pt.y != old_pt.y);
 	}
 
-	return pt;
+	return SubTileToWorld(pt.x, pt.y);
+}
+
+/**
+ * Map a tile to the 2D coordinate of its upper corner, as used in the viewports.
+ * @param tile The tile to map.
+ * @return Coordinate in the 2D view of the ground at the upper corner of the tile.
+ */
+Point RemapTileCoords(TileIndex tile)
+{
+	Point view = TileCoordToView(TileX(tile), TileY(tile));
+	Point corner = SubTileToWorld(view.x * TILE_SIZE, view.y * TILE_SIZE);
+	return RemapViewCoords(view.x * TILE_SIZE, view.y * TILE_SIZE, GetSlopePixelZ(corner.x, corner.y));
 }
 
 /**
@@ -425,7 +446,7 @@ static bool HasFoundation(TileIndex tile, Slope slope_here, uint z_here, DiagDir
 /**
  * Get the sprite block to use for a foundation.
  * @param tile Tile to draw a foundation on.
- * @return The needed block of foundations sprites.
+ * @return The needed block of foundations sprites. The edges are the ones on the screen.
  * Block 0: Walls at NW and NE edge.
  * Block 1: Wall at NE edge.
  * Block 2: Wall at NW edge.
@@ -435,15 +456,15 @@ uint GetFoundationSpriteBlock(TileIndex tile)
 {
 	auto [slope, z] = GetFoundationPixelSlope(tile);
 	uint block = 0;
-	if (!HasFoundation(tile, slope, z, DiagDirection::NW)) block += 1;
-	if (!HasFoundation(tile, slope, z, DiagDirection::NE)) block += 2;
+	if (!HasFoundation(tile, slope, z, DiagDirToWorld(DiagDirection::NW))) block += 1;
+	if (!HasFoundation(tile, slope, z, DiagDirToWorld(DiagDirection::NE))) block += 2;
 	return block;
 }
 
 /**
  * Draw foundation \a f at tile \a ti. Updates \a ti.
  * @param ti Tile to draw foundation on
- * @param f  Foundation to draw
+ * @param f  Foundation to draw, as seen on the screen
  */
 void DrawFoundation(TileInfo *ti, Foundation f)
 {

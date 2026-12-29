@@ -818,6 +818,7 @@ public:
 
 	void UpdatePosition();
 	void UpdateViewport(bool dirty);
+	Point GetViewPosition() const;
 	void UpdateBoundingBoxCoordinates(bool update_cache) const;
 	void UpdatePositionAndViewport();
 	bool MarkAllViewportsDirty() const;

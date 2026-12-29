@@ -81,7 +81,7 @@ void DrawRoughLandTile(const TileInfo *ti)
 	if (ti->tileh != SLOPE_FLAT) {
 		DrawGroundSprite(SPR_FLAT_ROUGH_LAND + SlopeToSpriteOffset(ti->tileh), PAL_NONE);
 	} else {
-		DrawGroundSprite(_landscape_clear_sprites_rough[GB(TileHash(ti->x, ti->y), 0, 3)], PAL_NONE);
+		DrawGroundSprite(_landscape_clear_sprites_rough[GB(TileHash(TileX(ti->tile) * TILE_SIZE, TileY(ti->tile) * TILE_SIZE), 0, 3)], PAL_NONE);
 	}
 }
 
@@ -98,7 +98,7 @@ static void DrawClearLandFence(const TileInfo *ti)
 
 	bounds.extent.z += GetSlopeMaxPixelZ(ti->tileh);
 
-	uint fence_nw = GetFence(ti->tile, DiagDirection::NW);
+	uint fence_nw = GetFence(ti->tile, DiagDirToWorld(DiagDirection::NW));
 	if (fence_nw != 0) {
 		bounds.offset.x = 0;
 		bounds.offset.y = -static_cast<int>(TILE_SIZE);
@@ -107,7 +107,7 @@ static void DrawClearLandFence(const TileInfo *ti)
 		AddSortableSpriteToDraw(sprite, PAL_NONE, *ti, bounds, false);
 	}
 
-	uint fence_ne = GetFence(ti->tile, DiagDirection::NE);
+	uint fence_ne = GetFence(ti->tile, DiagDirToWorld(DiagDirection::NE));
 	if (fence_ne != 0) {
 		bounds.offset.x = -static_cast<int>(TILE_SIZE);
 		bounds.offset.y = 0;
@@ -116,8 +116,8 @@ static void DrawClearLandFence(const TileInfo *ti)
 		AddSortableSpriteToDraw(sprite, PAL_NONE, *ti, bounds, false);
 	}
 
-	uint fence_sw = GetFence(ti->tile, DiagDirection::SW);
-	uint fence_se = GetFence(ti->tile, DiagDirection::SE);
+	uint fence_sw = GetFence(ti->tile, DiagDirToWorld(DiagDirection::SW));
+	uint fence_se = GetFence(ti->tile, DiagDirToWorld(DiagDirection::SE));
 
 	if (fence_sw != 0 || fence_se != 0) {
 		bounds.offset.x = 0;
@@ -166,7 +166,7 @@ static void DrawTile_Clear(TileInfo *ti)
 				DrawGroundSprite(_clear_land_sprites_snow_desert[GetClearDensity(ti->tile)] + SlopeToSpriteOffset(ti->tileh), PAL_NONE);
 				DrawGroundSprite(SPR_OVERLAY_ROCKS_BASE + SlopeToSpriteOffset(ti->tileh), PAL_NONE);
 			} else {
-				DrawGroundSprite((HasGrfMiscBit(GrfMiscBit::SecondRockyTileSet) && (TileHash(ti->x, ti->y) & 1) ? SPR_FLAT_ROCKY_LAND_2 : SPR_FLAT_ROCKY_LAND_1) + SlopeToSpriteOffset(ti->tileh), PAL_NONE);
+				DrawGroundSprite((HasGrfMiscBit(GrfMiscBit::SecondRockyTileSet) && (TileHash(TileX(ti->tile) * TILE_SIZE, TileY(ti->tile) * TILE_SIZE) & 1) ? SPR_FLAT_ROCKY_LAND_2 : SPR_FLAT_ROCKY_LAND_1) + SlopeToSpriteOffset(ti->tileh), PAL_NONE);
 			}
 			break;
 

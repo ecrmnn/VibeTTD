@@ -786,13 +786,19 @@ static void DrawWaterEdges(bool canal, uint offset, TileIndex tile)
 		if (base == 0) return; // Don't draw if no sprites provided.
 	}
 
+	/* Check for water at the neighbour tile in a direction on the screen. */
+	auto is_watered = [tile](Direction dir) {
+		Direction world_dir = DirectionToWorld(dir);
+		return IsWateredTile(TileAdd(tile, TileOffsByDir(world_dir)), ReverseDir(world_dir));
+	};
+
 	uint wa;
 
 	/* determine the edges around with water. */
-	wa  = IsWateredTile(TileAddXY(tile, -1,  0), Direction::SW) << 0;
-	wa += IsWateredTile(TileAddXY(tile,  0,  1), Direction::NW) << 1;
-	wa += IsWateredTile(TileAddXY(tile,  1,  0), Direction::NE) << 2;
-	wa += IsWateredTile(TileAddXY(tile,  0, -1), Direction::SE) << 3;
+	wa  = is_watered(Direction::NE) << 0;
+	wa += is_watered(Direction::SE) << 1;
+	wa += is_watered(Direction::SW) << 2;
+	wa += is_watered(Direction::NW) << 3;
 
 	if (!(wa & 1)) DrawWaterSprite(base, offset,     feature, tile);
 	if (!(wa & 2)) DrawWaterSprite(base, offset + 1, feature, tile);
@@ -802,25 +808,25 @@ static void DrawWaterEdges(bool canal, uint offset, TileIndex tile)
 	/* right corner */
 	switch (wa & 0x03) {
 		case 0: DrawWaterSprite(base, offset + 4, feature, tile); break;
-		case 3: if (!IsWateredTile(TileAddXY(tile, -1, 1), Direction::W)) DrawWaterSprite(base, offset + 8, feature, tile); break;
+		case 3: if (!is_watered(Direction::E)) DrawWaterSprite(base, offset + 8, feature, tile); break;
 	}
 
 	/* bottom corner */
 	switch (wa & 0x06) {
 		case 0: DrawWaterSprite(base, offset + 5, feature, tile); break;
-		case 6: if (!IsWateredTile(TileAddXY(tile, 1, 1), Direction::N)) DrawWaterSprite(base, offset + 9, feature, tile); break;
+		case 6: if (!is_watered(Direction::S)) DrawWaterSprite(base, offset + 9, feature, tile); break;
 	}
 
 	/* left corner */
 	switch (wa & 0x0C) {
 		case  0: DrawWaterSprite(base, offset + 6, feature, tile); break;
-		case 12: if (!IsWateredTile(TileAddXY(tile, 1, -1), Direction::E)) DrawWaterSprite(base, offset + 10, feature, tile); break;
+		case 12: if (!is_watered(Direction::W)) DrawWaterSprite(base, offset + 10, feature, tile); break;
 	}
 
 	/* upper corner */
 	switch (wa & 0x09) {
 		case 0: DrawWaterSprite(base, offset + 7, feature, tile); break;
-		case 9: if (!IsWateredTile(TileAddXY(tile, -1, -1), Direction::S)) DrawWaterSprite(base, offset + 11, feature, tile); break;
+		case 9: if (!is_watered(Direction::N)) DrawWaterSprite(base, offset + 11, feature, tile); break;
 	}
 }
 
@@ -878,7 +884,7 @@ static void DrawWaterTileStruct(const TileInfo *ti, std::span<const DrawTileSeqS
 static void DrawWaterLock(const TileInfo *ti)
 {
 	LockPart part = GetLockPart(ti->tile);
-	const DrawTileSprites &dts = _lock_display_data[part][GetLockDirection(ti->tile)];
+	const DrawTileSprites &dts = _lock_display_data[part][DiagDirToView(GetLockDirection(ti->tile))];
 
 	/* Draw ground sprite. */
 	SpriteID image = dts.ground.sprite;
@@ -919,8 +925,12 @@ static void DrawWaterLock(const TileInfo *ti)
  */
 static void DrawWaterDepot(const TileInfo *ti)
 {
+	Axis axis = GetShipDepotAxis(ti->tile);
+	DepotPart part = GetShipDepotPart(ti->tile);
+	if (IsAxisReversedInView(axis)) part = part == DepotPart::North ? DepotPart::South : DepotPart::North;
+
 	DrawWaterClassGround(ti);
-	DrawWaterTileStruct(ti, _shipdepot_display_data[GetShipDepotAxis(ti->tile)][GetShipDepotPart(ti->tile)].seq, 0, 0, GetCompanyPalette(GetTileOwner(ti->tile)), CanalFeature::End);
+	DrawWaterTileStruct(ti, _shipdepot_display_data[RotateAxis(axis)][part].seq, 0, 0, GetCompanyPalette(GetTileOwner(ti->tile)), CanalFeature::End);
 }
 
 static void DrawRiverWater(const TileInfo *ti)
@@ -1007,7 +1017,7 @@ static void DrawTile_Water(TileInfo *ti)
 
 		case WaterTileType::Lock:
 			DrawWaterLock(ti);
-			DrawBridgeMiddle(ti, DiagDirToAxis(GetLockDirection(ti->tile)) == Axis::X
+			DrawBridgeMiddle(ti, RotateAxis(DiagDirToAxis(GetLockDirection(ti->tile))) == Axis::X
 				? BridgePillarFlags{BridgePillarFlag::EdgeNE, BridgePillarFlag::EdgeSW}
 				: BridgePillarFlags{BridgePillarFlag::EdgeNW, BridgePillarFlag::EdgeSE});
 			break;

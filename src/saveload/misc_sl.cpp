@@ -19,6 +19,8 @@
 #include "../window_gui.h"
 #include "../window_func.h"
 #include "../viewport_func.h"
+#include "../landscape.h"
+#include "../core/backup_type.hpp"
 #include "../gfx_func.h"
 #include "../core/random_func.hpp"
 #include "../fios.h"
@@ -50,6 +52,14 @@ void SaveViewportBeforeSaveGame()
 	} else {
 		_saved_scrollpos_x = w->viewport->scrollpos_x;
 		_saved_scrollpos_y = w->viewport->scrollpos_y;
+		if (_view_rotation != ViewRotation::None) {
+			/* The rotation is not saved, so save the position for when north is up. */
+			Point centre = InverseRemapCoords2(_saved_scrollpos_x + w->viewport->virtual_width / 2, _saved_scrollpos_y + w->viewport->virtual_height / 2, true);
+			AutoRestoreBackup rotation_backup(_view_rotation, ViewRotation::None);
+			centre = RemapCoords2(centre.x, centre.y);
+			_saved_scrollpos_x = centre.x - w->viewport->virtual_width / 2;
+			_saved_scrollpos_y = centre.y - w->viewport->virtual_height / 2;
+		}
 		_saved_scrollpos_zoom = w->viewport->zoom;
 	}
 }

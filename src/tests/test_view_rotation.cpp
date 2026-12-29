@@ -1,0 +1,153 @@
+/*
+ * This file is part of OpenTTD.
+ * OpenTTD is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 2.
+ * OpenTTD is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with OpenTTD. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
+ */
+
+/** @file test_view_rotation.cpp Tests for showing the map from another side. */
+
+#include "../stdafx.h"
+
+#include "../3rdparty/catch2/catch.hpp"
+
+#include "../core/backup_type.hpp"
+#include "../landscape.h"
+#include "../view_rotation.h"
+
+#include "../safeguards.h"
+
+/** All rotations. */
+static constexpr ViewRotation ROTATIONS[] = {ViewRotation::None, ViewRotation::Right90, ViewRotation::Half, ViewRotation::Left90};
+
+/**
+ * Get the offset of the neighbouring tile in a direction.
+ * @param dir The direction to go.
+ * @return The tile offset.
+ */
+static Point GetOffset(Direction dir)
+{
+	TileIndexDiffC diff = TileIndexDiffCByDir(dir);
+	return {diff.x, diff.y};
+}
+
+/**
+ * Get the position of a corner of a tile with size 1.
+ * @param corner The corner to get.
+ * @return The position of the corner.
+ */
+static Point GetCornerPosition(Corner corner)
+{
+	switch (corner) {
+		case Corner::W: return {1, 0};
+		case Corner::S: return {1, 1};
+		case Corner::E: return {0, 1};
+		case Corner::N: return {0, 0};
+		default: NOT_REACHED();
+	}
+}
+
+TEST_CASE("ViewRotation - Positions can be converted to the view and back")
+{
+	Map::Allocate(64, 128);
+
+	for (ViewRotation r : ROTATIONS) {
+		AutoRestoreBackup backup(_view_rotation, r);
+		const int view_size_x = IsViewAxisSwapped() ? 128 : 64;
+		const int view_size_y = IsViewAxisSwapped() ? 64 : 128;
+
+		/* Include positions outside of the map. */
+		for (int x = -3; x < 67; x++) {
+			for (int y = -3; y < 131; y++) {
+				Point view = TileCoordToView(x, y);
+				CHECK(TileCoordToWorld(view.x, view.y) == Point{x, y});
+
+				bool in_map = IsInsideMM(x, 0, 64) && IsInsideMM(y, 0, 128);
+				CHECK((IsInsideMM(view.x, 0, view_size_x) && IsInsideMM(view.y, 0, view_size_y)) == in_map);
+
+				/* Any position within the tile ends up in the same tile. */
+				Point sub = SubTileToView(x * TILE_SIZE + 3, y * TILE_SIZE + 14);
+				CHECK(Point{sub.x >> 4, sub.y >> 4} == view);
+				CHECK(SubTileToWorld(sub.x, sub.y) == Point{static_cast<int>(x * TILE_SIZE) + 3, static_cast<int>(y * TILE_SIZE) + 14});
+
+				/* The centre stays at the centre. */
+				Point centre = PointToView(x * TILE_SIZE + TILE_SIZE / 2, y * TILE_SIZE + TILE_SIZE / 2);
+				CHECK(centre == Point{static_cast<int>(view.x * TILE_SIZE + TILE_SIZE / 2), static_cast<int>(view.y * TILE_SIZE + TILE_SIZE / 2)});
+			}
+		}
+	}
+}
+
+TEST_CASE("ViewRotation - Directions match the positions")
+{
+	for (ViewRotation r : ROTATIONS) {
+		for (Direction dir : EnumRange(Direction::End)) {
+			Point world = GetOffset(dir);
+			CHECK(OffsetToView(world.x, world.y, r) == GetOffset(DirectionToView(dir, r)));
+
+			Point view = OffsetToView(world.x, world.y, r);
+			CHECK(OffsetToWorld(view.x, view.y, r) == world);
+		}
+
+		for (DiagDirection dir : EnumRange(DiagDirection::End)) {
+			CHECK(DiagDirToDir(DiagDirToView(dir, r)) == DirectionToView(DiagDirToDir(dir), r));
+			CHECK(DiagDirToWorld(DiagDirToView(dir, r), r) == dir);
+			CHECK(DiagDirToAxis(DiagDirToView(dir, r)) == RotateAxis(DiagDirToAxis(dir), r));
+			CHECK(RoadBitsToView(DiagDirToRoadBits(dir), r) == DiagDirToRoadBits(DiagDirToView(dir, r)));
+			CHECK(TrackBitsToView(DiagdirReachesTracks(dir), r) == DiagdirReachesTracks(DiagDirToView(dir, r)));
+			CHECK(SlopeToView(InclinedSlope(dir), r) == InclinedSlope(DiagDirToView(dir, r)));
+			CHECK(BridgePillarFlagsToView(BridgePillarFlag::EdgeNE + dir, r) == BridgePillarFlags{BridgePillarFlag::EdgeNE + DiagDirToView(dir, r)});
+		}
+	}
+
+	/* The map turns clockwise. */
+	CHECK(DirectionToView(Direction::N, ViewRotation::Right90) == Direction::E);
+	CHECK(DirectionToView(Direction::N, ViewRotation::Half) == Direction::S);
+	CHECK(DirectionToView(Direction::N, ViewRotation::Left90) == Direction::W);
+}
+
+TEST_CASE("ViewRotation - Corners, tracks and slopes match the positions")
+{
+	for (ViewRotation r : ROTATIONS) {
+		for (Corner corner : EnumRange(Corner::End)) {
+			Point pos = GetCornerPosition(corner);
+			CHECK(RotatePosition(pos.x, pos.y, 1, 1, r) == GetCornerPosition(CornerToView(corner, r)));
+			CHECK(CornerToWorld(CornerToView(corner, r), r) == corner);
+
+			CHECK(SlopeToView(SlopeWithOneCornerRaised(corner), r) == SlopeWithOneCornerRaised(CornerToView(corner, r)));
+			CHECK(SlopeToView(SlopeWithThreeCornersRaised(corner), r) == SlopeWithThreeCornersRaised(CornerToView(corner, r)));
+			CHECK(SlopeToView(SteepSlope(corner), r) == SteepSlope(CornerToView(corner, r)));
+			CHECK(SlopeToView(HalftileSlope(SteepSlope(corner), corner), r) == HalftileSlope(SteepSlope(CornerToView(corner, r)), CornerToView(corner, r)));
+			CHECK(TrackBitsToView(CornerToTrackBits(corner), r) == CornerToTrackBits(CornerToView(corner, r)));
+		}
+
+		CHECK(SlopeToView(SLOPE_FLAT, r) == SLOPE_FLAT);
+		CHECK(TrackBitsToView(TRACK_BIT_ALL, r) == TRACK_BIT_ALL);
+		CHECK(TrackBitsToView(TRACK_BIT_CROSS, r) == TRACK_BIT_CROSS);
+		CHECK(RoadBitsToView(ROAD_ALL, r) == ROAD_ALL);
+		for (Track track : TRACK_BIT_ALL) {
+			CHECK(TrackToWorld(TrackToView(track, r), r) == track);
+		}
+	}
+}
+
+TEST_CASE("ViewRotation - The height within a tile stays the same")
+{
+	static constexpr Slope slopes[] = {
+		SLOPE_FLAT, SLOPE_W, SLOPE_S, SLOPE_E, SLOPE_N, SLOPE_NW, SLOPE_SW, SLOPE_SE, SLOPE_NE, SLOPE_EW, SLOPE_NS,
+		SLOPE_NWS, SLOPE_WSE, SLOPE_SEN, SLOPE_ENW, SLOPE_STEEP_W, SLOPE_STEEP_S, SLOPE_STEEP_E, SLOPE_STEEP_N,
+	};
+
+	for (ViewRotation r : ROTATIONS) {
+		for (Slope slope : slopes) {
+			for (int x = 0; x < static_cast<int>(TILE_SIZE); x++) {
+				for (int y = 0; y < static_cast<int>(TILE_SIZE); y++) {
+					Point view = RotatePosition(x, y, TILE_SIZE - 1, TILE_SIZE - 1, r);
+					int difference = static_cast<int>(GetPartialPixelZ(x, y, slope)) - static_cast<int>(GetPartialPixelZ(view.x, view.y, SlopeToView(slope, r)));
+					/* The heights are rounded, which depends on the direction. */
+					CHECK(abs(difference) <= 1);
+				}
+			}
+		}
+	}
+}

@@ -588,6 +588,8 @@ add_files(
     vehiclelist.h
     vehiclelist_cmd.h
     vehiclelist_func.h
+    view_rotation.cpp
+    view_rotation.h
     viewport.cpp
     viewport_cmd.h
     viewport_func.h

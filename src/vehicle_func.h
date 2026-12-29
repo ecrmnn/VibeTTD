@@ -202,6 +202,8 @@ void ResetVehicleColourMap();
 uint8_t GetBestFittingSubType(Vehicle *v_from, Vehicle *v_for, CargoType dest_cargo_type);
 
 void ViewportAddVehicles(DrawPixelInfo *dpi);
+void UpdateAllVehiclesInView();
+Point GetVehicleViewPosition(VehicleType type, int x, int y, Direction direction);
 
 void ShowNewGrfVehicleError(EngineID engine, StringID part1, StringID part2, GRFBug bug_type, bool critical);
 CommandCost TunnelBridgeIsFree(TileIndex tile, TileIndex endtile, const Vehicle *ignore = nullptr);

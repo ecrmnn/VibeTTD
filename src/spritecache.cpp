@@ -442,15 +442,33 @@ static void *ReadRecolourSprite(SpriteFile &file, size_t file_pos, uint num, Spr
 }
 
 /**
+ * Mirror a sprite horizontally, around the vertical line through the middle of a tile.
+ * @param sprite The sprite to mirror, with the data for all zoom levels.
+ */
+static void MirrorSprite(SpriteLoader::SpriteCollection &sprite)
+{
+	const int root_x_offs = MIRRORED_SPRITE_AXIS - (sprite.Root().x_offs + sprite.Root().width);
+
+	for (ZoomLevel zoom : EnumRange(ZoomLevel::End)) {
+		SpriteLoader::Sprite &s = sprite[zoom];
+		for (uint y = 0; y < s.height; y++) {
+			std::reverse(s.data + y * s.width, s.data + (y + 1) * s.width);
+		}
+		s.x_offs = UnScaleByZoom(root_x_offs, zoom);
+	}
+}
+
+/**
  * Read a sprite from disk.
  * @param sc          Location of sprite.
  * @param id          Sprite number.
  * @param sprite_type Type of sprite.
  * @param allocator   Allocator function to use.
  * @param encoder     Sprite encoder to use.
+ * @param mirrored    Whether to mirror the sprite horizontally.
  * @return Read sprite data.
  */
-static void *ReadSprite(const SpriteCache *sc, SpriteID id, SpriteType sprite_type, SpriteAllocator &allocator, SpriteEncoder *encoder)
+static void *ReadSprite(const SpriteCache *sc, SpriteID id, SpriteType sprite_type, SpriteAllocator &allocator, SpriteEncoder *encoder, bool mirrored = false)
 {
 	/* Use current blitter if no other sprite encoder is given. */
 	if (encoder == nullptr) encoder = BlitterFactory::GetCurrentBlitter();
@@ -527,6 +545,8 @@ static void *ReadSprite(const SpriteCache *sc, SpriteID id, SpriteType sprite_ty
 		/* Make ZoomLevel::Min the desired font zoom level. */
 		sprite[ZoomLevel::Min] = sprite[_font_zoom];
 	}
+
+	if (mirrored) MirrorSprite(sprite);
 
 	return encoder->Encode(sprite_type, sprite, allocator);
 }
@@ -731,8 +751,8 @@ static void DeleteEntriesFromSpriteCache(size_t to_remove)
 	SpriteID i = 0;
 	for (; i != static_cast<SpriteID>(_spritecache.size()) && candidate_bytes < to_remove; i++) {
 		const SpriteCache *sc = GetSpriteCache(i);
-		if (sc->ptr != nullptr) {
-			push({ sc->lru, i, sc->length });
+		if (sc->HasSpriteData()) {
+			push({ sc->lru, i, sc->GetSpriteDataSize() });
 			if (candidate_bytes >= to_remove) break;
 		}
 	}
@@ -740,8 +760,8 @@ static void DeleteEntriesFromSpriteCache(size_t to_remove)
 	 * only sprites with LRU values <= the maximum (i.e. the top of the heap) need to be considered */
 	for (; i != static_cast<SpriteID>(_spritecache.size()); i++) {
 		const SpriteCache *sc = GetSpriteCache(i);
-		if (sc->ptr != nullptr && sc->lru <= candidates.front().lru) {
-			push({ sc->lru, i, sc->length });
+		if (sc->HasSpriteData() && sc->lru <= candidates.front().lru) {
+			push({ sc->lru, i, sc->GetSpriteDataSize() });
 			while (!candidates.empty() && candidate_bytes - candidates.front().size >= to_remove) {
 				pop();
 			}
@@ -768,7 +788,7 @@ void IncreaseSpriteLRU()
 		Debug(Facility::Sprite, Severity::Notice, "Fixing lru {}, inuse={}", _sprite_lru_counter, _spritecache_bytes_used);
 
 		for (SpriteCache &sc : _spritecache) {
-			if (sc.ptr != nullptr) {
+			if (sc.HasSpriteData()) {
 				if (sc.lru > 0x80000000) {
 					sc.lru -= 0x80000000;
 				} else {
@@ -782,8 +802,10 @@ void IncreaseSpriteLRU()
 
 void SpriteCache::ClearSpriteData()
 {
-	_spritecache_bytes_used -= this->length;
+	_spritecache_bytes_used -= this->GetSpriteDataSize();
 	this->ptr.reset();
+	this->mirrored_ptr.reset();
+	this->mirrored_length = 0;
 }
 
 void *UniquePtrSpriteAllocator::AllocatePtr(size_t size)
@@ -893,6 +915,32 @@ void *GetRawSprite(SpriteID sprite, SpriteType type, SpriteAllocator *allocator,
 	}
 }
 
+/**
+ * Get a sprite to draw in a viewport, which may be a mirrored one.
+ * @param image The sprite with its modifier bits.
+ * @return The sprite, mirrored if #SPRITE_MODIFIER_MIRRORED is set.
+ */
+const Sprite *GetViewportSprite(SpriteID image)
+{
+	SpriteID sprite = GB(image, 0, SPRITE_WIDTH);
+
+	/* Only load the mirrored variant of valid sprites. Let the usual function handle the errors for the other ones. */
+	if (!HasBit(image, SPRITE_MODIFIER_MIRRORED) || !SpriteExists(sprite) || GetSpriteType(sprite) != SpriteType::Normal) return GetSprite(sprite, SpriteType::Normal);
+
+	SpriteCache *sc = GetSpriteCache(sprite);
+	sc->lru = ++_sprite_lru_counter;
+
+	if (sc->mirrored_ptr == nullptr) {
+		UniquePtrSpriteAllocator cache_allocator;
+		ReadSprite(sc, sprite, SpriteType::Normal, cache_allocator, nullptr, true);
+		sc->mirrored_ptr = std::move(cache_allocator.data);
+		sc->mirrored_length = static_cast<uint32_t>(cache_allocator.size);
+		_spritecache_bytes_used += sc->mirrored_length;
+	}
+
+	return reinterpret_cast<const Sprite *>(sc->mirrored_ptr.get());
+}
+
 void GfxInitSpriteMem()
 {
 	/* Reset the spritecache 'pool' */
@@ -911,7 +959,7 @@ void GfxClearSpriteCache()
 {
 	/* Clear sprite ptr for all cached items */
 	for (SpriteCache &sc : _spritecache) {
-		if (sc.ptr != nullptr) sc.ClearSpriteData();
+		if (sc.HasSpriteData()) sc.ClearSpriteData();
 	}
 
 	VideoDriver::GetInstance()->ClearSystemSprites();

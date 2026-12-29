@@ -174,6 +174,9 @@ void Aircraft::GetImage(Direction direction, EngineImageType image_type, Vehicle
 {
 	uint8_t spritenum = this->spritenum;
 
+	/* On the map the vehicle is seen from the direction in which the map is turned. */
+	if (image_type == EngineImageType::OnMap) direction = DirectionToView(direction);
+
 	if (IsCustomVehicleSpriteNum(spritenum)) {
 		GetCustomVehicleSprite(this, direction, image_type, result);
 		if (result->IsValid()) return;

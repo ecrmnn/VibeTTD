@@ -452,7 +452,7 @@ TileArea Station::GetTileArea(StationType type) const
  */
 void Station::UpdateVirtCoord()
 {
-	Point pt = RemapCoords2(TileX(this->xy) * TILE_SIZE, TileY(this->xy) * TILE_SIZE);
+	Point pt = RemapTileCoords(this->xy);
 
 	pt.y -= 32 * ZOOM_BASE;
 	if (this->facilities.Test(StationFacility::Airport) && this->airport.type == AT_OILRIG) pt.y -= 16 * ZOOM_BASE;
@@ -3186,6 +3186,36 @@ bool SplitGroundSpriteForOverlay(const TileInfo *ti, SpriteID *ground, RailTrack
 }
 
 /**
+ * Get the station gfx that shows a station tile as it is seen on the screen.
+ * @param st The type of the station.
+ * @param gfx The station gfx of the tile, or the tile layout of a custom station.
+ * @return The station gfx to draw. Types that only exist in one direction keep their gfx.
+ */
+static uint GetStationGfxInView(StationType st, uint gfx)
+{
+	switch (st) {
+		case StationType::Rail:
+		case StationType::RailWaypoint:
+			/* The large roof consists of a northern and a southern part, next to each other. */
+			if (IsInsideMM(gfx, 4, 8) && IsAxisReversedInView(HasBit(gfx, 0) ? Axis::X : Axis::Y)) gfx ^= 2;
+			return IsViewAxisSwapped() ? gfx ^ 1 : gfx;
+
+		case StationType::Truck:
+		case StationType::Bus:
+		case StationType::RoadWaypoint:
+			if (gfx >= GFX_TRUCK_BUS_DRIVETHROUGH_OFFSET) return IsViewAxisSwapped() ? gfx ^ 1 : gfx;
+			return to_underlying(DiagDirToView(static_cast<DiagDirection>(gfx)));
+
+		case StationType::Dock:
+			if (gfx >= GFX_DOCK_BASE_WATER_PART) return IsViewAxisSwapped() ? gfx ^ 1 : gfx;
+			return to_underlying(DiagDirToView(static_cast<DiagDirection>(gfx)));
+
+		default:
+			return gfx;
+	}
+}
+
+/**
  * Get blocked pillar information for a station tile.
  * @param bridgeable_info
  * @param layout Tile layout of rail station.
@@ -3293,10 +3323,11 @@ static void DrawTile_Station(TileInfo *ti)
 					uint16_t callback = GetStationCallback(CBID_STATION_DRAW_TILE_LAYOUT, 0, 0, statspec, st, ti->tile);
 					if (callback != CALLBACK_FAILED) tile_layout = (callback & ~1) + to_underlying(GetRailStationAxis(ti->tile));
 				}
+				tile_layout = GetStationGfxInView(StationType::Rail, tile_layout);
 
 				/* Ensure the chosen tile layout is valid for this custom station */
 				if (!statspec->renderdata.empty()) {
-					layout = &statspec->renderdata[tile_layout < statspec->renderdata.size() ? tile_layout : (uint)GetRailStationAxis(ti->tile)];
+					layout = &statspec->renderdata[tile_layout < statspec->renderdata.size() ? tile_layout : to_underlying(RotateAxis(GetRailStationAxis(ti->tile)))];
 					if (!layout->NeedsPreprocessing()) {
 						t = layout;
 						layout = nullptr;
@@ -3309,7 +3340,8 @@ static void DrawTile_Station(TileInfo *ti)
 		total_offset = 0;
 	}
 
-	StationGfx gfx = GetStationGfx(ti->tile);
+	const StationGfx view_gfx = GetStationGfxInView(GetStationType(ti->tile), GetStationGfx(ti->tile)); // The gfx as seen on the screen.
+	StationGfx gfx = view_gfx;
 	if (IsAirport(ti->tile)) {
 		gfx = GetAirportGfx(ti->tile);
 		if (gfx >= NEW_AIRPORTTILE_OFFSET) {
@@ -3362,6 +3394,8 @@ static void DrawTile_Station(TileInfo *ti)
 
 	bool draw_ground = false;
 
+	if (IsAirport(ti->tile)) SetSpriteMirroring(true);
+
 	if (IsBuoy(ti->tile)) {
 		DrawWaterClassGround(ti);
 		SpriteID sprite = GetCanalSprite(CanalFeature::Buoy, ti->tile);
@@ -3380,7 +3414,7 @@ static void DrawTile_Station(TileInfo *ti)
 			}
 		}
 	} else if (IsRoadWaypointTile(ti->tile)) {
-		RoadBits bits = AxisToRoadBits(GetDriveThroughStopAxis(ti->tile));
+		RoadBits bits = AxisToRoadBits(RotateAxis(GetDriveThroughStopAxis(ti->tile)));
 		RoadType road_rt = GetRoadTypeRoad(ti->tile);
 		RoadType tram_rt = GetRoadTypeTram(ti->tile);
 		RoadBits road = (road_rt != INVALID_ROADTYPE) ? bits : RoadBits{};
@@ -3434,7 +3468,7 @@ static void DrawTile_Station(TileInfo *ti)
 
 			/* PBS debugging, draw reserved tracks darker */
 			if (_game_mode != GameMode::Menu && _settings_client.gui.show_track_reservation && HasStationRail(ti->tile) && HasStationReservation(ti->tile)) {
-				DrawGroundSprite(GetRailStationAxis(ti->tile) == Axis::X ? rti->base_sprites.single_x : rti->base_sprites.single_y, PALETTE_CRASH);
+				DrawGroundSprite(RotateAxis(GetRailStationAxis(ti->tile)) == Axis::X ? rti->base_sprites.single_x : rti->base_sprites.single_y, PALETTE_CRASH);
 			}
 		}
 	}
@@ -3447,7 +3481,7 @@ static void DrawTile_Station(TileInfo *ti)
 		const RoadTypeInfo *road_rti = road_rt == INVALID_ROADTYPE ? nullptr : GetRoadTypeInfo(road_rt);
 		const RoadTypeInfo *tram_rti = tram_rt == INVALID_ROADTYPE ? nullptr : GetRoadTypeInfo(tram_rt);
 
-		StationGfx view = GetStationGfx(ti->tile);
+		StationGfx view = view_gfx;
 		StationType type = GetStationType(ti->tile);
 
 		const RoadStopSpec *stopspec = GetRoadStopSpec(ti->tile);
@@ -3483,7 +3517,7 @@ static void DrawTile_Station(TileInfo *ti)
 
 		if (IsDriveThroughStopTile(ti->tile)) {
 			if (type != StationType::RoadWaypoint && (stopspec == nullptr || stop_draw_mode.Test(RoadStopDrawMode::Overlay))) {
-				uint sprite_offset = GetDriveThroughStopAxis(ti->tile) == Axis::X ? 1 : 0;
+				uint sprite_offset = RotateAxis(GetDriveThroughStopAxis(ti->tile)) == Axis::X ? 1 : 0;
 				DrawRoadOverlays(ti, PAL_NONE, road_rti, tram_rti, sprite_offset, sprite_offset);
 			}
 		} else {
@@ -3509,7 +3543,8 @@ static void DrawTile_Station(TileInfo *ti)
 	}
 
 	DrawRailTileSeq(ti, t, TransparencyOption::Buildings, total_offset, relocation, palette);
-	DrawBridgeMiddle(ti, GetStationBlockedPillars(bridgeable_info, GetStationGfx(ti->tile)));
+	SetSpriteMirroring(false);
+	DrawBridgeMiddle(ti, GetStationBlockedPillars(bridgeable_info, view_gfx));
 }
 
 void StationPickerDrawSprite(int x, int y, StationType st, RailType railtype, RoadType roadtype, int image)

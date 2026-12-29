@@ -230,7 +230,9 @@ void SndPlayTileFx(SoundID sound, TileIndex tile)
 	Point pt = RemapCoords(x, y, z);
 	y += 2 * TILE_SIZE;
 	Point pt2 = RemapCoords(x, y, GetSlopePixelZ(x, y));
-	SndPlayScreenCoordFx(sound, pt.x, pt2.x, pt.y, pt2.y);
+	auto [left, right] = std::minmax(pt.x, pt2.x);
+	auto [top, bottom] = std::minmax(pt.y, pt2.y);
+	SndPlayScreenCoordFx(sound, left, right, top, bottom);
 }
 
 void SndPlayVehicleFx(SoundID sound, const Vehicle *v)

@@ -71,17 +71,18 @@
 /**
  * Get the tile location group of a tile.
  * @param t The tile to get the tile location group of.
- * @return The tile location group.
+ * @return The tile location group, as seen on the screen.
  */
 static inline TileLocationGroup GetTileLocationGroup(TileIndex t)
 {
-	return static_cast<TileLocationGroup>((GB(TileX(t), 0, 1) << 1) + GB(TileY(t), 0, 1));
+	Point view = TileCoordToView(TileX(t), TileY(t));
+	return static_cast<TileLocationGroup>((GB(view.x, 0, 1) << 1) + GB(view.y, 0, 1));
 }
 
 /**
  * Finds which Electrified Rail Bits are present on a given tile.
  * @param t tile to check
- * @param override pointer to PCP override, can be nullptr
+ * @param override pointer to PCP override as seen on the screen, can be nullptr
  * @return trackbits of tile if it is electrified
  */
 static TrackBits GetRailTrackBitsUniversal(TileIndex t, DiagDirections *override)
@@ -102,7 +103,7 @@ static TrackBits GetRailTrackBitsUniversal(TileIndex t, DiagDirections *override
 			if (GetTunnelBridgeTransportType(t) != TransportType::Rail) return {};
 			if (!HasRailCatenary(GetRailType(t))) return {};
 			if (override != nullptr && (IsTunnel(t) || GetTunnelBridgeLength(t, GetOtherBridgeEnd(t)) > 0)) {
-				*override = GetTunnelBridgeDirection(t);
+				*override = DiagDirToView(GetTunnelBridgeDirection(t));
 			}
 			return DiagDirToDiagTrack(GetTunnelBridgeDirection(t));
 
@@ -205,7 +206,7 @@ static inline SpriteID GetPylonBase(TileIndex tile, TileContext context = TileCo
 /**
  * Corrects the tileh for certain tile types. Returns an effective tileh for the track on the tile.
  * @param tile The tile to analyse
- * @param *tileh the tileh
+ * @param *tileh the tileh, as seen on the screen
  */
 static void AdjustTileh(TileIndex tile, Slope *tileh)
 {
@@ -215,7 +216,7 @@ static void AdjustTileh(TileIndex tile, Slope *tileh)
 		} else if (*tileh != SLOPE_FLAT) {
 			*tileh = SLOPE_FLAT;
 		} else {
-			*tileh = InclinedSlope(GetTunnelBridgeDirection(tile));
+			*tileh = InclinedSlope(DiagDirToView(GetTunnelBridgeDirection(tile)));
 		}
 	}
 }
@@ -224,7 +225,7 @@ static void AdjustTileh(TileIndex tile, Slope *tileh)
  * Returns the Z position of a Pylon Control Point.
  *
  * @param tile The tile the pylon should stand on.
- * @param pcp_pos The PCP of the tile.
+ * @param pcp_pos The PCP of the tile, as it is on the map.
  * @return The Z position of the PCP.
  */
 static int GetPCPElevation(TileIndex tile, DiagDirection pcp_pos)
@@ -259,7 +260,7 @@ static int GetPCPElevation(TileIndex tile, DiagDirection pcp_pos)
  */
 void DrawRailCatenaryOnTunnel(const TileInfo *ti)
 {
-	DiagDirection dir = GetTunnelBridgeDirection(ti->tile);
+	DiagDirection dir = DiagDirToView(GetTunnelBridgeDirection(ti->tile));
 
 	SpriteID wire_base = GetWireBase(ti->tile);
 
@@ -301,8 +302,10 @@ static void DrawRailCatenaryRailway(const TileInfo *ti)
 	 * 2) on the "far" end of a bridge head (the one that connects to bridge middle),
 	 *    because that one is drawn on the bridge. Exception is for length 0 bridges
 	 *    which have no middle tiles */
-	track_config[TileSource::Home] = GetRailTrackBitsUniversal(ti->tile, &override_pcp);
-	wire_config[TileSource::Home] = MaskWireBits(ti->tile, track_config[TileSource::Home]);
+	TrackBits home_tracks = GetRailTrackBitsUniversal(ti->tile, &override_pcp);
+	/* Everything below is as seen on the screen, unless stated otherwise. */
+	track_config[TileSource::Home] = TrackBitsToView(home_tracks);
+	wire_config[TileSource::Home] = TrackBitsToView(MaskWireBits(ti->tile, home_tracks));
 	/* If a track bit is present that is not in the main direction, the track is level */
 	is_flat[TileSource::Home] = track_config[TileSource::Home].Any({Track::Upper, Track::Lower, Track::Left, Track::Right});
 
@@ -313,22 +316,24 @@ static void DrawRailCatenaryRailway(const TileInfo *ti)
 
 	for (DiagDirection i : EnumRange(DiagDirection::End)) {
 		SpriteID pylon_base = (IsValidCorner(halftile_corner) && HasBit(InclinedSlope(i), to_underlying(halftile_corner))) ? pylon_halftile : pylon_normal;
-		TileIndex neighbour = ti->tile + TileOffsByDiagDir(i);
-		int elevation = GetPCPElevation(ti->tile, i);
+		const DiagDirection world_dir = DiagDirToWorld(i); // The same direction on the map.
+		TileIndex neighbour = ti->tile + TileOffsByDiagDir(world_dir);
+		int elevation = GetPCPElevation(ti->tile, world_dir);
 
 		/* Here's one of the main headaches. GetTileSlope does not correct for possibly
 		 * existing foundataions, so we do have to do that manually later on.*/
-		tileh[TileSource::Neighbour] = GetTileSlope(neighbour);
-		track_config[TileSource::Neighbour] = GetRailTrackBitsUniversal(neighbour, nullptr);
-		wire_config[TileSource::Neighbour] = MaskWireBits(neighbour, track_config[TileSource::Neighbour]);
-		if (IsTunnelTile(neighbour) && i != GetTunnelBridgeDirection(neighbour)) wire_config[TileSource::Neighbour] = track_config[TileSource::Neighbour] = {};
+		tileh[TileSource::Neighbour] = SlopeToView(GetTileSlope(neighbour));
+		TrackBits neighbour_tracks = GetRailTrackBitsUniversal(neighbour, nullptr);
+		track_config[TileSource::Neighbour] = TrackBitsToView(neighbour_tracks);
+		wire_config[TileSource::Neighbour] = TrackBitsToView(MaskWireBits(neighbour, neighbour_tracks));
+		if (IsTunnelTile(neighbour) && world_dir != GetTunnelBridgeDirection(neighbour)) wire_config[TileSource::Neighbour] = track_config[TileSource::Neighbour] = {};
 
 		/* Ignore station tiles that allow neither wires nor pylons. */
 		if (HasStationTileRail(neighbour) && !CanStationTileHavePylons(neighbour) && !CanStationTileHaveWires(neighbour)) wire_config[TileSource::Neighbour] = track_config[TileSource::Neighbour] = {};
 
 		/* If the neighboured tile does not smoothly connect to the current tile (because of a foundation),
 		 * we have to draw all pillars on the current tile. */
-		if (elevation != GetPCPElevation(neighbour, ReverseDiagDir(i))) wire_config[TileSource::Neighbour] = track_config[TileSource::Neighbour] = {};
+		if (elevation != GetPCPElevation(neighbour, ReverseDiagDir(world_dir))) wire_config[TileSource::Neighbour] = track_config[TileSource::Neighbour] = {};
 
 		is_flat[TileSource::Neighbour] = track_config[TileSource::Neighbour].Any({Track::Upper, Track::Lower, Track::Left, Track::Right});
 
@@ -341,7 +346,7 @@ static void DrawRailCatenaryRailway(const TileInfo *ti)
 			/* Next to us, we have a bridge head, don't worry about that one, if it shows away from us */
 			if (_track_source_tile[i][k] == TileSource::Neighbour &&
 			    IsBridgeTile(neighbour) &&
-			    GetTunnelBridgeDirection(neighbour) == ReverseDiagDir(i)) {
+			    GetTunnelBridgeDirection(neighbour) == ReverseDiagDir(world_dir)) {
 				continue;
 			}
 
@@ -375,7 +380,7 @@ static void DrawRailCatenaryRailway(const TileInfo *ti)
 		/* Read the foundations if they are present, and adjust the tileh */
 		if (track_config[TileSource::Neighbour].Any() && IsTileType(neighbour, TileType::Railway) && HasRailCatenary(GetRailType(neighbour))) foundation = GetRailFoundation(tileh[TileSource::Neighbour], track_config[TileSource::Neighbour]);
 		if (IsBridgeTile(neighbour)) {
-			foundation = GetBridgeFoundation(tileh[TileSource::Neighbour], DiagDirToAxis(GetTunnelBridgeDirection(neighbour)));
+			foundation = GetBridgeFoundation(tileh[TileSource::Neighbour], RotateAxis(DiagDirToAxis(GetTunnelBridgeDirection(neighbour))));
 		}
 
 		ApplyFoundationToSlope(foundation, tileh[TileSource::Neighbour]);
@@ -402,7 +407,7 @@ static void DrawRailCatenaryRailway(const TileInfo *ti)
 		if (ppp_allowed[i].Any(ppp_preferred[i])) ppp_allowed[i] &= ppp_preferred[i];
 
 		if (IsBridgeAbove(ti->tile)) {
-			Track bridgetrack = AxisToTrack(GetBridgeAxis(ti->tile));
+			Track bridgetrack = AxisToTrack(RotateAxis(GetBridgeAxis(ti->tile)));
 			int height = GetBridgeHeight(GetNorthernBridgeEnd(ti->tile));
 
 			if ((height <= GetTileMaxZ(ti->tile) + 1) &&
@@ -414,7 +419,7 @@ static void DrawRailCatenaryRailway(const TileInfo *ti)
 		if (ppp_allowed[i].Any() && pcp_status.Test(i) && !override_pcp.Test(i) &&
 				(!HasStationTileRail(ti->tile) || CanStationTileHavePylons(ti->tile))) {
 
-			const auto &ppp_orders = _ppp_order[i][GetTileLocationGroup(ti->tile)];
+			const auto &ppp_orders = _ppp_order[i][tlg];
 			for (Direction k : EnumRange(Direction::End)) {
 				Direction temp = ppp_orders[k];
 
@@ -479,7 +484,8 @@ static void DrawRailCatenaryRailway(const TileInfo *ti)
 		 * Also note that the result of GetSlopePixelZ() is very special for bridge-ramps, so we round the result up or
 		 * down to the nearest full height change.
 		 */
-		int z = (GetSlopePixelZ(ti->x + sss.origin.x, ti->y + sss.origin.y, true) + 4) / 8 * 8;
+		Point world = SubTileToWorld(ti->x + sss.origin.x, ti->y + sss.origin.y);
+		int z = (GetSlopePixelZ(world.x, world.y, true) + 4) / 8 * 8;
 		AddSortableSpriteToDraw(wire_base + sss.image_offset, PAL_NONE, ti->x, ti->y, z, sss, IsTransparencySet(TransparencyOption::Catenary));
 	}
 }
@@ -496,10 +502,14 @@ void DrawRailCatenaryOnBridge(const TileInfo *ti)
 	TileIndex end = GetSouthernBridgeEnd(ti->tile);
 	TileIndex start = GetOtherBridgeEnd(end);
 
+	Axis axis = GetBridgeAxis(ti->tile);
+	/* Draw the wires as they are seen on the screen, where the other end may be the southern one. */
+	if (IsAxisReversedInView(axis)) std::swap(start, end);
+	axis = RotateAxis(axis);
+
 	uint length = GetTunnelBridgeLength(start, end);
 	uint num = GetTunnelBridgeLength(ti->tile, start) + 1;
 
-	Axis axis = GetBridgeAxis(ti->tile);
 	TileLocationGroup tlg = GetTileLocationGroup(ti->tile);
 
 	RailCatenarySprite offset = (RailCatenarySprite)(axis == Axis::X ? 0 : WIRE_Y_FLAT_BOTH - WIRE_X_FLAT_BOTH);
@@ -556,7 +566,7 @@ void DrawRailCatenary(const TileInfo *ti)
 	switch (GetTileType(ti->tile)) {
 		case TileType::Railway:
 			if (IsRailDepot(ti->tile)) {
-				const SortableSpriteStruct &sss = _rail_catenary_sprite_data_depot[GetRailDepotDirection(ti->tile)];
+				const SortableSpriteStruct &sss = _rail_catenary_sprite_data_depot[DiagDirToView(GetRailDepotDirection(ti->tile))];
 
 				SpriteID wire_base = GetWireBase(ti->tile);
 

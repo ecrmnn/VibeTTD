@@ -12,6 +12,7 @@
 
 #include "core/geometry_type.hpp"
 #include "tile_cmd.h"
+#include "view_rotation.h"
 
 static const uint SNOW_LINE_MONTHS = 12; ///< Number of months in the snow line table.
 static const uint SNOW_LINE_DAYS   = 32; ///< Number of days in each month in the snow line table.
@@ -71,14 +72,15 @@ inline std::tuple<Slope, int> GetFoundationPixelSlope(TileIndex tile)
 }
 
 /**
- * Map 3D world or tile coordinate to equivalent 2D coordinate as used in the viewports and smallmap.
- * @param x X world or tile coordinate (runs in SW direction in the 2D view).
- * @param y Y world or tile coordinate (runs in SE direction in the 2D view).
- * @param z Z world or tile coordinate (runs in N direction in the 2D view).
+ * Map 3D view coordinate to equivalent 2D coordinate as used in the viewports and smallmap.
+ * In contrast to #RemapCoords this does not turn the coordinates to the direction from which the map is shown.
+ * @param x X view coordinate (runs in SW direction in the 2D view).
+ * @param y Y view coordinate (runs in SE direction in the 2D view).
+ * @param z Z world coordinate (runs in N direction in the 2D view).
  * @return Equivalent coordinate in the 2D view.
- * @see RemapCoords2
+ * @see RemapCoords
  */
-inline Point RemapCoords(int x, int y, int z)
+inline Point RemapViewCoords(int x, int y, int z)
 {
 	Point pt;
 	pt.x = (y - x) * 2 * ZOOM_BASE;
@@ -87,28 +89,45 @@ inline Point RemapCoords(int x, int y, int z)
 }
 
 /**
- * Map 3D world or tile coordinate to equivalent 2D coordinate as used in the viewports and smallmap.
- * Same as #RemapCoords, except the Z coordinate is read from the map.
- * @param x X world or tile coordinate (runs in SW direction in the 2D view).
- * @param y Y world or tile coordinate (runs in SE direction in the 2D view).
+ * Map 3D world coordinate to equivalent 2D coordinate as used in the viewports and smallmap.
+ * @param x X world coordinate (runs in SW direction in the 2D view, when north is up).
+ * @param y Y world coordinate (runs in SE direction in the 2D view, when north is up).
+ * @param z Z world coordinate (runs in N direction in the 2D view).
+ * @return Equivalent coordinate in the 2D view.
+ * @see RemapCoords2
+ */
+inline Point RemapCoords(int x, int y, int z)
+{
+	Point view = PointToView(x, y);
+	return RemapViewCoords(view.x, view.y, z);
+}
+
+/**
+ * Map 3D world coordinate to equivalent 2D coordinate as used in the viewports and smallmap.
+ * Same as #RemapCoords, except the Z coordinate is read from the map, and the result is the inverse of #InverseRemapCoords2.
+ * @param x X world coordinate (runs in SW direction in the 2D view, when north is up).
+ * @param y Y world coordinate (runs in SE direction in the 2D view, when north is up).
  * @return Equivalent coordinate in the 2D view.
  * @see RemapCoords
  */
 inline Point RemapCoords2(int x, int y)
 {
-	return RemapCoords(x, y, GetSlopePixelZ(x, y, false));
+	Point view = SubTileToView(x, y);
+	return RemapViewCoords(view.x, view.y, GetSlopePixelZ(x, y, false));
 }
 
+Point RemapTileCoords(TileIndex tile);
+
 /**
- * Map 2D viewport or smallmap coordinate to 3D world or tile coordinate.
+ * Map 2D viewport or smallmap coordinate to 3D view coordinate.
  * Function assumes <tt>z == 0</tt>. For other values of \p z, add \p z to \a y before the call.
  * @param x X coordinate of the 2D coordinate.
  * @param y Y coordinate of the 2D coordinate.
- * @return X and Y components of equivalent world or tile coordinate.
- * @note Inverse of #RemapCoords function. Smaller values may get rounded.
+ * @return X and Y components of equivalent view coordinate.
+ * @note Inverse of #RemapViewCoords function. Smaller values may get rounded.
  * @see InverseRemapCoords2
  */
-inline Point InverseRemapCoords(int x, int y)
+inline Point InverseRemapViewCoords(int x, int y)
 {
 	Point pt = {(y * 2 - x) >> (2 + ZOOM_BASE_SHIFT), (y * 2 + x) >> (2 + ZOOM_BASE_SHIFT)};
 	return pt;

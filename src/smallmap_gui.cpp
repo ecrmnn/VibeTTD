@@ -651,10 +651,11 @@ protected:
 	uint column_width = 0; ///< Width of a column in the #WID_SM_LEGEND widget.
 	uint legend_width = 0; ///< Width of legend 'blob'.
 
-	int32_t scroll_x = 0; ///< Horizontal world coordinate of the base tile left of the top-left corner of the smallmap display.
-	int32_t scroll_y = 0; ///< Vertical world coordinate of the base tile left of the top-left corner of the smallmap display.
+	int32_t scroll_x = 0; ///< Horizontal view coordinate of the base tile left of the top-left corner of the smallmap display.
+	int32_t scroll_y = 0; ///< Vertical view coordinate of the base tile left of the top-left corner of the smallmap display.
 	int32_t subscroll = 0; ///< Number of pixels (0..3) between the right end of the base tile and the pixel at the top-left corner of the smallmap display.
 	int zoom = 0; ///< Zoom level. Bigger number means more zoom-out (further away).
+	ViewRotation rotation = _view_rotation; ///< Rotation of the view to which #scroll_x and #scroll_y belong.
 
 	std::unique_ptr<LinkGraphOverlay> overlay{};
 
@@ -850,7 +851,7 @@ protected:
 	void SetNewScroll(int sx, int sy, int sub)
 	{
 		const NWidgetBase *wi = this->GetWidget<NWidgetBase>(WID_SM_MAP);
-		Point hv = InverseRemapCoords(wi->current_x * ZOOM_BASE * TILE_SIZE / 2, wi->current_y * ZOOM_BASE * TILE_SIZE / 2);
+		Point hv = InverseRemapViewCoords(wi->current_x * ZOOM_BASE * TILE_SIZE / 2, wi->current_y * ZOOM_BASE * TILE_SIZE / 2);
 		hv.x *= this->zoom;
 		hv.y *= this->zoom;
 
@@ -858,16 +859,18 @@ protected:
 			sx = -hv.x;
 			sub = 0;
 		}
-		if (sx > (int)(Map::MaxX() * TILE_SIZE) - hv.x) {
-			sx = Map::MaxX() * TILE_SIZE - hv.x;
+		const int max_x = (IsViewAxisSwapped() ? Map::MaxY() : Map::MaxX()) * TILE_SIZE - hv.x;
+		if (sx > max_x) {
+			sx = max_x;
 			sub = 0;
 		}
 		if (sy < -hv.y) {
 			sy = -hv.y;
 			sub = 0;
 		}
-		if (sy > (int)(Map::MaxY() * TILE_SIZE) - hv.y) {
-			sy = Map::MaxY() * TILE_SIZE - hv.y;
+		const int max_y = (IsViewAxisSwapped() ? Map::MaxX() : Map::MaxY()) * TILE_SIZE - hv.y;
+		if (sy > max_y) {
+			sy = max_y;
 			sub = 0;
 		}
 
@@ -905,8 +908,8 @@ protected:
 	 * Draws one column of tiles of the small map in a certain mode onto the screen buffer, skipping the shifted rows in between.
 	 *
 	 * @param dst Pointer to a part of the screen buffer to write to.
-	 * @param xc The X coordinate of the first tile in the column.
-	 * @param yc The Y coordinate of the first tile in the column
+	 * @param xc The X coordinate of the first tile in the column, in the view.
+	 * @param yc The Y coordinate of the first tile in the column, in the view.
 	 * @param pitch Number of pixels to advance in the screen buffer each time a pixel is written.
 	 * @param reps Number of lines to draw
 	 * @param start_pos Position of first pixel to draw.
@@ -914,28 +917,44 @@ protected:
 	 * @param blitter current blitter
 	 * @note If pixel position is below \c 0, skip drawing.
 	 */
-	void DrawSmallMapColumn(void *dst, uint xc, uint yc, int pitch, int reps, int start_pos, int end_pos, Blitter *blitter) const
+	void DrawSmallMapColumn(void *dst, int xc, int yc, int pitch, int reps, int start_pos, int end_pos, Blitter *blitter) const
 	{
 		void *dst_ptr_abs_end = blitter->MoveTo(_screen.dst_ptr, 0, _screen.height);
 		uint min_xy = _settings_game.construction.freeform_edges ? 1 : 0;
 
 		do {
-			/* Check if the tile (xc,yc) is within the map range */
-			if (xc >= Map::MaxX() || yc >= Map::MaxY()) continue;
+			/* Get the northern tile of the area on the map. */
+			Point corner_a = TileCoordToWorld(xc, yc);
+			Point corner_b = TileCoordToWorld(xc + this->zoom - 1, yc + this->zoom - 1);
+			int x = std::min(corner_a.x, corner_b.x);
+			int y = std::min(corner_a.y, corner_b.y);
+			uint w = this->zoom;
+			uint h = this->zoom;
+
+			/* When the map is turned the area may start outside of the map. */
+			if (_view_rotation != ViewRotation::None) {
+				if (x < 0 && x + static_cast<int>(w) > 0) w += std::exchange(x, 0);
+				if (y < 0 && y + static_cast<int>(h) > 0) h += std::exchange(y, 0);
+			}
+
+			/* Check if the tile (x,y) is within the map range */
+			if (!IsInsideMM(x, 0, Map::MaxX()) || !IsInsideMM(y, 0, Map::MaxY())) continue;
 
 			/* Check if the dst pointer points to a pixel inside the screen buffer */
 			if (dst < _screen.dst_ptr) continue;
 			if (dst >= dst_ptr_abs_end) continue;
 
-			/* Construct tilearea covered by (xc, yc, xc + this->zoom, yc + this->zoom) such that it is within min_xy limits. */
-			TileArea ta;
-			if (min_xy == 1 && (xc == 0 || yc == 0)) {
-				if (this->zoom == 1) continue; // The tile area is empty, don't draw anything.
-
-				ta = TileArea(TileXY(std::max(min_xy, xc), std::max(min_xy, yc)), this->zoom - (xc == 0), this->zoom - (yc == 0));
-			} else {
-				ta = TileArea(TileXY(xc, yc), this->zoom, this->zoom);
+			/* Construct tilearea covered by (x, y, x + w, y + h) such that it is within min_xy limits. */
+			if (min_xy == 1 && x == 0) {
+				x++;
+				w--;
 			}
+			if (min_xy == 1 && y == 0) {
+				y++;
+				h--;
+			}
+			if (w == 0 || h == 0) continue; // The tile area is empty, don't draw anything.
+			TileArea ta(TileXY(x, y), w, h);
 			ta.ClampToMap(); // Clamp to map boundaries (may contain TileType::Void tiles!).
 
 			uint32_t val = this->GetTileColours(ta);
@@ -1133,8 +1152,9 @@ protected:
 	 */
 	Point RemapTile(int tile_x, int tile_y) const
 	{
-		int x_offset = tile_x - this->scroll_x / (int)TILE_SIZE;
-		int y_offset = tile_y - this->scroll_y / (int)TILE_SIZE;
+		Point view = TileCoordToView(tile_x, tile_y);
+		int x_offset = view.x - this->scroll_x / (int)TILE_SIZE;
+		int y_offset = view.y - this->scroll_y / (int)TILE_SIZE;
 
 		if (this->zoom == 1) return SmallmapRemapCoords(x_offset, y_offset);
 
@@ -1180,8 +1200,8 @@ protected:
 
 	/**
 	 * Compute base parameters of the smallmap such that tile (\a tx, \a ty) starts at pixel (\a x, \a y).
-	 * @param tx       Tile x coordinate.
-	 * @param ty       Tile y coordinate.
+	 * @param tx       Tile x coordinate in the view.
+	 * @param ty       Tile y coordinate in the view.
 	 * @param x        Non-negative horizontal position in the display where the tile starts.
 	 * @param y        Non-negative vertical position in the display where the tile starts.
 	 * @param[out] sub Value of #subscroll needed.
@@ -1489,13 +1509,41 @@ public:
 	{
 		const Viewport &vp = *GetMainWindow()->viewport;
 		Point viewport_center = InverseRemapCoords2(vp.virtual_left + vp.virtual_width / 2, vp.virtual_top + vp.virtual_height / 2);
+		this->CenterOnTile(viewport_center.x / (int)TILE_SIZE, viewport_center.y / (int)TILE_SIZE);
+	}
+
+	/**
+	 * Center the small map on a tile.
+	 * @param tile_x X coordinate of the tile.
+	 * @param tile_y Y coordinate of the tile.
+	 */
+	void CenterOnTile(int tile_x, int tile_y)
+	{
+		Point view = TileCoordToView(tile_x, tile_y);
 
 		int sub;
 		const NWidgetBase *wid = this->GetWidget<NWidgetBase>(WID_SM_MAP);
-		Point sxy = this->ComputeScroll(viewport_center.x / (int)TILE_SIZE, viewport_center.y / (int)TILE_SIZE,
-				std::max(0, (int)wid->current_x / 2 - 2), wid->current_y / 2, &sub);
+		Point sxy = this->ComputeScroll(view.x, view.y, std::max(0, (int)wid->current_x / 2 - 2), wid->current_y / 2, &sub);
 		this->SetNewScroll(sxy.x, sxy.y, sub);
 		this->SetDirty();
+	}
+
+	/**
+	 * Show the same part of the map after the view was turned.
+	 */
+	void UpdateRotation()
+	{
+		if (this->rotation == _view_rotation) return;
+
+		int sub;
+		const NWidgetBase *wid = this->GetWidget<NWidgetBase>(WID_SM_MAP);
+		Point center = this->PixelToTile(wid->current_x / 2, wid->current_y / 2, &sub);
+		center.x += this->scroll_x / (int)TILE_SIZE;
+		center.y += this->scroll_y / (int)TILE_SIZE;
+		center = UnrotatePosition(center.x, center.y, Map::MaxX(), Map::MaxY(), this->rotation);
+
+		this->rotation = _view_rotation;
+		this->CenterOnTile(center.x, center.y);
 	}
 
 	/**
@@ -1712,7 +1760,8 @@ public:
 				Window *w = GetMainWindow();
 				int sub;
 				pt = this->PixelToTile(pt.x - wid->pos_x, pt.y - wid->pos_y, &sub);
-				ScrollWindowTo(this->scroll_x + pt.x * TILE_SIZE, this->scroll_y + pt.y * TILE_SIZE, -1, w);
+				pt = SubTileToWorld(this->scroll_x + pt.x * TILE_SIZE, this->scroll_y + pt.y * TILE_SIZE);
+				ScrollWindowTo(pt.x, pt.y, -1, w);
 
 				this->SetDirty();
 				break;
@@ -1823,6 +1872,7 @@ public:
 	 * - data = 0: Displayed industries at the industry chain window have changed.
 	 * - data = 1: Companies have changed.
 	 * - data = 2: Cheat changing the maximum heightlevel has been used, rebuild our heightlevel-to-colour index
+	 * - data = 3: The view has been turned.
 	 * @param gui_scope Whether the call is done from GUI scope. You may not do everything when not in GUI scope. See #InvalidateWindowData() for details.
 	 */
 	void OnInvalidateData(int data = 0, bool gui_scope = true) override
@@ -1847,6 +1897,10 @@ public:
 
 			case 2:
 				this->RebuildColourIndexIfNecessary();
+				break;
+
+			case 3:
+				this->UpdateRotation();
 				break;
 
 			default: NOT_REACHED();

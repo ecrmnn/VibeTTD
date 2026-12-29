@@ -9,6 +9,7 @@
 
 #include "stdafx.h"
 #include "texteff.hpp"
+#include "landscape.h"
 #include "transparency.h"
 #include "viewport_func.h"
 #include "settings_type.h"
@@ -23,6 +24,8 @@ struct TextEffect : public ViewportSign {
 	TextEffectMode mode; ///< Type of text effect.
 	uint8_t duration; ///< How long the text effect should stay, in ticks (applies only when mode == TextEffectMode::Rising)
 	EncodedString msg; ///< Encoded message for text effect.
+	Coord3D<int> pos; ///< World position where the text effect started.
+	int risen; ///< How far the text effect has gone up since then, in viewport coordinates.
 
 	/** Reset the text effect */
 	void Reset()
@@ -32,13 +35,29 @@ struct TextEffect : public ViewportSign {
 		this->mode = TextEffectMode::Invalid;
 	}
 
+	/** Update the position in the viewport and the size of the text. */
+	void UpdateVirtCoord()
+	{
+		Point pt = RemapCoords(this->pos.x, this->pos.y, this->pos.z);
+		this->UpdatePosition(pt.x, pt.y - this->risen, this->msg.GetDecodedString());
+	}
+
 	inline bool IsValid() const { return this->mode != TextEffectMode::Invalid; }
 };
 
 static std::vector<TextEffect> _text_effects; ///< Text effects are stored there
 
-/* Text Effects */
-TextEffectID AddTextEffect(EncodedString &&msg, int center, int y, uint8_t duration, TextEffectMode mode)
+/**
+ * Show a text in the viewports.
+ * @param msg The text to show.
+ * @param x World X position of the text.
+ * @param y World Y position of the text.
+ * @param z World Z position of the text.
+ * @param duration How long to show the text, for #TextEffectMode::Rising.
+ * @param mode How the text behaves.
+ * @return Reference to the text, or #INVALID_TE_ID if it could not be added.
+ */
+TextEffectID AddTextEffect(EncodedString &&msg, int x, int y, int z, uint8_t duration, TextEffectMode mode)
 {
 	if (_game_mode == GameMode::Menu) return INVALID_TE_ID;
 
@@ -55,10 +74,12 @@ TextEffectID AddTextEffect(EncodedString &&msg, int center, int y, uint8_t durat
 	te.msg = std::move(msg);
 	te.duration = duration;
 	te.mode = mode;
+	te.pos = {x, y, z};
+	te.risen = 0;
 
 	/* Make sure we only dirty the new area */
 	te.width_normal = 0;
-	te.UpdatePosition(center, y, te.msg.GetDecodedString());
+	te.UpdateVirtCoord();
 
 	return static_cast<TextEffectID>(it - std::begin(_text_effects));
 }
@@ -70,7 +91,7 @@ void UpdateTextEffect(TextEffectID te_id, EncodedString &&msg)
 	if (msg == te.msg) return;
 	te.msg = std::move(msg);
 
-	te.UpdatePosition(te.center, te.top, te.msg.GetDecodedString());
+	te.UpdateVirtCoord();
 }
 
 void UpdateAllTextEffectVirtCoords()
@@ -78,7 +99,7 @@ void UpdateAllTextEffectVirtCoords()
 	for (auto &te : _text_effects) {
 		if (!te.IsValid()) continue;
 
-		te.UpdatePosition(te.center, te.top, te.msg.GetDecodedString());
+		te.UpdateVirtCoord();
 	}
 }
 
@@ -103,6 +124,7 @@ const IntervalTimer<TimerWindow> move_all_text_effects_interval = {std::chrono::
 		te.MarkDirty(ZoomLevel::TextEffect);
 		te.duration -= count;
 		te.top -= count * ZOOM_BASE;
+		te.risen += count * ZOOM_BASE;
 		te.MarkDirty(ZoomLevel::TextEffect);
 	}
 }};

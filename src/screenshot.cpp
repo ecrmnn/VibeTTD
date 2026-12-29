@@ -229,15 +229,27 @@ static Viewport SetupScreenshotViewport(ScreenshotType t, uint32_t width = 0, ui
 			TileIndex north_tile = _settings_game.construction.freeform_edges ? TileXY(1, 1) : TileXY(0, 0);
 			TileIndex south_tile{Map::Size() - 1};
 
-			/* We need to account for a hill or high building at tile 0,0. */
-			int extra_height_top = TilePixelHeight(north_tile) + 150;
-			/* If there is a hill at the bottom don't create a large black area. */
-			int reclaim_height_bottom = TilePixelHeight(south_tile);
+			/* Get the corners of the map as they are on the screen. */
+			const Point north = PointToView(TileX(north_tile) * TILE_SIZE, TileY(north_tile) * TILE_SIZE);
+			const Point south = PointToView(TileX(south_tile) * TILE_SIZE, TileY(south_tile) * TILE_SIZE);
+			const auto [min_x, max_x] = std::minmax(north.x, south.x);
+			const auto [min_y, max_y] = std::minmax(north.y, south.y);
+			auto get_tile = [](int x, int y) {
+				Point world = UnrotatePosition(x, y, Map::SizeX() * TILE_SIZE, Map::SizeY() * TILE_SIZE, _view_rotation);
+				return TileVirtXY(world.x, world.y);
+			};
+			const TileIndex top_tile = get_tile(min_x, min_y);
+			const TileIndex bottom_tile = get_tile(max_x, max_y);
 
-			vp.virtual_left   = RemapCoords(TileX(south_tile) * TILE_SIZE, TileY(north_tile) * TILE_SIZE, 0).x;
-			vp.virtual_top    = RemapCoords(TileX(north_tile) * TILE_SIZE, TileY(north_tile) * TILE_SIZE, extra_height_top).y;
-			vp.virtual_width  = RemapCoords(TileX(north_tile) * TILE_SIZE, TileY(south_tile) * TILE_SIZE, 0).x                     - vp.virtual_left + 1;
-			vp.virtual_height = RemapCoords(TileX(south_tile) * TILE_SIZE, TileY(south_tile) * TILE_SIZE, reclaim_height_bottom).y - vp.virtual_top  + 1;
+			/* We need to account for a hill or high building at the uppermost tile. */
+			int extra_height_top = TilePixelHeight(top_tile) + 150;
+			/* If there is a hill at the bottom don't create a large black area. */
+			int reclaim_height_bottom = TilePixelHeight(bottom_tile);
+
+			vp.virtual_left   = RemapViewCoords(max_x, min_y, 0).x;
+			vp.virtual_top    = RemapViewCoords(min_x, min_y, extra_height_top).y;
+			vp.virtual_width  = RemapViewCoords(min_x, max_y, 0).x                     - vp.virtual_left + 1;
+			vp.virtual_height = RemapViewCoords(max_x, max_y, reclaim_height_bottom).y - vp.virtual_top  + 1;
 
 			/* Compute pixel coordinates */
 			vp.left = 0;

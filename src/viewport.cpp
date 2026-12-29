@@ -1312,6 +1312,16 @@ static int GetViewportY(Point tile)
 	return (tile.y * (int)(TILE_PIXELS / 2) + tile.x * (int)(TILE_PIXELS / 2) - GetUpperCornerPixelZ(tile)) << ZOOM_BASE_SHIFT;
 }
 
+/** Start a new tile, which has no foundation yet. */
+static void ResetFoundation()
+{
+	_vd.foundation_part = FoundationPart::None;
+	_vd.foundation[FoundationPart::Normal] = -1;
+	_vd.foundation[FoundationPart::Halftile] = -1;
+	_vd.last_foundation_child[FoundationPart::Normal] = LAST_CHILD_NONE;
+	_vd.last_foundation_child[FoundationPart::Halftile] = LAST_CHILD_NONE;
+}
+
 /**
  * Add the landscape to the viewport, i.e. all ground tiles and buildings.
  */
@@ -1418,11 +1428,7 @@ static void ViewportAddLandscape()
 
 			if (tile_visible) {
 				last_row = false;
-				_vd.foundation_part = FoundationPart::None;
-				_vd.foundation[FoundationPart::Normal] = -1;
-				_vd.foundation[FoundationPart::Halftile] = -1;
-				_vd.last_foundation_child[FoundationPart::Normal] = LAST_CHILD_NONE;
-				_vd.last_foundation_child[FoundationPart::Halftile] = LAST_CHILD_NONE;
+				ResetFoundation();
 
 				_tile_type_procs[tile_type]->draw_tile_proc(&_cur_ti);
 				SetSpriteMirroring(false);
@@ -1866,6 +1872,118 @@ static void ViewportDrawBoundingBoxes(const ParentSpriteToSortVector *psd)
 	}
 }
 
+/** Remove all sprites and texts from the viewport drawer. */
+static void ClearViewportDrawer()
+{
+	_vd.string_sprites_to_draw.clear();
+	_vd.tile_sprites_to_draw.clear();
+	_vd.parent_sprites_to_draw.clear();
+	_vd.parent_sprites_to_sort.clear();
+	_vd.child_screen_sprites_to_draw.clear();
+}
+
+/** Draw all sprites on the ground, and then all other ones from the back to the front. */
+static void ViewportDrawAllSprites()
+{
+	if (!_vd.tile_sprites_to_draw.empty()) ViewportDrawTileSprites(&_vd.tile_sprites_to_draw);
+
+	for (auto &psd : _vd.parent_sprites_to_draw) {
+		_vd.parent_sprites_to_sort.push_back(&psd);
+	}
+
+	_vp_sprite_sorter(&_vd.parent_sprites_to_sort);
+	ViewportDrawParentSprites(&_vd.parent_sprites_to_sort, &_vd.child_screen_sprites_to_draw);
+}
+
+/**
+ * Add the sprites of the tiles in a picture to the viewport drawer.
+ * @param tiles The positions of the tiles, as seen on the screen.
+ * @param draw_tile Function to add the sprites of a tile.
+ * @return The area with all sprites, in viewport coordinates.
+ */
+static Rect AddTilePictureSprites(std::span<const TileIndexDiffC> tiles, const TilePictureProc &draw_tile)
+{
+	assert(_vd.tile_sprites_to_draw.empty() && _vd.parent_sprites_to_draw.empty());
+
+	/* Do not leave out any sprite, as the size of the picture is not known yet. */
+	static constexpr int UNLIMITED = 1 << 24;
+	_vd.dpi.left = _vd.dpi.top = -UNLIMITED;
+	_vd.dpi.width = _vd.dpi.height = 2 * UNLIMITED;
+	_vd.combine_sprites = SpriteCombineMode::None;
+	_vd.last_child = LAST_CHILD_NONE;
+
+	for (size_t i = 0; i < tiles.size(); i++) {
+		_cur_ti.x = tiles[i].x * TILE_SIZE;
+		_cur_ti.y = tiles[i].y * TILE_SIZE;
+		_cur_ti.z = 0;
+		_cur_ti.tileh = SLOPE_FLAT;
+		_cur_ti.tile = INVALID_TILE;
+		ResetFoundation();
+		draw_tile(_cur_ti, i);
+		SetSpriteMirroring(false);
+	}
+
+	Rect bounds{INT_MAX, INT_MAX, INT_MIN, INT_MIN};
+	auto add_sprite = [&bounds](SpriteID image, int x, int y) {
+		const Sprite *sprite = GetViewportSprite(image);
+		x += sprite->x_offs;
+		y += sprite->y_offs;
+		bounds.left = std::min(bounds.left, x);
+		bounds.top = std::min(bounds.top, y);
+		bounds.right = std::max(bounds.right, x + sprite->width - 1);
+		bounds.bottom = std::max(bounds.bottom, y + sprite->height - 1);
+	};
+	for (const TileSpriteToDraw &ts : _vd.tile_sprites_to_draw) add_sprite(ts.image, ts.x, ts.y);
+	for (const ParentSpriteToDraw &ps : _vd.parent_sprites_to_draw) {
+		if (ps.image != SPR_EMPTY_BOUNDING_BOX) add_sprite(ps.image, ps.x, ps.y);
+	}
+	return bounds;
+}
+
+/**
+ * Get the size of a picture of some tiles.
+ * @param tiles The positions of the tiles, as seen on the screen.
+ * @param draw_tile Function to add the sprites of a tile.
+ * @param zoom The zoom level of the picture.
+ * @return The size on the screen.
+ */
+Dimension GetTilePictureSize(std::span<const TileIndexDiffC> tiles, const TilePictureProc &draw_tile, ZoomLevel zoom)
+{
+	Rect bounds = AddTilePictureSprites(tiles, draw_tile);
+	ClearViewportDrawer();
+	return {static_cast<uint>(UnScaleByZoom(bounds.Width(), zoom)), static_cast<uint>(UnScaleByZoom(bounds.Height(), zoom))};
+}
+
+/**
+ * Draw a picture of some tiles in a window, that looks the same as those tiles in a viewport.
+ * @param r The area to draw in. The picture is centred in it.
+ * @param tiles The positions of the tiles, as seen on the screen.
+ * @param draw_tile Function to add the sprites of a tile.
+ * @param zoom The zoom level of the picture.
+ */
+void DrawTilePicture(const Rect &r, std::span<const TileIndexDiffC> tiles, const TilePictureProc &draw_tile, ZoomLevel zoom)
+{
+	DrawPixelInfo clipped;
+	if (!FillDrawPixelInfo(&clipped, r)) return;
+
+	Rect bounds = AddTilePictureSprites(tiles, draw_tile);
+
+	/* Convert the area to viewport coordinates. */
+	const int mask = ScaleByZoom(-1, zoom);
+	const int left = CentreBounds(0, r.Width() - 1, UnScaleByZoom(bounds.Width(), zoom));
+	const int top = CentreBounds(0, r.Height() - 1, UnScaleByZoom(bounds.Height(), zoom));
+	_vd.dpi = clipped;
+	_vd.dpi.zoom = zoom;
+	_vd.dpi.left = (bounds.left & mask) + ScaleByZoom(clipped.left - left, zoom);
+	_vd.dpi.top = (bounds.top & mask) + ScaleByZoom(clipped.top - top, zoom);
+	_vd.dpi.width = ScaleByZoom(clipped.width, zoom);
+	_vd.dpi.height = ScaleByZoom(clipped.height, zoom);
+
+	AutoRestoreBackup dpi_backup(_cur_dpi, &_vd.dpi);
+	ViewportDrawAllSprites();
+	ClearViewportDrawer();
+}
+
 /**
  * Draw/colour the blocks that have been redrawn.
  */
@@ -1951,14 +2069,7 @@ void ViewportDoDraw(const Viewport &vp, int left, int top, int right, int bottom
 
 	DrawTextEffects(&_vd.dpi);
 
-	if (!_vd.tile_sprites_to_draw.empty()) ViewportDrawTileSprites(&_vd.tile_sprites_to_draw);
-
-	for (auto &psd : _vd.parent_sprites_to_draw) {
-		_vd.parent_sprites_to_sort.push_back(&psd);
-	}
-
-	_vp_sprite_sorter(&_vd.parent_sprites_to_sort);
-	ViewportDrawParentSprites(&_vd.parent_sprites_to_sort, &_vd.child_screen_sprites_to_draw);
+	ViewportDrawAllSprites();
 
 	if (_draw_bounding_boxes) ViewportDrawBoundingBoxes(&_vd.parent_sprites_to_sort);
 	if (_draw_dirty_blocks) ViewportDrawDirtyBlocks();
@@ -1984,11 +2095,7 @@ void ViewportDoDraw(const Viewport &vp, int left, int top, int right, int bottom
 		ViewportDrawStrings(zoom, &_vd.string_sprites_to_draw);
 	}
 
-	_vd.string_sprites_to_draw.clear();
-	_vd.tile_sprites_to_draw.clear();
-	_vd.parent_sprites_to_draw.clear();
-	_vd.parent_sprites_to_sort.clear();
-	_vd.child_screen_sprites_to_draw.clear();
+	ClearViewportDrawer();
 }
 
 static inline void ViewportDraw(const Viewport &vp, int left, int top, int right, int bottom)

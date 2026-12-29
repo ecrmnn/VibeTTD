@@ -19,6 +19,7 @@
 #include "company_func.h"
 #include "tilehighlight_func.h"
 #include "company_base.h"
+#include "station_func.h"
 #include "station_type.h"
 #include "newgrf_airport.h"
 #include "newgrf_badge_gui.h"
@@ -74,6 +75,18 @@ static uint8_t GetAirportLayoutToBuild(const AirportSpec *as)
 	auto it = std::ranges::find(as->layouts, rotation, &AirportTileLayout::rotation);
 	assert(it != std::end(as->layouts));
 	return static_cast<uint8_t>(std::distance(std::begin(as->layouts), it));
+}
+
+/**
+ * Check whether the picture of an airport has to be made from its tiles.
+ * There are only ready-made pictures of the standard airports for the first layout. NewGRF airports have their own pictures.
+ * @param as The airport to show.
+ * @param layout The layout to show.
+ * @return True iff DrawAirportPicture() must be used.
+ */
+static bool IsAirportPictureMadeFromTiles(const AirportSpec *as, uint8_t layout)
+{
+	return layout != 0 && !as->grf_prop.HasGrfFile();
 }
 
 /**
@@ -378,7 +391,7 @@ public:
 					for (uint8_t layout = 0; layout < static_cast<uint8_t>(as->layouts.size()); layout++) {
 						SpriteID sprite = GetCustomAirportSprite(as, layout);
 						if (sprite != 0) {
-							Dimension d = GetSpriteSize(sprite);
+							Dimension d = IsAirportPictureMadeFromTiles(as, layout) ? GetAirportPictureSize(as->layouts[layout]) : GetSpriteSize(sprite);
 							d.width += WidgetDimensions::scaled.framerect.Horizontal();
 							d.height += WidgetDimensions::scaled.framerect.Vertical();
 							size = maxdim(d, size);
@@ -426,6 +439,13 @@ public:
 			}
 
 			case WID_AP_AIRPORT_SPRITE:
+				if (_selected_airport_index != -1) {
+					const AirportSpec *as = AirportClass::Get(_selected_airport_class)->GetSpec(_selected_airport_index);
+					if (IsAirportPictureMadeFromTiles(as, _selected_airport_layout)) {
+						DrawAirportPicture(r, as->layouts[_selected_airport_layout]);
+						break;
+					}
+				}
 				if (this->preview_sprite != 0) {
 					Dimension d = GetSpriteSize(this->preview_sprite);
 					DrawSprite(this->preview_sprite, GetCompanyPalette(_local_company), CentreBounds(r.left, r.right, d.width), CentreBounds(r.top, r.bottom, d.height));

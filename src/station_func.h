@@ -19,6 +19,8 @@
 #include "linkgraph/linkgraph_type.h"
 #include "view_rotation.h"
 
+struct AirportTileLayout;
+
 void ModifyStationRatingAround(TileIndex tile, Owner owner, int amount, uint radius);
 
 void ShowStationViewWindow(StationID station);
@@ -37,6 +39,8 @@ CargoTypes GetCargoWaitingMask(const Station *st);
 void SetRailStationTileFlags(TileIndex tile, const StationSpec *statspec);
 const DrawTileSprites *GetStationTileLayout(StationType st, uint8_t gfx);
 ViewRotation GetAirportRotationInView(const Station *st);
+Dimension GetAirportPictureSize(const AirportTileLayout &layout);
+void DrawAirportPicture(const Rect &r, const AirportTileLayout &layout);
 void StationPickerDrawSprite(int x, int y, StationType st, RailType railtype, RoadType roadtype, int image);
 
 bool HasStationInUse(StationID station, bool include_company, CompanyID company);

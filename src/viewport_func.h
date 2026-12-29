@@ -55,6 +55,13 @@ void DrawGroundSpriteAt(SpriteID image, PaletteID pal, int32_t x, int32_t y, int
 void AddSortableSpriteToDraw(SpriteID image, PaletteID pal, int x, int y, int z, const SpriteBounds &bounds, bool transparent = false, const SubSprite *sub = nullptr);
 void AddChildSpriteScreen(SpriteID image, PaletteID pal, int x, int y, bool transparent = false, const SubSprite *sub = nullptr, bool scale = true, bool relative = true);
 bool SetSpriteMirroring(bool enable);
+
+/** Function to add the sprites of a tile in a picture, given the position of the tile in the picture and its number. */
+using TilePictureProc = std::function<void(const TileInfo &ti, size_t index)>;
+
+Dimension GetTilePictureSize(std::span<const TileIndexDiffC> tiles, const TilePictureProc &draw_tile, ZoomLevel zoom);
+void DrawTilePicture(const Rect &r, std::span<const TileIndexDiffC> tiles, const TilePictureProc &draw_tile, ZoomLevel zoom);
+
 std::string *ViewportAddString(const DrawPixelInfo *dpi, const ViewportSign *sign, ViewportStringFlags flags, Colours colour);
 
 inline void AddSortableSpriteToDraw(SpriteID image, PaletteID pal, const Coord3D<int32_t> &world, const SpriteBounds &bounds, bool transparent = false, const SubSprite *sub = nullptr)

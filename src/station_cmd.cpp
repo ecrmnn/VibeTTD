@@ -54,6 +54,8 @@
 #include "core/random_func.hpp"
 #include "core/container_func.hpp"
 #include "company_base.h"
+#include "zoom_func.h"
+
 #include "table/airporttile_ids.h"
 #include "newgrf_airporttiles.h"
 #include "order_backup.h"
@@ -3478,6 +3480,99 @@ static void DrawAirfieldHangarRearWall(PaletteID palette, ViewRotation rotation)
 	}
 }
 
+/**
+ * Get the sprites of an airport tile that looks different in each step of its animation.
+ * @param gfx The graphics of the tile.
+ * @param frame The step of the animation.
+ * @return The sprites, or \c nullptr if the tile always looks the same.
+ */
+static const DrawTileSprites *GetAnimatedAirportTileLayout(StationGfx gfx, uint8_t frame)
+{
+	switch (gfx) {
+		case APT_RADAR_GRASS_FENCE_SW:
+			return &_station_display_datas_airport_radar_grass_fence_sw[frame];
+		case APT_GRASS_FENCE_NE_FLAG:
+			return &_station_display_datas_airport_flag_grass_fence_ne[frame];
+		case APT_RADAR_FENCE_SW:
+			return &_station_display_datas_airport_radar_fence_sw[frame];
+		case APT_RADAR_FENCE_NE:
+			return &_station_display_datas_airport_radar_fence_ne[frame];
+		case APT_GRASS_FENCE_NE_FLAG_2:
+			return &_station_display_datas_airport_flag_grass_fence_ne_2[frame];
+		default:
+			return nullptr;
+	}
+}
+
+/**
+ * Draw a tile in a picture of a standard airport. Transparency settings are ignored.
+ * @param ti The position of the tile in the picture.
+ * @param gfx The graphics of the tile.
+ * @param rotation The rotation to draw the graphics with.
+ */
+static void DrawAirportPictureTile(const TileInfo &ti, StationGfx gfx, ViewRotation rotation)
+{
+	const PaletteID palette = GetCompanyPalette(_local_company);
+	const DrawTileSprites *t = GetAnimatedAirportTileLayout(gfx, 0);
+	gfx = GetAirportGfxInView(gfx, rotation);
+	if (t == nullptr) t = GetStationTileLayout(StationType::Airport, gfx);
+
+	const AirportTileView view = GetAirportTileView(*t, rotation);
+	const PalSpriteID &ground = view.layout.ground;
+	SetSpriteMirroring(view.mirror_ground && IsViewAxisSwapped(rotation));
+	DrawGroundSprite(ground.sprite, GroundSpritePaletteTransform(ground.sprite, ground.pal, palette));
+
+	SetSpriteMirroring(view.mirror_building && IsViewAxisSwapped(rotation));
+	DrawRailTileSeq(&ti, &view.layout, TransparencyOption::Invalid, 0, 0, palette);
+	if (gfx == APT_SMALL_DEPOT_SE && IsAxisReversedInView(Axis::Y, rotation)) DrawAirfieldHangarRearWall(palette, rotation);
+}
+
+/** Everything that is needed to draw a picture of an airport. */
+struct AirportPicture {
+	std::vector<TileIndexDiffC> tiles{}; ///< Positions of the tiles.
+	TilePictureProc draw_tile{}; ///< Function to draw a tile.
+	ZoomLevel zoom = _gui_zoom; ///< Zoom level of the picture.
+
+	/**
+	 * Prepare a picture of an airport.
+	 * @param layout The layout of the airport. It must exist as long as the picture does.
+	 */
+	AirportPicture(const AirportTileLayout &layout)
+	{
+		for (const AirportTileTable &tile : layout.tiles) this->tiles.push_back(tile.ti);
+		this->draw_tile = [&layout](const TileInfo &ti, size_t index) {
+			DrawAirportPictureTile(ti, layout.tiles[index].gfx, static_cast<ViewRotation>(DirToDiagDir(layout.rotation)));
+		};
+
+		/* Large airports are shown smaller. This gives the same scales as those of the ready-made pictures. */
+		static constexpr int MAX_WIDTH = 240;
+		const int width = GetTilePictureSize(this->tiles, this->draw_tile, ZoomLevel::Min).width;
+		while (this->zoom < _settings_client.gui.zoom_max && UnScaleByZoom(width, this->zoom) > ScaleSpriteTrad(MAX_WIDTH)) this->zoom++;
+	}
+};
+
+/**
+ * Get the size of the picture of a standard airport.
+ * @param layout The layout of the airport.
+ * @return The size on the screen.
+ */
+Dimension GetAirportPictureSize(const AirportTileLayout &layout)
+{
+	const AirportPicture picture(layout);
+	return GetTilePictureSize(picture.tiles, picture.draw_tile, picture.zoom);
+}
+
+/**
+ * Draw a picture of a standard airport, made from its tiles.
+ * @param r The area to draw in. The picture is centred in it.
+ * @param layout The layout of the airport.
+ */
+void DrawAirportPicture(const Rect &r, const AirportTileLayout &layout)
+{
+	const AirportPicture picture(layout);
+	DrawTilePicture(r, picture.tiles, picture.draw_tile, picture.zoom);
+}
+
 /** @copydoc DrawTileProc */
 static void DrawTile_Station(TileInfo *ti)
 {
@@ -3549,23 +3644,8 @@ static void DrawTile_Station(TileInfo *ti)
 			assert(ats->grf_prop.subst_id != INVALID_AIRPORTTILE);
 			gfx = ats->grf_prop.subst_id;
 		}
-		switch (gfx) {
-			case APT_RADAR_GRASS_FENCE_SW:
-				t = &_station_display_datas_airport_radar_grass_fence_sw[GetAnimationFrame(ti->tile)];
-				break;
-			case APT_GRASS_FENCE_NE_FLAG:
-				t = &_station_display_datas_airport_flag_grass_fence_ne[GetAnimationFrame(ti->tile)];
-				break;
-			case APT_RADAR_FENCE_SW:
-				t = &_station_display_datas_airport_radar_fence_sw[GetAnimationFrame(ti->tile)];
-				break;
-			case APT_RADAR_FENCE_NE:
-				t = &_station_display_datas_airport_radar_fence_ne[GetAnimationFrame(ti->tile)];
-				break;
-			case APT_GRASS_FENCE_NE_FLAG_2:
-				t = &_station_display_datas_airport_flag_grass_fence_ne_2[GetAnimationFrame(ti->tile)];
-				break;
-		}
+		t = GetAnimatedAirportTileLayout(gfx, GetAnimationFrame(ti->tile));
+
 	}
 
 	Owner owner = GetTileOwner(ti->tile);

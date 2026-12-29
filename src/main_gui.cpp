@@ -554,13 +554,25 @@ bool IsQuitKey(uint16_t keycode)
  */
 bool IsFullscreenKey(uint16_t keycode)
 {
-	if (IsCapturingHotkey()) return false;
+	if (IsCapturingHotkey() || IsCapturedKey(keycode)) return false;
 
 	/* Do not get in the way of typing in an edit box. */
 	bool is_text = (keycode & (WKC_CTRL | WKC_ALT | WKC_META)) == 0 && !IsInsideMM(GB(keycode, 0, 8), WKC_F1, WKC_F12 + 1);
 	if (is_text && EditBoxInGlobalFocus()) return false;
 
 	return MainWindow::hotkeys.CheckMatch(keycode) == GHK_FULLSCREEN;
+}
+
+/**
+ * Is this the hotkey for 'toggle fullscreen'? Its keys take precedence over all other hotkeys, see #IsFullscreenKey.
+ * @param hotkey The hotkey to check.
+ * @return True iff the hotkey toggles fullscreen.
+ */
+bool IsFullscreenHotkey(const Hotkey &hotkey)
+{
+	auto hotkeys = MainWindow::hotkeys.GetHotkeys();
+	auto it = std::ranges::find(hotkeys, GHK_FULLSCREEN, &Hotkey::num);
+	return it != std::end(hotkeys) && &*it == &hotkey;
 }
 
 

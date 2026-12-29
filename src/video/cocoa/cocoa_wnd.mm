@@ -865,10 +865,11 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
  * @param keycode The raw keycode of the key press.
  * @param unicode The unicode character of the key press.
  * @param down Whether pressing or releasing the key.
+ * @param repeat Whether the key was already down, and is only repeated by the system.
  * @param modifiers Flags to denote other (special) keys that might have been pressed.
  * @return Whether event should be interpreted.
  */
-- (BOOL)internalHandleKeycode:(unsigned short)keycode unicode:(char32_t)unicode pressed:(BOOL)down modifiers:(NSUInteger)modifiers
+- (BOOL)internalHandleKeycode:(unsigned short)keycode unicode:(char32_t)unicode pressed:(BOOL)down repeat:(BOOL)repeat modifiers:(NSUInteger)modifiers
 {
 	switch (keycode) {
 		case QZ_TAB:
@@ -904,7 +905,7 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
 		uint32_t command_key = (pressed_key & ~WKC_CTRL) | WKC_META;
 		if (IsFullscreenKey(pressed_key) || ((modifiers & NSEventModifierFlagCommand) && IsFullscreenKey(command_key))) {
 			MarkKeyUsed(pressed_key);
-			VideoDriver::GetInstance()->ToggleFullscreen(!_fullscreen);
+			if (!repeat) VideoDriver::GetInstance()->ToggleFullscreen(!_fullscreen);
 			return NO;
 		}
 
@@ -959,13 +960,13 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
 	if (unicode_str.empty()) unicode_str.push_back(0);
 
 	if (EditBoxInGlobalFocus()) {
-		if ([ self internalHandleKeycode:event.keyCode unicode:unicode_str[0] pressed:YES modifiers:event.modifierFlags ]) {
+		if ([ self internalHandleKeycode:event.keyCode unicode:unicode_str[0] pressed:YES repeat:event.isARepeat modifiers:event.modifierFlags ]) {
 			[ self interpretKeyEvents:[ NSArray arrayWithObject:event ] ];
 		}
 	} else {
-		[ self internalHandleKeycode:event.keyCode unicode:unicode_str[0] pressed:YES modifiers:event.modifierFlags ];
+		[ self internalHandleKeycode:event.keyCode unicode:unicode_str[0] pressed:YES repeat:event.isARepeat modifiers:event.modifierFlags ];
 		for (size_t i = 1; i < unicode_str.size(); i++) {
-			[ self internalHandleKeycode:0 unicode:unicode_str[i] pressed:YES modifiers:event.modifierFlags ];
+			[ self internalHandleKeycode:0 unicode:unicode_str[i] pressed:YES repeat:event.isARepeat modifiers:event.modifierFlags ];
 		}
 	}
 }
@@ -993,7 +994,7 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
 	std::vector<char32_t> unicode_str = NSStringToUTF32([ event characters ]);
 	if (unicode_str.empty()) unicode_str.push_back(0);
 
-	[ self internalHandleKeycode:event.keyCode unicode:unicode_str[0] pressed:NO modifiers:event.modifierFlags ];
+	[ self internalHandleKeycode:event.keyCode unicode:unicode_str[0] pressed:NO repeat:NO modifiers:event.modifierFlags ];
 }
 
 /**
@@ -1018,9 +1019,9 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
 		newMask     = newMods & bit;
 
 		if (currentMask && currentMask != newMask) { // modifier up event
-			[ self internalHandleKeycode:mapping[i] unicode:0 pressed:NO modifiers:newMods ];
+			[ self internalHandleKeycode:mapping[i] unicode:0 pressed:NO repeat:NO modifiers:newMods ];
 		} else if (newMask && currentMask != newMask) { // modifier down event
-			[ self internalHandleKeycode:mapping[i] unicode:0 pressed:YES modifiers:newMods ];
+			[ self internalHandleKeycode:mapping[i] unicode:0 pressed:YES repeat:NO modifiers:newMods ];
 		}
 	}
 

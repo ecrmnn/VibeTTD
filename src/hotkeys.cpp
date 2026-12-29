@@ -459,16 +459,18 @@ std::span<HotkeyList * const> GetHotkeyLists()
 }
 
 /**
- * Can one key press be meant for hotkeys from both lists?
+ * Can one key press be meant for both hotkeys?
  * Hotkeys of windows intentionally take precedence over other hotkeys while their window is open, so that does not count.
- * @param list_a The first list.
- * @param keycode_a The keycode as bound in the first list.
- * @param list_b The second list.
- * @param keycode_b The keycode as bound in the second list.
+ * @param a The first hotkey.
+ * @param keycode_a The keycode as bound to the first hotkey.
+ * @param b The second hotkey.
+ * @param keycode_b The keycode as bound to the second hotkey.
  * @return True iff the keycodes would get in each other's way.
  */
-static bool CanHotkeysConflict(const HotkeyList &list_a, uint16_t keycode_a, const HotkeyList &list_b, uint16_t keycode_b)
+static bool CanHotkeysConflict(const HotkeyReference &a, uint16_t keycode_a, const HotkeyReference &b, uint16_t keycode_b)
 {
+	const HotkeyList &list_a = *a.list;
+	const HotkeyList &list_b = *b.list;
 	bool is_held_down = list_a.flags.Test(HotkeyListFlag::HeldDown) || list_b.flags.Test(HotkeyListFlag::HeldDown);
 
 	uint16_t ignored = WKC_GLOBAL_HOTKEY;
@@ -481,6 +483,9 @@ static bool CanHotkeysConflict(const HotkeyList &list_a, uint16_t keycode_a, con
 
 	/* Windows do not take precedence over held down keys; both happen. */
 	if (is_held_down) return true;
+
+	/* Video drivers handle the keys for fullscreen before any window gets to see them. */
+	if (IsFullscreenHotkey(*a.hotkey) || IsFullscreenHotkey(*b.hotkey)) return true;
 
 	auto is_always_active = [](const HotkeyList &list, uint16_t keycode) {
 		return list.flags.Test(HotkeyListFlag::AlwaysActive) || (list.global_hotkey_handler != nullptr && (keycode & WKC_GLOBAL_HOTKEY) != 0);
@@ -501,7 +506,7 @@ std::vector<HotkeyReference> FindConflictingHotkeys(const HotkeyList &list, cons
 	for (const HotkeyList *other_list : *_hotkey_lists) {
 		for (const Hotkey &other : other_list->GetHotkeys()) {
 			if (&other == &hotkey) continue;
-			if (std::ranges::any_of(other.keycodes, [&](uint16_t other_keycode) { return CanHotkeysConflict(list, keycode, *other_list, other_keycode); })) {
+			if (std::ranges::any_of(other.keycodes, [&](uint16_t other_keycode) { return CanHotkeysConflict({&list, &hotkey}, keycode, {other_list, &other}, other_keycode); })) {
 				conflicts.emplace_back(other_list, &other);
 			}
 		}
@@ -522,7 +527,7 @@ std::vector<HotkeyReference> UnbindConflictingHotkeys(const HotkeyList &list, co
 	for (HotkeyList *other_list : *_hotkey_lists) {
 		for (Hotkey &other : other_list->GetHotkeys()) {
 			if (&other == &hotkey) continue;
-			if (std::erase_if(other.keycodes, [&](uint16_t other_keycode) { return CanHotkeysConflict(list, keycode, *other_list, other_keycode); }) > 0) {
+			if (std::erase_if(other.keycodes, [&](uint16_t other_keycode) { return CanHotkeysConflict({&list, &hotkey}, keycode, {other_list, &other}, other_keycode); }) > 0) {
 				unbound.emplace_back(other_list, &other);
 			}
 		}
@@ -545,7 +550,7 @@ bool IsHotkeyHeld(HeldHotkey hotkey)
 
 	return std::ranges::any_of(it->keycodes, [](uint16_t keycode) {
 		uint8_t key = GB(keycode, 0, 8);
-		if (key == _captured_key || _used_keys.contains(key)) return false;
+		if (IsCapturedKey(key) || _used_keys.contains(key)) return false;
 		/* When typing in an edit box the keys are text, except for tab. */
 		if (key != WKC_TAB && EditBoxInGlobalFocus()) return false;
 		return VideoDriver::GetInstance()->IsKeyDown(key);
@@ -618,18 +623,28 @@ bool IsCapturingHotkey()
 }
 
 /**
+ * Check whether a key is the last one that was captured, and is still held down since.
+ * The operating system repeats keys that are held down. Those should not immediately trigger what the key just got bound to.
+ * @param keycode The pressed key, including modifiers.
+ * @return True iff the key press should be ignored.
+ */
+bool IsCapturedKey(uint16_t keycode)
+{
+	uint8_t key = GB(keycode, 0, 8);
+	return key != WKC_NONE && key == _captured_key;
+}
+
+/**
  * Give a key press to whoever is waiting for it.
  * @param keycode The pressed key, including modifiers.
  * @return True iff the key press should not be handled any further.
  */
 bool HandleHotkeyCapture(uint16_t keycode)
 {
-	uint8_t key = GB(keycode, 0, 8);
-
-	/* The operating system repeats keys that are held down. Do not immediately trigger what the key just got bound to. */
-	if (!IsCapturingHotkey()) return key != WKC_NONE && key == _captured_key;
+	if (!IsCapturingHotkey()) return IsCapturedKey(keycode);
 
 	/* Just a modifier, or a key we do not know. Wait for a key that can be bound. */
+	uint8_t key = GB(keycode, 0, 8);
 	if (key == WKC_NONE) return true;
 
 	_captured_key = key;

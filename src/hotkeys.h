@@ -118,6 +118,7 @@ struct HotkeyReference {
 
 bool IsQuitKey(uint16_t keycode);
 bool IsFullscreenKey(uint16_t keycode);
+bool IsFullscreenHotkey(const Hotkey &hotkey);
 
 void LoadHotkeysFromConfig();
 void SaveHotkeysToConfig();
@@ -143,6 +144,7 @@ void CancelHotkeyCapture(uint number);
 uint GetHotkeyCaptureNumber();
 bool IsCapturingHotkey();
 bool HandleHotkeyCapture(uint16_t keycode);
+bool IsCapturedKey(uint16_t keycode);
 
 static constexpr int SPECIAL_HOTKEY_BIT = 30; ///< Bit which denotes that hotkey isn't bound to UI button.
 

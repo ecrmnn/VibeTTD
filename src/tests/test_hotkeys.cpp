@@ -158,6 +158,14 @@ TEST_CASE("Hotkeys - conflicts")
 	CHECK(conflicts_with(held, scroll_left, 'A', autorail));
 	CHECK(FindConflictingHotkeys(held, scroll_left, 'Q').size() == FindConflictingHotkeys(held, scroll_left, 'Q' | WKC_SHIFT).size());
 	CHECK(!conflicts_with(held, scroll_left, 'Q', quit));
+
+	/* Fullscreen is handled before windows get to see the key, so there an open window does not take precedence. */
+	Hotkey &fullscreen = GetHotkey(global, "fullscreen");
+	fullscreen.keycodes = {'C'};
+	CHECK(conflicts_with(rail, convert, 'C', fullscreen));
+	CHECK(conflicts_with(global, fullscreen, 'C', convert));
+	CHECK(!conflicts_with(rail, convert, 'C' | WKC_SHIFT, fullscreen));
+	fullscreen.ResetToDefault();
 }
 
 TEST_CASE("Hotkeys - unbinding conflicts")
@@ -209,6 +217,21 @@ TEST_CASE("Hotkeys - capture")
 	StopHotkeyCapture();
 	CHECK(!HandleHotkeyCapture('B'));
 	CHECK(captured.size() == 1);
+}
+
+TEST_CASE("Hotkeys - holding the key just bound to fullscreen does not trigger it")
+{
+	Hotkey &fullscreen = GetHotkey(GetList(STR_HOTKEYS_GLOBAL), "fullscreen");
+	fullscreen.keycodes = {WKC_F10, WKC_F11};
+	CHECK(IsFullscreenKey(WKC_F11));
+
+	StartHotkeyCapture([](std::optional<uint16_t>) {});
+	CHECK(!IsFullscreenKey(WKC_F11));
+	CHECK(HandleHotkeyCapture(WKC_F11));
+	CHECK(!IsFullscreenKey(WKC_F11));
+	CHECK(IsFullscreenKey(WKC_F10));
+
+	fullscreen.ResetToDefault();
 }
 
 TEST_CASE("Hotkeys - cancelling capture")

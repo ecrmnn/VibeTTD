@@ -13,6 +13,7 @@
 #include "newgrf_badge.h"
 #include "newgrf_spritegroup.h"
 #include "station_base.h"
+#include "station_func.h"
 #include "water.h"
 #include "landscape.h"
 #include "company_base.h"
@@ -276,7 +277,7 @@ bool DrawNewAirportTile(TileInfo *ti, Station *st, const AirportTileSpec *airts)
 
 	auto processor = group->ProcessRegisters(object, nullptr);
 	auto dts = processor.GetLayout();
-	SetSpriteMirroring(true);
+	SetSpriteMirroring(IsViewAxisSwapped(GetAirportRotationInView(st)));
 	AirportDrawTileLayout(ti, dts, Company::Get(st->owner)->colour);
 	return true;
 }

@@ -450,7 +450,7 @@ void DrawIndustryTile(TileInfo *ti)
 	/* DrawFoundation() modifies ti->z and ti->tileh */
 	if (ti->tileh != SLOPE_FLAT) DrawFoundation(ti, Foundation::Leveled);
 
-	SetSpriteMirroring(true);
+	SetSpriteMirroring(IsViewAxisSwapped());
 
 	/* If the ground sprite is the default flat water sprite, draw also canal/river borders.
 	 * Do not do this if the tile's WaterClass is 'land'. */

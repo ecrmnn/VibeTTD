@@ -86,6 +86,8 @@ struct AirportSpec : NewGRFSpecBase<AirportClassID> {
 	bool IsAvailable() const;
 	bool IsWithinMapBounds(uint8_t table, TileIndex index) const;
 
+	void AddRotatedLayouts();
+
 	static void ResetAirports();
 
 	/**

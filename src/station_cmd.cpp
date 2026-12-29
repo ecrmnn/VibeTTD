@@ -3300,13 +3300,27 @@ struct AirportTileView {
 };
 
 /**
- * Get the airport tile whose graphics are shown in the current rotation, for things that consist of several tiles.
+ * Get the rotation to draw the graphics of an airport with.
+ * The standard airports can be built in all directions, but they only have graphics for one. So these are turned by both the
+ * rotation of the airport and the one of the view. The layouts of NewGRF airports already have the graphics for their direction.
+ * @param st The station with the airport.
+ * @return The rotation of the graphics.
+ */
+ViewRotation GetAirportRotationInView(const Station *st)
+{
+	if (st->airport.GetSpec()->grf_prop.HasGrfFile()) return _view_rotation;
+	return CombineViewRotations(static_cast<ViewRotation>(DirToDiagDir(st->airport.rotation)), _view_rotation);
+}
+
+/**
+ * Get the airport tile whose graphics are shown in a rotation, for things that consist of several tiles.
  * @param gfx The airport tile.
+ * @param rotation The rotation of the graphics.
  * @return The airport tile at the other end if the row runs the other way on the screen, otherwise the same tile.
  */
-static StationGfx GetAirportGfxInView(StationGfx gfx)
+static StationGfx GetAirportGfxInView(StationGfx gfx, ViewRotation rotation)
 {
-	if (!IsAxisReversedInView(Axis::X)) return gfx;
+	if (!IsAxisReversedInView(Axis::X, rotation)) return gfx;
 
 	switch (gfx) {
 		case APT_SMALL_BUILDING_1: return APT_SMALL_BUILDING_3;
@@ -3318,11 +3332,12 @@ static StationGfx GetAirportGfxInView(StationGfx gfx)
 }
 
 /**
- * Get the ground sprite for a taxiway in the current rotation.
+ * Get the ground sprite for a taxiway in a rotation.
  * @param sprite The ground sprite for when north is up.
+ * @param rotation The rotation of the graphics.
  * @return The sprite to draw without mirroring, or \c std::nullopt when the sprite does not exist for other sides.
  */
-static std::optional<SpriteID> GetAirportTaxiwayInView(SpriteID sprite)
+static std::optional<SpriteID> GetAirportTaxiwayInView(SpriteID sprite, ViewRotation rotation)
 {
 	/* Taxiways run straight across the screen, so they pass or cross each other at the corners of the tiles. */
 	static constexpr EnumIndexArray<SpriteID, Corner, Corner::End> passing = {
@@ -3333,21 +3348,22 @@ static std::optional<SpriteID> GetAirportTaxiwayInView(SpriteID sprite)
 	};
 
 	for (Corner corner : {Corner::W, Corner::S, Corner::E, Corner::N}) {
-		if (sprite == passing[corner]) return passing[CornerToView(corner)];
-		if (sprite == crossing[corner]) return crossing[CornerToView(corner)];
+		if (sprite == passing[corner]) return passing[CornerToView(corner, rotation)];
+		if (sprite == crossing[corner]) return crossing[CornerToView(corner, rotation)];
 	}
-	if (sprite == SPR_AIRPORT_TAXIWAY_EW_CTR) return IsViewAxisSwapped() ? SPR_AIRPORT_TAXIWAY_NS_CTR : sprite;
+	if (sprite == SPR_AIRPORT_TAXIWAY_EW_CTR) return IsViewAxisSwapped(rotation) ? SPR_AIRPORT_TAXIWAY_NS_CTR : sprite;
 	return std::nullopt;
 }
 
 /**
- * Get the graphics of an airport tile for the current rotation.
+ * Get the graphics of an airport tile for a rotation.
  * Fences move to the edge where they belong, and hangars, jetways and taxiways are turned.
  * Other buildings only have graphics for one side, those are not turned but at most mirrored.
  * @param layout The layout for when north is up.
+ * @param rotation The rotation of the graphics.
  * @return The graphics to draw.
  */
-static AirportTileView GetAirportTileView(const DrawTileSprites &layout)
+static AirportTileView GetAirportTileView(const DrawTileSprites &layout, ViewRotation rotation)
 {
 	/* The hangars of the default airports all face south-east. */
 	static const EnumIndexArray<std::span<const DrawTileSeqStruct>, DiagDirection, DiagDirection::End> hangars = {
@@ -3356,7 +3372,7 @@ static AirportTileView GetAirportTileView(const DrawTileSprites &layout)
 
 	AirportTileView view;
 	view.layout.ground = layout.ground;
-	if (auto taxiway = GetAirportTaxiwayInView(layout.ground.sprite); taxiway.has_value()) {
+	if (auto taxiway = GetAirportTaxiwayInView(layout.ground.sprite, rotation); taxiway.has_value()) {
 		view.layout.ground.sprite = *taxiway;
 		view.mirror_ground = false;
 	}
@@ -3364,7 +3380,7 @@ static AirportTileView GetAirportTileView(const DrawTileSprites &layout)
 	for (DrawTileSeqStruct dtss : layout.GetSequence()) {
 		switch (GB(dtss.image.sprite, 0, SPRITE_WIDTH)) {
 			case SPR_AIRPORT_HANGAR_FRONT: {
-				view.layout.seq = hangars[DiagDirToView(DiagDirection::SE)];
+				view.layout.seq = hangars[DiagDirToView(DiagDirection::SE, rotation)];
 				view.mirror_building = false;
 				return view;
 			}
@@ -3373,7 +3389,7 @@ static AirportTileView GetAirportTileView(const DrawTileSprites &layout)
 			case SPR_AIRPORT_FENCE_Y: {
 				/* A fence along the X axis is at one of the edges in Y direction, and the other way around. */
 				bool along_x = GB(dtss.image.sprite, 0, SPRITE_WIDTH) == SPR_AIRPORT_FENCE_X;
-				if (!IsAxisReversedInView(along_x ? Axis::Y : Axis::X)) break;
+				if (!IsAxisReversedInView(along_x ? Axis::Y : Axis::X, rotation)) break;
 
 				if (dtss.IsParentSprite()) {
 					int8_t &offset = along_x ? dtss.origin.y : dtss.origin.x;
@@ -3388,23 +3404,23 @@ static AirportTileView GetAirportTileView(const DrawTileSprites &layout)
 			}
 
 			case SPR_AIRPORT_JETWAY_1: // Connected to the terminal in the south-east.
-				if (IsAxisReversedInView(Axis::Y)) dtss = _station_display_jetway_3[0];
+				if (IsAxisReversedInView(Axis::Y, rotation)) dtss = _station_display_jetway_3[0];
 				break;
 
 			case SPR_AIRPORT_JETWAY_3: // Connected to the terminal in the north-west.
-				if (IsAxisReversedInView(Axis::Y)) dtss = _station_display_jetway_1[0];
+				if (IsAxisReversedInView(Axis::Y, rotation)) dtss = _station_display_jetway_1[0];
 				break;
 
 			case SPR_AIRPORT_JETWAY_2: // Connected to the terminal in the north-east, there is none for the south-west.
-				if (IsAxisReversedInView(Axis::X)) continue;
+				if (IsAxisReversedInView(Axis::X, rotation)) continue;
 				break;
 
 			case SPR_GRASS_LEFT: // Connected to the grass in the north-west.
-				if (IsAxisReversedInView(Axis::Y)) dtss = _station_display_grass_east[0];
+				if (IsAxisReversedInView(Axis::Y, rotation)) dtss = _station_display_grass_east[0];
 				break;
 
 			case SPR_GRASS_RIGHT: // Connected to the grass in the south-east.
-				if (IsAxisReversedInView(Axis::Y)) dtss = _station_display_grass_west[0];
+				if (IsAxisReversedInView(Axis::Y, rotation)) dtss = _station_display_grass_west[0];
 				break;
 		}
 		view.seq.push_back(dtss);
@@ -3427,6 +3443,7 @@ static void DrawTile_Station(TileInfo *ti)
 	SpriteLayoutProcessor processor; // owns heap, borrowed by tmp_layout and t
 	DrawTileSpriteSpan tmp_layout;
 	AirportTileView airport_view; // owns the sprites of t for airports
+	ViewRotation airport_rotation = ViewRotation::None;
 	const DrawTileSprites *t = nullptr;
 	int32_t total_offset;
 	const RailTypeInfo *rti = nullptr;
@@ -3513,7 +3530,10 @@ static void DrawTile_Station(TileInfo *ti)
 		palette = PALETTE_TO_GREY;
 	}
 
-	if (IsAirport(ti->tile)) gfx = GetAirportGfxInView(gfx);
+	if (IsAirport(ti->tile)) {
+		airport_rotation = GetAirportRotationInView(Station::GetByTile(ti->tile));
+		gfx = GetAirportGfxInView(gfx, airport_rotation);
+	}
 	if (layout == nullptr && t == nullptr) t = GetStationTileLayout(GetStationType(ti->tile), gfx);
 
 	/* don't show foundation for docks */
@@ -3525,10 +3545,10 @@ static void DrawTile_Station(TileInfo *ti)
 
 	bool draw_ground = false;
 
-	if (IsAirport(ti->tile) && _view_rotation != ViewRotation::None) {
-		airport_view = GetAirportTileView(*t);
+	if (airport_rotation != ViewRotation::None) {
+		airport_view = GetAirportTileView(*t, airport_rotation);
 		t = &airport_view.layout;
-		SetSpriteMirroring(airport_view.mirror_ground);
+		SetSpriteMirroring(airport_view.mirror_ground && IsViewAxisSwapped(airport_rotation));
 	}
 
 	if (IsBuoy(ti->tile)) {
@@ -3608,7 +3628,7 @@ static void DrawTile_Station(TileInfo *ti)
 		}
 	}
 
-	if (IsAirport(ti->tile)) SetSpriteMirroring(airport_view.mirror_building);
+	if (IsAirport(ti->tile)) SetSpriteMirroring(airport_view.mirror_building && IsViewAxisSwapped(airport_rotation));
 
 	if (HasStationRail(ti->tile) && HasRailCatenaryDrawn(GetRailType(ti->tile))) DrawRailCatenary(ti);
 

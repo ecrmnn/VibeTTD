@@ -476,7 +476,7 @@ static void DrawTile_Object(TileInfo *ti)
 
 	const TileIndex part = GetObjectTileInView(ti->tile); // The part of the object to show here.
 	/* The graphics only exist for one side. */
-	SetSpriteMirroring(true);
+	SetSpriteMirroring(IsViewAxisSwapped());
 
 	if (type < NEW_OBJECT_OFFSET) {
 		const DrawTileSprites *dts = nullptr;
@@ -502,7 +502,7 @@ static void DrawTile_Object(TileInfo *ti)
 				case SPR_FLAT_GRASS_TILE:         DrawClearLandTile(ti, 3); break;
 				default: DrawGroundSprite(dts->ground.sprite, palette);     break;
 			}
-			SetSpriteMirroring(true);
+			SetSpriteMirroring(IsViewAxisSwapped());
 		} else {
 			DrawGroundSprite(dts->ground.sprite, palette);
 		}

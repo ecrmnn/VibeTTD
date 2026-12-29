@@ -535,7 +535,7 @@ void DrawNewHouseTile(TileInfo *ti, TileIndex part)
 		uint8_t stage = GetHouseBuildingStage(part);
 		auto processor = group->ProcessRegisters(object, &stage);
 		auto dts = processor.GetLayout();
-		SetSpriteMirroring(true);
+		SetSpriteMirroring(IsViewAxisSwapped());
 		DrawTileLayout(ti, dts, stage, house_id, part);
 	}
 }

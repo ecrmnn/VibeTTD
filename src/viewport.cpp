@@ -927,12 +927,12 @@ void AddChildSpriteScreen(SpriteID image, PaletteID pal, int x, int y, bool tran
  * Choose whether the sprites of the current tile are mirrored horizontally on the screen.
  * This is for things that only have graphics for one side, to make them fit when the X and Y axis are swapped in the view.
  * Their sprites and offsets are then the ones for when north is up, and they get mirrored together.
- * @param enable Whether to mirror the sprites that are drawn from now on. Has no effect when the axes are not swapped.
+ * @param enable Whether to mirror the sprites that are drawn from now on, usually #IsViewAxisSwapped.
  * @return Whether the sprites were mirrored up to now.
  */
 bool SetSpriteMirroring(bool enable)
 {
-	return std::exchange(_vd.mirror_sprites, enable && IsViewAxisSwapped());
+	return std::exchange(_vd.mirror_sprites, enable);
 }
 
 /**

@@ -45,6 +45,17 @@ void ResetViewRotation();
 bool RotateView(bool clockwise);
 
 /**
+ * Get the rotation that has the same effect as two rotations together.
+ * @param a The first rotation.
+ * @param b The second rotation.
+ * @return The combined rotation.
+ */
+constexpr ViewRotation CombineViewRotations(ViewRotation a, ViewRotation b)
+{
+	return static_cast<ViewRotation>((to_underlying(a) + to_underlying(b)) % 4);
+}
+
+/**
  * Get the rotation that undoes another rotation.
  * @param r The rotation to undo.
  * @return The opposite rotation.

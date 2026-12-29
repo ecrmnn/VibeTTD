@@ -7,7 +7,7 @@ It aims to be a more modern, iterative and adaptive version of OpenTTD.
 ## What's different from OpenTTD
 
 - **Hotkeys tab:** view and change all hotkeys in the game options, including those for scrolling, fast forward and fullscreen. Conflicting keys are shown in red. ([#1](https://github.com/ecrmnn/VibeTTD/pull/1))
-- **Rotate the view:** look at the map from any of its four sides, with the `,` and `.` keys or the arrow buttons next to the zoom buttons. Build tools follow the directions on the screen. Buildings always show the same side, because there are no graphics of their other sides. In multiplayer, only your own view turns.
+- **Rotate the view:** look at the map from any of its four sides, with the `,` and `.` keys or the arrow buttons next to the zoom buttons. Build tools follow the directions on the screen, and airports can be built in all four directions. Buildings always show the same side, because there are no graphics of their other sides. In multiplayer, only your own view turns.
 
 ## Relationship to OpenTTD
 

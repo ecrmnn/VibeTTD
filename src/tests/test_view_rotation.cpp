@@ -13,6 +13,8 @@
 
 #include "../core/backup_type.hpp"
 #include "../landscape.h"
+#include "../newgrf_airport.h"
+#include "../station_base.h"
 #include "../tilehighlight_func.h"
 #include "../view_rotation.h"
 #include "../window_gui.h"
@@ -256,5 +258,52 @@ TEST_CASE("ViewRotation - The view cannot be turned while dragging")
 		CHECK(_view_rotation == ViewRotation::Left90);
 		CHECK(RotateView(true));
 		CHECK(_view_rotation == ViewRotation::None);
+	}
+}
+
+TEST_CASE("ViewRotation - Standard airports have a layout for each direction")
+{
+	Map::Allocate(64, 64);
+	AirportSpec::ResetAirports();
+
+	for (uint8_t type = 0; type < NEW_AIRPORT_OFFSET; type++) {
+		AirportSpec *as = AirportSpec::GetWithoutOverride(type);
+		if (!as->enabled) continue; // The oil rig has no layout.
+
+		REQUIRE(as->layouts.size() == 1);
+		as->AddRotatedLayouts();
+		as->AddRotatedLayouts(); // There is nothing left to add the second time.
+		REQUIRE(as->layouts.size() == 4);
+
+		Airport airport;
+		airport.type = type;
+		airport.tile = TileXY(20, 20);
+
+		for (uint8_t layout = 0; layout < 4; layout++) {
+			airport.rotation = as->layouts[layout].rotation;
+			CHECK(airport.rotation == static_cast<Direction>(layout * 2));
+
+			/* The game looks for hangars at the rotated offset, so all tiles must be there. */
+			for (size_t i = 0; i < as->layouts[0].tiles.size(); i++) {
+				const AirportTileTable &original = as->layouts[0].tiles[i];
+				const AirportTileTable &rotated = as->layouts[layout].tiles[i];
+				CHECK(rotated.gfx == original.gfx);
+				CHECK(airport.tile + ToTileIndexDiff(rotated.ti) == airport.GetRotatedTileFromOffset(original.ti));
+			}
+		}
+	}
+
+	AirportSpec::ResetAirports();
+}
+
+TEST_CASE("ViewRotation - Rotations can be combined")
+{
+	for (ViewRotation a : ROTATIONS) {
+		CHECK(CombineViewRotations(a, InverseViewRotation(a)) == ViewRotation::None);
+		for (ViewRotation b : ROTATIONS) {
+			for (DiagDirection d : {DiagDirection::NE, DiagDirection::SE, DiagDirection::SW, DiagDirection::NW}) {
+				CHECK(DiagDirToView(d, CombineViewRotations(a, b)) == DiagDirToView(DiagDirToView(d, a), b));
+			}
+		}
 	}
 }

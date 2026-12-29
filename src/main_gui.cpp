@@ -185,6 +185,7 @@ enum GlobalHotKeys : int32_t {
 	GHK_WIDGET_OUTLINES,
 	GHK_CENTER,
 	GHK_CENTER_ZOOM,
+	GHK_UNDERGROUND_VIEW,
 	GHK_RESET_OBJECT_TO_PLACE,
 	GHK_DELETE_WINDOWS,
 	GHK_DELETE_NONVITAL_WINDOWS,
@@ -333,6 +334,7 @@ struct MainWindow : Window
 			case GHK_DELETE_NONVITAL_WINDOWS: CloseAllNonVitalWindows(); break;
 			case GHK_DELETE_ALL_MESSAGES: DeleteAllMessages(); break;
 			case GHK_REFRESH_SCREEN: MarkWholeScreenDirty(); break;
+			case GHK_UNDERGROUND_VIEW: ToggleUndergroundView(); break;
 
 			case GHK_CRASH: // Crash the game
 				*(volatile uint8_t *)nullptr = 0;
@@ -483,6 +485,7 @@ struct MainWindow : Window
 		Hotkey('O' | WKC_CTRL, "widget_outlines", STR_HOTKEY_WIDGET_OUTLINES, GHK_WIDGET_OUTLINES),
 		Hotkey('C', "center", STR_HOTKEY_CENTRE, GHK_CENTER),
 		Hotkey('Z', "center_zoom", STR_HOTKEY_CENTRE_ZOOM, GHK_CENTER_ZOOM),
+		Hotkey('U' | WKC_SHIFT, "underground_view", STR_HOTKEY_UNDERGROUND_VIEW, GHK_UNDERGROUND_VIEW),
 		Hotkey(WKC_ESC, "reset_object_to_place", STR_HOTKEY_CANCEL_TOOL, GHK_RESET_OBJECT_TO_PLACE),
 		Hotkey(WKC_DELETE, "delete_windows", STR_HOTKEY_CLOSE_WINDOWS, GHK_DELETE_WINDOWS),
 		Hotkey(WKC_DELETE | WKC_SHIFT, "delete_all_windows", STR_HOTKEY_CLOSE_ALL_WINDOWS, GHK_DELETE_NONVITAL_WINDOWS),

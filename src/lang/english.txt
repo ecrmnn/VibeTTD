@@ -481,6 +481,7 @@ STR_MAP_MENU_MAP_OF_WORLD                                       :Map of world
 STR_MAP_MENU_EXTRA_VIEWPORT                                     :Extra viewport
 STR_MAP_MENU_LINGRAPH_LEGEND                                    :Cargo flow legend
 STR_MAP_MENU_SIGN_LIST                                          :Sign list
+STR_MAP_MENU_UNDERGROUND_VIEW                                   :Underground view
 
 # Town menu
 STR_TOWN_MENU_TOWN_DIRECTORY                                    :Town directory
@@ -2353,6 +2354,7 @@ STR_HOTKEY_DIRTY_BLOCKS                                         :Toggle colourin
 STR_HOTKEY_WIDGET_OUTLINES                                      :Toggle widget outlines
 STR_HOTKEY_CENTRE                                               :Centre view on the cursor
 STR_HOTKEY_CENTRE_ZOOM                                          :Centre view on the cursor and zoom in
+STR_HOTKEY_UNDERGROUND_VIEW                                     :Switch between the surface and the underground
 STR_HOTKEY_CANCEL_TOOL                                          :Cancel the current tool
 STR_HOTKEY_CLOSE_WINDOWS                                        :Close all windows, except sticky ones
 STR_HOTKEY_CLOSE_ALL_WINDOWS                                    :Close all windows, also sticky ones
@@ -2446,6 +2448,7 @@ STR_HOTKEY_BUILD_STATION                                        :Build station
 STR_HOTKEY_BUILD_SIGNALS                                        :Build signals
 STR_HOTKEY_BUILD_BRIDGE                                         :Build bridge
 STR_HOTKEY_BUILD_TUNNEL                                         :Build tunnel
+STR_HOTKEY_BUILD_SUBWAY_RAMP                                    :Build subway ramp
 STR_HOTKEY_TOGGLE_REMOVE                                        :Toggle build/remove
 STR_HOTKEY_CONVERT_RAIL                                         :Convert rail type
 STR_HOTKEY_PREVIOUS_RAILTYPE                                    :Previous rail type
@@ -3120,8 +3123,12 @@ STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_STATION                 :{BLACK}Build ra
 STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_SIGNALS                 :{BLACK}Build signal on railway. Ctrl+Click to build the alternate signal style{}Click+Drag to fill the selected section of rail with signals at the chosen spacing. Ctrl+Click+Drag to fill signals up to the next junction, station, or signal. Also press Shift to show cost estimate only
 STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_BRIDGE                  :{BLACK}Build railway bridge. Also press Shift to show cost estimate only
 STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_TUNNEL                  :{BLACK}Build railway tunnel. Also press Shift to show cost estimate only
+STR_RAIL_TOOLBAR_TOOLTIP_BUILD_SUBWAY_RAMP                      :{BLACK}Build a subway ramp, which leads a railway track on a slope down to the underground. Also press Shift to show cost estimate only
 STR_RAIL_TOOLBAR_TOOLTIP_TOGGLE_BUILD_REMOVE_FOR                :{BLACK}Toggle build/remove for railway track, signals, waypoints and stations. Ctrl+Click to also remove the rail of waypoints and stations
 STR_RAIL_TOOLBAR_TOOLTIP_CONVERT_RAIL                           :{BLACK}Convert/Upgrade the type of rail. Also press Shift to show cost estimate only
+
+STR_RAIL_TOOLBAR_TOOLTIP_UNDERGROUND_VIEW                       :{BLACK}Switch between the surface and the underground. Railway track, signals, depots and stations can be built in both
+STR_RAIL_TOOLBAR_DISABLED_UNDERGROUND                           :{BLACK}This can only be built on the surface
 
 STR_RAIL_NAME_RAILROAD                                          :Railway
 STR_RAIL_NAME_ELRAIL                                            :Electrified railway
@@ -5670,6 +5677,7 @@ STR_ERROR_BRIDGE_TOO_LOW_FOR_OBJECT                             :bridge is {HEIG
 
 # Tunnel related errors
 STR_ERROR_CAN_T_BUILD_TUNNEL_HERE                               :Can't build tunnel here...
+STR_ERROR_CAN_T_BUILD_SUBWAY_RAMP_HERE                          :Can't build subway ramp here...
 STR_ERROR_SITE_UNSUITABLE_FOR_TUNNEL                            :site unsuitable for tunnel entrance
 STR_ERROR_MUST_DEMOLISH_TUNNEL_FIRST                            :must demolish tunnel first
 STR_ERROR_ANOTHER_TUNNEL_IN_THE_WAY                             :another tunnel in the way

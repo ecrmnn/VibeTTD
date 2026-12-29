@@ -345,6 +345,19 @@ void CcBuildRailTunnel(Commands, const CommandCost &result, TileIndex tile)
 }
 
 /**
+ * Command callback for building a subway ramp.
+ * @param result The result of the command.
+ * @param tile The tile where the command was executed on.
+ */
+void CcBuildSubwayRamp(Commands, const CommandCost &result, TileIndex tile)
+{
+	if (result.Failed()) return;
+
+	if (_settings_client.sound.confirm) SndPlayTileFx(SND_20_CONSTRUCTION_RAIL, tile);
+	if (!_settings_client.gui.persistent_buildingtools) ResetObjectToPlace();
+}
+
+/**
  * Toggles state of the Remove button of Build rail toolbar
  * @param w window the button belongs to
  */
@@ -493,7 +506,12 @@ struct BuildRailToolbarWindow : Window {
 	static inline const std::initializer_list<WidgetID> can_build_widgets = {
 		WID_RAT_BUILD_NS, WID_RAT_BUILD_X, WID_RAT_BUILD_EW, WID_RAT_BUILD_Y, WID_RAT_AUTORAIL,
 		WID_RAT_BUILD_DEPOT, WID_RAT_BUILD_WAYPOINT, WID_RAT_BUILD_STATION, WID_RAT_BUILD_SIGNALS,
-		WID_RAT_BUILD_BRIDGE, WID_RAT_BUILD_TUNNEL, WID_RAT_CONVERT_RAIL,
+		WID_RAT_BUILD_BRIDGE, WID_RAT_BUILD_TUNNEL, WID_RAT_BUILD_SUBWAY_RAMP, WID_RAT_CONVERT_RAIL,
+	};
+
+	/** List of widgets to be disabled in the underground view, as they only work on the surface. */
+	static inline const std::initializer_list<WidgetID> surface_only_widgets = {
+		WID_RAT_BUILD_WAYPOINT, WID_RAT_BUILD_BRIDGE, WID_RAT_BUILD_TUNNEL, WID_RAT_BUILD_SUBWAY_RAMP,
 	};
 
 	void OnInvalidateData([[maybe_unused]] int data = 0, [[maybe_unused]] bool gui_scope = true) override
@@ -518,6 +536,17 @@ struct BuildRailToolbarWindow : Window {
 
 		bool can_build = CanBuildVehicleInfrastructure(VehicleType::Train);
 		for (const WidgetID widget : can_build_widgets) this->SetWidgetDisabledState(widget, !can_build);
+
+		bool underground = GetMainWindow()->viewport->underground;
+		this->SetWidgetLoweredState(WID_RAT_UNDERGROUND_VIEW, underground);
+		if (underground) {
+			for (const WidgetID widget : surface_only_widgets) {
+				if (this->IsWidgetLowered(widget)) ResetObjectToPlace();
+				this->DisableWidget(widget);
+			}
+		}
+		this->SetDirty();
+
 		if (!can_build) {
 			CloseWindowById(WindowClass::BuildSignal, TransportType::Rail);
 			CloseWindowById(WindowClass::BuildStation, TransportType::Rail);
@@ -530,7 +559,12 @@ struct BuildRailToolbarWindow : Window {
 	bool OnTooltip([[maybe_unused]] Point pt, WidgetID widget, TooltipCloseCondition close_cond) override
 	{
 		bool can_build = CanBuildVehicleInfrastructure(VehicleType::Train);
-		if (can_build) return false;
+		if (can_build) {
+			if (!GetMainWindow()->viewport->underground || std::ranges::find(surface_only_widgets, widget) == std::end(surface_only_widgets)) return false;
+
+			GuiShowTooltips(this, GetEncodedString(STR_RAIL_TOOLBAR_DISABLED_UNDERGROUND), close_cond);
+			return true;
+		}
 
 		if (std::ranges::find(can_build_widgets, widget) == std::end(can_build_widgets)) return false;
 
@@ -550,6 +584,17 @@ struct BuildRailToolbarWindow : Window {
 		this->GetWidget<NWidgetCore>(WID_RAT_BUILD_DEPOT)->SetSprite(rti->gui_sprites.build_depot);
 		this->GetWidget<NWidgetCore>(WID_RAT_CONVERT_RAIL)->SetSprite(rti->gui_sprites.convert_rail);
 		this->GetWidget<NWidgetCore>(WID_RAT_BUILD_TUNNEL)->SetSprite(rti->gui_sprites.build_tunnel);
+		this->GetWidget<NWidgetCore>(WID_RAT_BUILD_SUBWAY_RAMP)->SetSprite(rti->gui_sprites.build_tunnel);
+	}
+
+	void DrawWidget(const Rect &r, WidgetID widget) const override
+	{
+		if (widget != WID_RAT_BUILD_SUBWAY_RAMP && widget != WID_RAT_UNDERGROUND_VIEW) return;
+
+		/* An arrow in the corner tells that these are about what is below. */
+		Dimension d = GetSpriteSize(SPR_OSK_CAPS);
+		Rect ir = r.Shrink(WidgetDimensions::scaled.imgbtn);
+		DrawSprite(SPR_OSK_CAPS, PAL_NONE, ir.right - d.width + 1, ir.bottom - d.height + 1);
 	}
 
 	/**
@@ -624,7 +669,9 @@ struct BuildRailToolbarWindow : Window {
 			case WID_RAT_BUILD_STATION: return SPR_CURSOR_RAIL_STATION;
 			case WID_RAT_BUILD_SIGNALS: return ANIMCURSOR_BUILDSIGNALS;
 			case WID_RAT_BUILD_BRIDGE: return SPR_CURSOR_BRIDGE;
-			case WID_RAT_BUILD_TUNNEL: return GetRailTypeInfo(_cur_railtype)->cursor.tunnel;
+			case WID_RAT_BUILD_TUNNEL:
+			case WID_RAT_BUILD_SUBWAY_RAMP:
+				return GetRailTypeInfo(_cur_railtype)->cursor.tunnel;
 			case WID_RAT_CONVERT_RAIL: return GetRailTypeInfo(_cur_railtype)->cursor.convert;
 			default: NOT_REACHED();
 		}
@@ -669,6 +716,7 @@ struct BuildRailToolbarWindow : Window {
 			case WID_RAT_BUILD_SIGNALS: return HT_RECT;
 			case WID_RAT_BUILD_BRIDGE: return HT_RECT;
 			case WID_RAT_BUILD_TUNNEL: return HT_SPECIAL;
+			case WID_RAT_BUILD_SUBWAY_RAMP: return HT_RECT;
 			case WID_RAT_CONVERT_RAIL: return HT_RECT | HT_DIAGONAL;
 			default: NOT_REACHED();
 		}
@@ -678,6 +726,11 @@ struct BuildRailToolbarWindow : Window {
 	void OnClick([[maybe_unused]] Point pt, WidgetID widget, [[maybe_unused]] int click_count) override
 	{
 		if (widget < WID_RAT_BUILD_NS) return;
+
+		if (widget == WID_RAT_UNDERGROUND_VIEW) {
+			ToggleUndergroundView();
+			return;
+		}
 
 		_remove_button_clicked = false;
 
@@ -779,6 +832,10 @@ struct BuildRailToolbarWindow : Window {
 				Command<Commands::BuildTunnel>::Post(STR_ERROR_CAN_T_BUILD_TUNNEL_HERE, CcBuildRailTunnel, tile, TransportType::Rail, _cur_railtype, INVALID_ROADTYPE);
 				break;
 
+			case WID_RAT_BUILD_SUBWAY_RAMP:
+				Command<Commands::BuildSubwayRamp>::Post(STR_ERROR_CAN_T_BUILD_SUBWAY_RAMP_HERE, CcBuildSubwayRamp, tile, _cur_railtype);
+				break;
+
 			case WID_RAT_CONVERT_RAIL:
 				VpStartPlaceSizing(tile, VPM_X_AND_Y, DDSP_CONVERT_RAIL);
 				break;
@@ -868,6 +925,7 @@ struct BuildRailToolbarWindow : Window {
 		if (this->IsWidgetLowered(WID_RAT_BUILD_WAYPOINT)) SetViewportCatchmentWaypoint(nullptr, true);
 
 		this->RaiseButtons();
+		this->SetWidgetLoweredState(WID_RAT_UNDERGROUND_VIEW, GetMainWindow()->viewport->underground);
 		this->DisableWidget(WID_RAT_REMOVE);
 		this->SetWidgetDirty(WID_RAT_REMOVE);
 
@@ -948,6 +1006,7 @@ struct BuildRailToolbarWindow : Window {
 		Hotkey('S', "signal", STR_HOTKEY_BUILD_SIGNALS, WID_RAT_BUILD_SIGNALS),
 		Hotkey('B', "bridge", STR_HOTKEY_BUILD_BRIDGE, WID_RAT_BUILD_BRIDGE),
 		Hotkey('T', "tunnel", STR_HOTKEY_BUILD_TUNNEL, WID_RAT_BUILD_TUNNEL),
+		Hotkey('N', "subway_ramp", STR_HOTKEY_BUILD_SUBWAY_RAMP, WID_RAT_BUILD_SUBWAY_RAMP),
 		Hotkey('R', "remove", STR_HOTKEY_TOGGLE_REMOVE, WID_RAT_REMOVE),
 		Hotkey('C', "convert", STR_HOTKEY_CONVERT_RAIL, WID_RAT_CONVERT_RAIL),
 		Hotkey(WKC_L_BRACKET, "prev_railtype", STR_HOTKEY_PREVIOUS_RAILTYPE, to_underlying(SpecialListHotkeys::PreviousItem)),
@@ -991,10 +1050,17 @@ static constexpr std::initializer_list<NWidgetPart> _nested_build_rail_widgets =
 						SetFill(0, 1), SetToolbarMinimalSize(2), SetSpriteTip(SPR_IMG_BRIDGE, STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_BRIDGE),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_BUILD_TUNNEL),
 						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_TUNNEL_RAIL, STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_TUNNEL),
+		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_BUILD_SUBWAY_RAMP),
+						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_TUNNEL_RAIL, STR_RAIL_TOOLBAR_TOOLTIP_BUILD_SUBWAY_RAMP),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_REMOVE),
 						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_REMOVE, STR_RAIL_TOOLBAR_TOOLTIP_TOGGLE_BUILD_REMOVE_FOR),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_CONVERT_RAIL),
 						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_CONVERT_RAIL, STR_RAIL_TOOLBAR_TOOLTIP_CONVERT_RAIL),
+
+		NWidget(WWT_PANEL, Colours::DarkGreen), SetToolbarSpacerMinimalSize(), EndContainer(),
+
+		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_UNDERGROUND_VIEW),
+						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_VIEW_LOCATION, STR_RAIL_TOOLBAR_TOOLTIP_UNDERGROUND_VIEW),
 	EndContainer(),
 };
 

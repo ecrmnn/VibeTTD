@@ -26,8 +26,10 @@ enum RailToolbarWidgets : WidgetID {
 	WID_RAT_BUILD_SIGNALS,  ///< Build signals.
 	WID_RAT_BUILD_BRIDGE,   ///< Build a bridge.
 	WID_RAT_BUILD_TUNNEL,   ///< Build a tunnel.
+	WID_RAT_BUILD_SUBWAY_RAMP, ///< Build a ramp to the underground.
 	WID_RAT_REMOVE,         ///< Bulldozer to remove rail.
 	WID_RAT_CONVERT_RAIL,   ///< Convert other rail to this type.
+	WID_RAT_UNDERGROUND_VIEW, ///< Switch the main view between the surface and the underground.
 };
 
 /** Widgets of the #BuildRailStationWindow class. */

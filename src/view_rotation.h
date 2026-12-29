@@ -193,6 +193,18 @@ inline Point PointToView(int x, int y)
 }
 
 /**
+ * Convert the coordinates of a point in the view to world coordinates.
+ * @param x X coordinate in the view.
+ * @param y Y coordinate in the view.
+ * @return World coordinates. A point at the edge of a tile may belong to the next tile.
+ * @see PointToView
+ */
+inline Point PointToWorld(int x, int y)
+{
+	return UnrotatePosition(x, y, Map::SizeX() * TILE_SIZE, Map::SizeY() * TILE_SIZE, _view_rotation);
+}
+
+/**
  * Convert a direction on the map to the view.
  * @param d The direction to convert.
  * @param r The rotation to apply.

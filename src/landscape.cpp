@@ -181,15 +181,27 @@ Point InverseRemapCoords2(int x, int y, bool clamp_to_map, bool *clamped)
 }
 
 /**
+ * Get the position of the corner of a tile that is the upper one on the screen, to show something there.
+ * @param tile The tile to get the corner of.
+ * @return World coordinates of the ground at that corner, which is the northern one when the view is not rotated.
+ */
+Coord3D<int> GetUpperCornerInView(TileIndex tile)
+{
+	Point view = TileCoordToView(TileX(tile), TileY(tile));
+	Point corner = PointToWorld(view.x * TILE_SIZE, view.y * TILE_SIZE);
+	Point ground = SubTileToWorld(view.x * TILE_SIZE, view.y * TILE_SIZE); // Always within the tile.
+	return {corner.x, corner.y, GetSlopePixelZ(ground.x, ground.y)};
+}
+
+/**
  * Map a tile to the 2D coordinate of its upper corner, as used in the viewports.
  * @param tile The tile to map.
  * @return Coordinate in the 2D view of the ground at the upper corner of the tile.
  */
 Point RemapTileCoords(TileIndex tile)
 {
-	Point view = TileCoordToView(TileX(tile), TileY(tile));
-	Point corner = SubTileToWorld(view.x * TILE_SIZE, view.y * TILE_SIZE);
-	return RemapViewCoords(view.x * TILE_SIZE, view.y * TILE_SIZE, GetSlopePixelZ(corner.x, corner.y));
+	Coord3D<int> corner = GetUpperCornerInView(tile);
+	return RemapCoords(corner.x, corner.y, corner.z);
 }
 
 /**

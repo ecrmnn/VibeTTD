@@ -338,3 +338,24 @@ TEST_CASE("ViewRotation - Stations can be laid out from any corner")
 		}
 	}
 }
+
+TEST_CASE("ViewRotation - Upper corner of a tile")
+{
+	Map::Allocate(64, 128);
+
+	for (ViewRotation r : ROTATIONS) {
+		AutoRestoreBackup backup(_view_rotation, r);
+		for (int x : {1, 20, 62}) {
+			for (int y : {1, 50, 126}) {
+				/* It is one of the four corners of the tile, and the upper one in the view. */
+				Coord3D<int> corner = GetUpperCornerInView(TileXY(x, y));
+				CHECK((corner.x == x * static_cast<int>(TILE_SIZE) || corner.x == (x + 1) * static_cast<int>(TILE_SIZE)));
+				CHECK((corner.y == y * static_cast<int>(TILE_SIZE) || corner.y == (y + 1) * static_cast<int>(TILE_SIZE)));
+
+				Point view = TileCoordToView(x, y);
+				CHECK(RemapCoords(corner.x, corner.y, 0) == RemapViewCoords(view.x * TILE_SIZE, view.y * TILE_SIZE, 0));
+				CHECK(RemapTileCoords(TileXY(x, y)) == RemapCoords(corner.x, corner.y, corner.z));
+			}
+		}
+	}
+}

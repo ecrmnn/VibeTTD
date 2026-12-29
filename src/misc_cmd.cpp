@@ -10,6 +10,7 @@
 #include "stdafx.h"
 #include "openttd.h"
 #include "command_func.h"
+#include "landscape.h"
 #include "window_func.h"
 #include "textbuf_gui.h"
 #include "network/network.h"
@@ -246,7 +247,8 @@ CommandCost CmdChangeBankBalance(DoCommandFlags flags, TileIndex tile, Money del
 		SubtractMoneyFromCompany(company, CommandCost(expenses_type, -delta));
 
 		if (tile != 0) {
-			ShowCostOrIncomeAnimation(TileX(tile) * TILE_SIZE, TileY(tile) * TILE_SIZE, GetTilePixelZ(tile), -delta);
+			Coord3D<int> corner = GetUpperCornerInView(tile);
+			ShowCostOrIncomeAnimation(corner.x, corner.y, GetTilePixelZ(tile), -delta);
 		}
 	}
 

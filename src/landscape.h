@@ -116,6 +116,7 @@ inline Point RemapCoords2(int x, int y)
 	return RemapViewCoords(view.x, view.y, GetSlopePixelZ(x, y, false));
 }
 
+Coord3D<int> GetUpperCornerInView(TileIndex tile);
 Point RemapTileCoords(TileIndex tile);
 
 /**

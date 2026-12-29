@@ -569,6 +569,7 @@ bool VideoDriver_SDL_Base::PollEvent()
 
 			uint keycode = ConvertSdlKeyIntoMy(&ev.key, &character);
 			if (IsFullscreenKey(keycode)) {
+				MarkKeyUsed(keycode);
 				if (ev.key.repeat == 0) ToggleFullScreen(!_fullscreen);
 			} else {
 				/* Only handle non-text keys here. Text is handled in

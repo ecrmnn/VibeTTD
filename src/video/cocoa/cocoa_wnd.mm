@@ -903,6 +903,7 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
 		/* The Command key can be set to act as Control, but the default keys for fullscreen are with the actual Command key. */
 		uint32_t command_key = (pressed_key & ~WKC_CTRL) | WKC_META;
 		if (IsFullscreenKey(pressed_key) || ((modifiers & NSEventModifierFlagCommand) && IsFullscreenKey(command_key))) {
+			MarkKeyUsed(pressed_key);
 			VideoDriver::GetInstance()->ToggleFullscreen(!_fullscreen);
 			return NO;
 		}

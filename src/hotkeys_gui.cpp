@@ -332,9 +332,11 @@ void HotkeyEditor::StartCapture(WidgetID button, uint16_t old_keycode)
 	/* Video drivers do not pass on all keys when an edit box has the focus. */
 	this->window.UnfocusFocusedWidget();
 
-	StartHotkeyCapture([this, old_keycode](uint16_t keycode) {
+	StartHotkeyCapture([this, old_keycode](std::optional<uint16_t> pressed) {
 		this->StopCapture();
+		if (!pressed.has_value()) return;
 
+		uint16_t keycode = *pressed;
 		if (this->selected.list->flags.Test(HotkeyListFlag::HeldDown)) keycode = GB(keycode, 0, 8);
 		keycode |= old_keycode & WKC_GLOBAL_HOTKEY;
 

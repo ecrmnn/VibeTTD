@@ -419,6 +419,7 @@ bool VideoDriver_Allegro::PollEvent()
 		char32_t character;
 		uint keycode = ConvertAllegroKeyIntoMy(&character);
 		if (IsFullscreenKey(keycode)) {
+			MarkKeyUsed(keycode);
 			ToggleFullScreen(!_fullscreen);
 		} else {
 			HandleKeypress(keycode, character);

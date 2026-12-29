@@ -137,7 +137,7 @@ void VideoDriver::Tick()
 
 			while (this->PollEvent()) {}
 			this->InputLoop();
-			UpdateHotkeyCapture();
+			UpdateReleasedKeys();
 
 			/* Check if the fast-forward button is still pressed. */
 			if (IsHotkeyHeld(HeldHotkey::FastForward) && !_networking && _game_mode != GameMode::Menu) {

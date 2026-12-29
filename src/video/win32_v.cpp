@@ -757,6 +757,7 @@ LRESULT CALLBACK WndProcGdi(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 			keycode = scancode == SCANCODE_BACKQUOTE ? (uint)WKC_BACKQUOTE : MapWindowsKey(wParam);
 
 			if (IsFullscreenKey(keycode)) {
+				MarkKeyUsed(keycode);
 				keycode = 0;
 				if (!HasBit(lParam, 30)) ToggleFullScreen(!video_driver->fullscreen); // Ignore keys repeating.
 				return 0;
@@ -794,6 +795,7 @@ LRESULT CALLBACK WndProcGdi(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
 		case WM_SYSKEYDOWN: // user presses F10 or Alt, both activating the title-menu
 			if (IsFullscreenKey(MapWindowsKey(wParam))) {
+				MarkKeyUsed(MapWindowsKey(wParam));
 				if (!HasBit(lParam, 30)) ToggleFullScreen(!video_driver->fullscreen); // Ignore keys repeating.
 				return 0;
 			}

@@ -41,7 +41,9 @@ static HotkeyList _held_hotkeys{"held", STR_HOTKEYS_HELD, {HotkeyListFlag::Alway
 }};
 
 static HotkeyCaptureCallback _hotkey_capture; ///< Who to tell about the next key press, if anyone.
+static uint _hotkey_capture_number = 0; ///< Number of the last started capture, to tell captures apart.
 static uint8_t _captured_key = WKC_NONE; ///< The key that was last captured, until it is released.
+static std::set<uint8_t> _used_keys; ///< Keys that triggered a hotkey with modifiers, until they are released.
 
 /** String representation of a keycode */
 struct KeycodeNames {
@@ -440,7 +442,10 @@ void HandleGlobalHotkeys([[maybe_unused]] char32_t key, uint16_t keycode)
 		if (list->global_hotkey_handler == nullptr) continue;
 
 		int hotkey = list->CheckMatch(keycode, true);
-		if (hotkey >= 0 && HandleGlobalHotkey(list->global_hotkey_handler, hotkey) == EventState::Handled) return;
+		if (hotkey >= 0 && HandleGlobalHotkey(list->global_hotkey_handler, hotkey) == EventState::Handled) {
+			MarkKeyUsed(keycode);
+			return;
+		}
 	}
 }
 
@@ -540,7 +545,7 @@ bool IsHotkeyHeld(HeldHotkey hotkey)
 
 	return std::ranges::any_of(it->keycodes, [](uint16_t keycode) {
 		uint8_t key = GB(keycode, 0, 8);
-		if (key == _captured_key) return false;
+		if (key == _captured_key || _used_keys.contains(key)) return false;
 		/* When typing in an edit box the keys are text, except for tab. */
 		if (key != WKC_TAB && EditBoxInGlobalFocus()) return false;
 		return VideoDriver::GetInstance()->IsKeyDown(key);
@@ -548,18 +553,59 @@ bool IsHotkeyHeld(HeldHotkey hotkey)
 }
 
 /**
+ * Handle a key press having triggered a hotkey.
+ * A key combination is not meant for the hotkeys that are held down, so ignore its key for those until it is released.
+ * It is not enough to look at the modifiers that are held down: they might get released before the key is, and without
+ * such a hotkey it is fine to, for example, scroll while holding Ctrl to build something.
+ * @param keycode The pressed key, including modifiers.
+ */
+void MarkKeyUsed(uint16_t keycode)
+{
+	/* Shift changes the speed of scrolling, so that is not a different key combination. */
+	if ((keycode & (WKC_CTRL | WKC_ALT | WKC_META)) != 0) _used_keys.insert(GB(keycode, 0, 8));
+}
+
+/** Regularly check whether the keys that are to be ignored got released. */
+void UpdateReleasedKeys()
+{
+	auto is_released = [](uint8_t key) { return !VideoDriver::GetInstance()->IsKeyDown(key); };
+
+	if (_captured_key != WKC_NONE && is_released(_captured_key)) _captured_key = WKC_NONE;
+	std::erase_if(_used_keys, is_released);
+}
+
+/**
  * Pass the next key press to a callback, instead of handling it as usual.
- * @param callback The function to call once, with the pressed key.
+ * @param callback The function to call once, with the pressed key or when the user cancels.
  */
 void StartHotkeyCapture(HotkeyCaptureCallback &&callback)
 {
 	_hotkey_capture = std::move(callback);
+	_hotkey_capture_number++;
 }
 
-/** Go back to handling key presses as usual. */
+/** Go back to handling key presses as usual, without telling whoever is waiting for the key press. */
 void StopHotkeyCapture()
 {
 	_hotkey_capture = nullptr;
+}
+
+/**
+ * Go back to handling key presses as usual, and tell whoever is waiting for the key press.
+ * @param number The capture to cancel, see #GetHotkeyCaptureNumber. Nothing happens when it already ended.
+ */
+void CancelHotkeyCapture(uint number)
+{
+	if (IsCapturingHotkey() && number == _hotkey_capture_number) std::exchange(_hotkey_capture, nullptr)(std::nullopt);
+}
+
+/**
+ * Get the number of the last started capture, which might have ended already.
+ * @return The number, which is different for each capture.
+ */
+uint GetHotkeyCaptureNumber()
+{
+	return _hotkey_capture_number;
 }
 
 /**
@@ -589,10 +635,4 @@ bool HandleHotkeyCapture(uint16_t keycode)
 	_captured_key = key;
 	std::exchange(_hotkey_capture, nullptr)(keycode);
 	return true;
-}
-
-/** Regularly check whether the last captured key got released. */
-void UpdateHotkeyCapture()
-{
-	if (_captured_key != WKC_NONE && !VideoDriver::GetInstance()->IsKeyDown(_captured_key)) _captured_key = WKC_NONE;
 }

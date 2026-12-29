@@ -185,10 +185,11 @@ TEST_CASE("Hotkeys - unbinding conflicts")
 
 TEST_CASE("Hotkeys - capture")
 {
-	std::vector<uint16_t> captured;
+	std::vector<std::optional<uint16_t>> captured;
+	auto capture = [&captured](std::optional<uint16_t> keycode) { captured.push_back(keycode); };
 	CHECK(!HandleHotkeyCapture('A'));
 
-	StartHotkeyCapture([&captured](uint16_t keycode) { captured.push_back(keycode); });
+	StartHotkeyCapture(capture);
 	CHECK(IsCapturingHotkey());
 
 	/* Pressing only a modifier is the start of a key combination. */
@@ -196,7 +197,7 @@ TEST_CASE("Hotkeys - capture")
 	CHECK(captured.empty());
 
 	CHECK(HandleHotkeyCapture(WKC_CTRL | 'A'));
-	CHECK(captured == std::vector<uint16_t>{WKC_CTRL | 'A'});
+	CHECK(captured == std::vector<std::optional<uint16_t>>{WKC_CTRL | 'A'});
 	CHECK(!IsCapturingHotkey());
 
 	/* Holding down the key does not trigger it, but other keys work as usual. */
@@ -204,8 +205,33 @@ TEST_CASE("Hotkeys - capture")
 	CHECK(!HandleHotkeyCapture(WKC_CTRL | 'B'));
 	CHECK(captured.size() == 1);
 
-	StartHotkeyCapture([&captured](uint16_t keycode) { captured.push_back(keycode); });
+	StartHotkeyCapture(capture);
 	StopHotkeyCapture();
 	CHECK(!HandleHotkeyCapture('B'));
 	CHECK(captured.size() == 1);
+}
+
+TEST_CASE("Hotkeys - cancelling capture")
+{
+	std::vector<std::optional<uint16_t>> captured;
+	auto capture = [&captured](std::optional<uint16_t> keycode) { captured.push_back(keycode); };
+
+	StartHotkeyCapture(capture);
+	uint first = GetHotkeyCaptureNumber();
+	CancelHotkeyCapture(first);
+	CHECK(captured == std::vector<std::optional<uint16_t>>{std::nullopt});
+	CHECK(!IsCapturingHotkey());
+	CHECK(!HandleHotkeyCapture('B'));
+
+	/* Nothing is left to cancel. */
+	CancelHotkeyCapture(first);
+	CHECK(captured.size() == 1);
+
+	/* A click that ends one capture and starts the next must not cancel the latter. */
+	StartHotkeyCapture(capture);
+	CancelHotkeyCapture(first);
+	CHECK(IsCapturingHotkey());
+	CHECK(captured.size() == 1);
+
+	StopHotkeyCapture();
 }

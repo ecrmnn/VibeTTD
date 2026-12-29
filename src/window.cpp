@@ -2750,7 +2750,10 @@ void HandleKeypress(uint keycode, char32_t key)
 		if (w->window_class == WindowClass::MainToolbar) continue;
 		if (w->window_desc.hotkeys != nullptr) {
 			int hotkey = w->window_desc.hotkeys->CheckMatch(keycode);
-			if (hotkey >= 0 && HandleHotkey(w, hotkey) == EventState::Handled) return;
+			if (hotkey >= 0 && HandleHotkey(w, hotkey) == EventState::Handled) {
+				MarkKeyUsed(keycode);
+				return;
+			}
 		}
 		if (w->OnKeyPress(key, keycode) == EventState::Handled) return;
 	}
@@ -2760,7 +2763,10 @@ void HandleKeypress(uint keycode, char32_t key)
 	if (w != nullptr) {
 		if (w->window_desc.hotkeys != nullptr) {
 			int hotkey = w->window_desc.hotkeys->CheckMatch(keycode);
-			if (hotkey >= 0 && HandleHotkey(w, hotkey) == EventState::Handled) return;
+			if (hotkey >= 0 && HandleHotkey(w, hotkey) == EventState::Handled) {
+				MarkKeyUsed(keycode);
+				return;
+			}
 		}
 		if (w->OnKeyPress(key, keycode) == EventState::Handled) return;
 	}
@@ -3106,7 +3112,12 @@ void HandleMouseEvents()
 		_newgrf_debug_sprite_picker.mode = SPM_REDRAW;
 		MarkWholeScreenDirty();
 	} else {
+		uint hotkey_capture = GetHotkeyCaptureNumber();
 		MouseLoop(click, mousewheel);
+
+		/* Clicking anywhere cancels choosing a key for a hotkey, also when the window waiting for the key is not told about
+		 * the click. The click might just have started that, so only cancel what was already going on before the click. */
+		if (click != MouseClick::None && click != MouseClick::Hover) CancelHotkeyCapture(hotkey_capture);
 	}
 
 	/* We have moved the mouse the required distance,

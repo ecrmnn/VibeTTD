@@ -55,7 +55,7 @@ struct Hotkey {
 /** Properties of a #HotkeyList that determine when its hotkeys are active. */
 enum class HotkeyListFlag : uint8_t {
 	AlwaysActive, ///< Active regardless of which windows are open. Hotkeys in other lists need their window to be open, unless bound with #WKC_GLOBAL_HOTKEY.
-	HeldDown, ///< Active for as long as the key is held down, regardless of the modifiers. See #IsHotkeyHeld.
+	HeldDown, ///< Active for as long as the key is held down, unless the key is used for a hotkey with modifiers. See #IsHotkeyHeld.
 	GameOnly, ///< Never active in the scenario editor.
 	EditorOnly, ///< Only active in the scenario editor.
 };
@@ -128,18 +128,21 @@ std::vector<HotkeyReference> UnbindConflictingHotkeys(const HotkeyList &list, co
 
 void HandleGlobalHotkeys(char32_t key, uint16_t keycode);
 bool IsHotkeyHeld(HeldHotkey hotkey);
+void MarkKeyUsed(uint16_t keycode);
+void UpdateReleasedKeys();
 
 /**
  * Callback for when the user pressed the key to bind a hotkey to.
- * @param keycode The pressed key, including modifiers.
+ * @param keycode The pressed key, including modifiers, or \c std::nullopt when the user cancelled by clicking.
  */
-using HotkeyCaptureCallback = std::function<void(uint16_t keycode)>;
+using HotkeyCaptureCallback = std::function<void(std::optional<uint16_t> keycode)>;
 
 void StartHotkeyCapture(HotkeyCaptureCallback &&callback);
 void StopHotkeyCapture();
+void CancelHotkeyCapture(uint number);
+uint GetHotkeyCaptureNumber();
 bool IsCapturingHotkey();
 bool HandleHotkeyCapture(uint16_t keycode);
-void UpdateHotkeyCapture();
 
 static constexpr int SPECIAL_HOTKEY_BIT = 30; ///< Bit which denotes that hotkey isn't bound to UI button.
 

@@ -37,6 +37,7 @@
 #include "table/strings.h"
 
 #include <bitset>
+#include <utility>
 
 #include "safeguards.h"
 

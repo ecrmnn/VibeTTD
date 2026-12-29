@@ -85,6 +85,8 @@
 #include "linkgraph/linkgraph_gui.h"
 #include "viewport_kdtree.h"
 #include "town_kdtree.h"
+#include "industry.h"
+#include "object_base.h"
 #include "viewport_sprite_sorter.h"
 #include "bridge_map.h"
 #include "command_func.h"
@@ -926,10 +928,11 @@ void AddChildSpriteScreen(SpriteID image, PaletteID pal, int x, int y, bool tran
  * This is for things that only have graphics for one side, to make them fit when the X and Y axis are swapped in the view.
  * Their sprites and offsets are then the ones for when north is up, and they get mirrored together.
  * @param enable Whether to mirror the sprites that are drawn from now on. Has no effect when the axes are not swapped.
+ * @return Whether the sprites were mirrored up to now.
  */
-void SetSpriteMirroring(bool enable)
+bool SetSpriteMirroring(bool enable)
 {
-	_vd.mirror_sprites = enable && IsViewAxisSwapped();
+	return std::exchange(_vd.mirror_sprites, enable && IsViewAxisSwapped());
 }
 
 /**
@@ -2232,6 +2235,22 @@ void ConstrainAllViewportsZoom()
 }
 
 /**
+ * Get the tile that shows the graphics of a tile of a building in the current rotation.
+ * @param tile The tile whose graphics to find.
+ * @return The tile where the graphics are, which is the tile itself for anything other than large buildings.
+ */
+static TileIndex GetTileWithGraphicsInView(TileIndex tile)
+{
+	if (_view_rotation == ViewRotation::None) return tile;
+	switch (GetTileType(tile)) {
+		case TileType::House: return GetHouseTileInView(tile);
+		case TileType::Industry: return GetIndustryTileInView(tile);
+		case TileType::Object: return GetObjectTileInView(tile);
+		default: return tile;
+	}
+}
+
+/**
  * Mark a tile given by its index dirty for repaint.
  * @param tile The tile to mark dirty.
  * @param bridge_level_offset Height of bridge on tile to also mark dirty. (Height level relative to north corner.)
@@ -2249,6 +2268,17 @@ void MarkTileDirtyByTile(TileIndex tile, int bridge_level_offset, int tile_heigh
 			pt.y - MAX_TILE_EXTENT_TOP - extra_top - ZOOM_BASE * TILE_HEIGHT * bridge_level_offset,
 			pt.x + MAX_TILE_EXTENT_RIGHT,
 			pt.y + MAX_TILE_EXTENT_BOTTOM);
+
+	TileIndex other = GetTileWithGraphicsInView(tile);
+	if (other != tile) {
+		view = TileCoordToView(TileX(other), TileY(other));
+		pt = RemapViewCoords(view.x * TILE_SIZE, view.y * TILE_SIZE, TileHeight(other) * TILE_HEIGHT);
+		MarkAllViewportsDirty(
+				pt.x - MAX_TILE_EXTENT_LEFT,
+				pt.y - MAX_TILE_EXTENT_TOP - extra_top,
+				pt.x + MAX_TILE_EXTENT_RIGHT,
+				pt.y + MAX_TILE_EXTENT_BOTTOM);
+	}
 }
 
 /**

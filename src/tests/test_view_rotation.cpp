@@ -151,3 +151,32 @@ TEST_CASE("ViewRotation - The height within a tile stays the same")
 		}
 	}
 }
+
+TEST_CASE("ViewRotation - Parts of large buildings")
+{
+	static constexpr Point sizes[] = {{1, 1}, {2, 1}, {1, 2}, {2, 2}, {2, 3}, {4, 2}, {4, 4}};
+
+	for (ViewRotation r : ROTATIONS) {
+		for (Point size : sizes) {
+			for (int x = 0; x < size.x; x++) {
+				for (int y = 0; y < size.y; y++) {
+					Point offset = GetBuildingTileSwapOffset(x, y, size.x, size.y, r);
+					Point other = {x + offset.x, y + offset.y};
+
+					/* The other part is in the same building, and it is swapped with this one. */
+					CHECK(IsInsideMM(other.x, 0, size.x));
+					CHECK(IsInsideMM(other.y, 0, size.y));
+					Point back = GetBuildingTileSwapOffset(other.x, other.y, size.x, size.y, r);
+					CHECK(back.x == -offset.x);
+					CHECK(back.y == -offset.y);
+
+					/* On the screen the parts are where they are without rotation, or mirrored when the axes are swapped. */
+					Point view = RotatePosition(x, y, size.x - 1, size.y - 1, r);
+					if (IsViewAxisSwapped(r)) std::swap(view.x, view.y);
+					CHECK(view.x == other.x);
+					CHECK(view.y == other.y);
+				}
+			}
+		}
+	}
+}

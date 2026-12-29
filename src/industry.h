@@ -289,6 +289,8 @@ void PlantRandomFarmField(const Industry *i);
 void ReleaseDisastersTargetingIndustry(IndustryID);
 
 bool IsTileForestIndustry(TileIndex tile);
+TileIndex GetIndustryTileInView(TileIndex tile);
+void DrawIndustryTile(TileInfo *ti);
 
 /** Data for managing the number of industries of a single industry type. */
 struct IndustryTypeBuildData {

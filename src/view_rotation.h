@@ -390,4 +390,23 @@ inline TileIndex TileAddXYInView(TileIndex tile, int x, int y)
 	return TileAddXY(tile, offset.x, offset.y);
 }
 
+/**
+ * Get the offset to the tile that swaps places with a tile of a building, to show the building from its usual side.
+ * Buildings only have graphics for one side. When the graphics of all tiles of a building are moved by this offset, and mirrored
+ * if #IsViewAxisSwapped, then the building as a whole looks the same as without rotation, or like its mirror image.
+ * @param x X coordinate of the tile within the building.
+ * @param y Y coordinate of the tile within the building.
+ * @param size_x Number of tiles of the building along the X axis.
+ * @param size_y Number of tiles of the building along the Y axis.
+ * @param r The rotation of the view.
+ * @return The number of tiles to go along the axes of the map. Going there and applying this again leads back to the first tile.
+ */
+inline Point GetBuildingTileSwapOffset(int x, int y, int size_x, int size_y, ViewRotation r = _view_rotation)
+{
+	return {
+		IsAxisReversedInView(Axis::X, r) ? size_x - 1 - 2 * x : 0,
+		IsAxisReversedInView(Axis::Y, r) ? size_y - 1 - 2 * y : 0,
+	};
+}
+
 #endif /* VIEW_ROTATION_H */

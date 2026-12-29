@@ -990,12 +990,15 @@ void DrawShoreTile(Slope tileh)
 
 void DrawWaterClassGround(const TileInfo *ti)
 {
+	/* The shores and river banks are already the ones on the screen. */
+	bool mirrored = SetSpriteMirroring(false);
 	switch (GetWaterClass(ti->tile)) {
 		case WaterClass::Sea:   DrawSeaWater(ti->tile); break;
 		case WaterClass::Canal: DrawCanalWater(ti->tile); break;
 		case WaterClass::River: DrawRiverWater(ti); break;
 		default: NOT_REACHED();
 	}
+	SetSpriteMirroring(mirrored);
 }
 
 /** @copydoc DrawTileProc */

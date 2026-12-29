@@ -47,6 +47,7 @@
 #include "sound_func.h"
 #include "effectvehicle_func.h"
 #include "effectvehicle_base.h"
+#include "industry.h"
 #include "vehiclelist.h"
 #include "bridge_map.h"
 #include "tunnel_map.h"
@@ -1770,6 +1771,40 @@ Point GetVehicleViewPosition(VehicleType type, int x, int y, Direction direction
 }
 
 /**
+ * Get how far from its real position an aircraft is shown, to make it land on the platform of an oil rig.
+ * The oil rig is not turned but at most mirrored, so its platform is not always where the aircraft actually land.
+ * The offset gradually disappears when the aircraft is further away.
+ * @param v The aircraft, its shadow or its rotor.
+ * @return Offset in X and Y direction on the map.
+ */
+static Point GetOilRigPlatformOffset(const Aircraft *v)
+{
+	static constexpr Point PLATFORM = {31, 9}; // Where aircraft stop on the oil rig, see _airport_moving_data_oilrig.
+	static constexpr Point SIZE = {2 * TILE_SIZE, 3 * TILE_SIZE}; // Size of the oil rig.
+	static constexpr int NEAR = 1 * TILE_SIZE; // Distance up to which the aircraft gets the full offset.
+	static constexpr int FAR = 6 * TILE_SIZE; // Distance from which the aircraft is shown at its real position.
+
+	v = v->First();
+	for (StationID station : {v->targetairport, v->last_station_visited}) {
+		const Station *st = Station::GetIfValid(station);
+		if (st == nullptr || !st->facilities.Test(StationFacility::Airport) || st->airport.type != AT_OILRIG) continue;
+		if (st->industry == nullptr || GetIndustryTileInView(st->airport.tile) == st->airport.tile) continue;
+
+		int x = TileX(st->airport.tile) * TILE_SIZE + PLATFORM.x;
+		int y = TileY(st->airport.tile) * TILE_SIZE + PLATFORM.y;
+		int distance = std::max(abs(v->x_pos - x), abs(v->y_pos - y));
+		if (distance >= FAR) continue;
+
+		int part = FAR - std::max(distance, NEAR);
+		Point offset = {0, 0};
+		if (IsAxisReversedInView(Axis::X)) offset.x = (SIZE.x - 1 - 2 * PLATFORM.x) * part / (FAR - NEAR);
+		if (IsAxisReversedInView(Axis::Y)) offset.y = (SIZE.y - 1 - 2 * PLATFORM.y) * part / (FAR - NEAR);
+		return offset;
+	}
+	return {0, 0};
+}
+
+/**
  * Get the position of the vehicle in the view, for drawing it.
  * @return X and Y coordinates.
  */
@@ -1780,6 +1815,19 @@ Point Vehicle::GetViewPosition() const
 		const Vehicle *v = this->Previous();
 		Point pos = v->GetViewPosition();
 		return {pos.x + this->x_pos - v->x_pos, pos.y + this->y_pos - v->y_pos};
+	}
+	if (_view_rotation != ViewRotation::None && this->type == VehicleType::Effect && (this->subtype == EV_CHIMNEY_SMOKE || this->subtype == EV_COPPER_MINE_SMOKE)) {
+		/* The chimney below the smoke is not turned but at most mirrored, so do the same with the position of the smoke within the tile. */
+		TileIndex tile = TileVirtXY(this->x_pos, this->y_pos);
+		if (IsTileType(tile, TileType::Industry)) tile = GetIndustryTileInView(tile);
+		Point pos = TileCoordToView(TileX(tile), TileY(tile));
+		Point offset = {static_cast<int>(this->x_pos % TILE_SIZE), static_cast<int>(this->y_pos % TILE_SIZE)};
+		if (IsViewAxisSwapped()) std::swap(offset.x, offset.y);
+		return {static_cast<int>(pos.x * TILE_SIZE) + offset.x, static_cast<int>(pos.y * TILE_SIZE) + offset.y};
+	}
+	if (_view_rotation != ViewRotation::None && this->type == VehicleType::Aircraft) {
+		Point offset = GetOilRigPlatformOffset(Aircraft::From(this));
+		return GetVehicleViewPosition(this->type, this->x_pos + offset.x, this->y_pos + offset.y, this->direction);
 	}
 	return GetVehicleViewPosition(this->type, this->x_pos, this->y_pos, this->direction);
 }

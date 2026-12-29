@@ -12,6 +12,10 @@
 #include "../3rdparty/catch2/catch.hpp"
 
 #include "../core/backup_type.hpp"
+#include "../effectvehicle_base.h"
+#include "../effectvehicle_func.h"
+#include "../industry.h"
+#include "../industry_map.h"
 #include "../landscape.h"
 #include "../newgrf_airport.h"
 #include "../newgrf_station.h"
@@ -367,6 +371,43 @@ TEST_CASE("ViewRotation - Tiles in layouts of NewGRF stations are not replaced")
 			for (auto a = other.begin(), b = standard.begin(); a != other.end(); ++a, ++b) CHECK(*a == *b);
 		}
 	}
+}
+
+TEST_CASE("ViewRotation - Bubbles end up in the bubble catcher")
+{
+	Map::Allocate(64, 128);
+
+	const TileIndex generator = TileXY(21, 40);
+	const TileIndex catcher = TileXY(22, 40);
+	REQUIRE(Industry::CanAllocateItem());
+	Industry *ind = Industry::Create(TileXY(20, 40));
+	for (int i = 0; i < 3; i++) MakeIndustry(TileXY(20 + i, 40), ind->index, GFX_BUBBLE_GENERATOR - 1 + i, 0, WaterClass::Invalid);
+
+	REQUIRE(Vehicle::CanAllocateItem());
+	EffectVehicle *bubble = EffectVehicle::Create();
+	bubble->subtype = EV_BUBBLE;
+	bubble->source_tile = generator;
+
+	/* Positions of the bubble relative to the generator: where it starts, above the catcher, and far away from the building. */
+	for (const Point &offset : {Point{11, -4}, Point{26, 3}, Point{-50, 70}}) {
+		bubble->x_pos = TileX(generator) * TILE_SIZE + offset.x;
+		bubble->y_pos = TileY(generator) * TILE_SIZE + offset.y;
+
+		for (ViewRotation r : ROTATIONS) {
+			AutoRestoreBackup backup(_view_rotation, r);
+
+			/* Relative to the graphics of the catcher it is at the same position as without rotation, or mirrored. */
+			const TileIndex shown_at = GetIndustryTileInView(catcher);
+			const Point tile = TileCoordToView(TileX(shown_at), TileY(shown_at));
+			const Point pos = bubble->GetViewPosition();
+			Point relative = {pos.x - tile.x * static_cast<int>(TILE_SIZE), pos.y - tile.y * static_cast<int>(TILE_SIZE)};
+			if (IsViewAxisSwapped()) std::swap(relative.x, relative.y);
+			CHECK(relative == Point{offset.x - static_cast<int>(TILE_SIZE), offset.y});
+		}
+	}
+
+	_vehicle_pool.CleanPool();
+	_industry_pool.CleanPool();
 }
 
 TEST_CASE("ViewRotation - Upper corner of a tile")

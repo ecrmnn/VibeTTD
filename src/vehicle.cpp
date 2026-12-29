@@ -1816,14 +1816,16 @@ Point Vehicle::GetViewPosition() const
 		Point pos = v->GetViewPosition();
 		return {pos.x + this->x_pos - v->x_pos, pos.y + this->y_pos - v->y_pos};
 	}
-	if (_view_rotation != ViewRotation::None && this->type == VehicleType::Effect && (this->subtype == EV_CHIMNEY_SMOKE || this->subtype == EV_COPPER_MINE_SMOKE)) {
-		/* The chimney below the smoke is not turned but at most mirrored, so do the same with the position of the smoke within the tile. */
-		TileIndex tile = TileVirtXY(this->x_pos, this->y_pos);
-		if (IsTileType(tile, TileType::Industry)) tile = GetIndustryTileInView(tile);
-		Point pos = TileCoordToView(TileX(tile), TileY(tile));
-		Point offset = {static_cast<int>(this->x_pos % TILE_SIZE), static_cast<int>(this->y_pos % TILE_SIZE)};
-		if (IsViewAxisSwapped()) std::swap(offset.x, offset.y);
-		return {static_cast<int>(pos.x * TILE_SIZE) + offset.x, static_cast<int>(pos.y * TILE_SIZE) + offset.y};
+	if (_view_rotation != ViewRotation::None && this->type == VehicleType::Effect) {
+		TileIndex tile = EffectVehicle::From(this)->GetBuildingTile();
+		if (tile != INVALID_TILE) {
+			/* The building is not turned but at most mirrored, so do the same with the position of the smoke or bubble relative to its tile. */
+			Point offset = {this->x_pos - static_cast<int>(TileX(tile) * TILE_SIZE), this->y_pos - static_cast<int>(TileY(tile) * TILE_SIZE)};
+			if (IsViewAxisSwapped()) std::swap(offset.x, offset.y);
+			if (IsTileType(tile, TileType::Industry)) tile = GetIndustryTileInView(tile);
+			Point pos = TileCoordToView(TileX(tile), TileY(tile));
+			return {static_cast<int>(pos.x * TILE_SIZE) + offset.x, static_cast<int>(pos.y * TILE_SIZE) + offset.y};
+		}
 	}
 	if (_view_rotation != ViewRotation::None && this->type == VehicleType::Aircraft) {
 		Point offset = GetOilRigPlatformOffset(Aircraft::From(this));

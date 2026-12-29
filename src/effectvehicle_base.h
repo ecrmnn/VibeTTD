@@ -24,6 +24,7 @@
 struct EffectVehicle final : public SpecializedVehicle<EffectVehicle, VehicleType::Effect> {
 	uint16_t animation_state = 0; ///< State primarily used to change the graphics/behaviour.
 	uint8_t animation_substate = 0; ///< Sub state to time the change of the graphics/behaviour.
+	TileIndex source_tile = INVALID_TILE; ///< The tile of the building that made a bubble. Only for showing it in a rotated view, so this is not saved.
 
 	EffectVehicle(VehicleID index) : SpecializedVehicleBase(index) {}
 	/** We want to 'destruct' the right class. */
@@ -32,6 +33,7 @@ struct EffectVehicle final : public SpecializedVehicle<EffectVehicle, VehicleTyp
 	void UpdateDeltaXY() override;
 	bool Tick() override;
 	TransparencyOption GetTransparencyOption() const;
+	TileIndex GetBuildingTile() const;
 };
 
 #endif /* EFFECTVEHICLE_BASE_H */

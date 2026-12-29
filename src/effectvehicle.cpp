@@ -657,3 +657,23 @@ TransparencyOption EffectVehicle::GetTransparencyOption() const
 {
 	return _effect_procs[this->subtype].transparency;
 }
+
+/**
+ * Get the tile of the building that the effect belongs to, for effects that have to be shown at a specific part of it.
+ * @return The tile, or #INVALID_TILE if the effect does not belong to a building.
+ */
+TileIndex EffectVehicle::GetBuildingTile() const
+{
+	switch (this->subtype) {
+		case EV_CHIMNEY_SMOKE:
+		case EV_COPPER_MINE_SMOKE:
+			return TileVirtXY(this->x_pos, this->y_pos);
+
+		case EV_BUBBLE:
+			/* Bubbles leave the tile where they were made. */
+			return this->source_tile;
+
+		default:
+			return INVALID_TILE;
+	}
+}

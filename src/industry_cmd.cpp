@@ -949,7 +949,12 @@ static void TileLoopIndustry_BubbleGenerator(TileIndex tile)
 		EV_BUBBLE
 	);
 
-	if (v != nullptr) v->animation_substate = dir;
+	if (v != nullptr) {
+		v->animation_substate = dir;
+		v->source_tile = tile;
+		/* The position in the view depends on the tile. */
+		v->Vehicle::UpdateViewport(true);
+	}
 }
 
 /** @copydoc TileLoopProc */

@@ -15,6 +15,7 @@
 #include "newgrf_text.h"
 #include "station_base.h"
 #include "town.h"
+#include "view_rotation.h"
 
 #include "table/strings.h"
 
@@ -126,12 +127,32 @@ void AirportSpec::ResetAirports()
 }
 
 /**
+ * Add layouts for all other directions to an airport that only has a layout for when north is up.
+ * The graphics are turned when drawing, see #GetAirportRotationInView.
+ */
+void AirportSpec::AddRotatedLayouts()
+{
+	if (this->layouts.size() != 1 || this->layouts[0].rotation != Direction::N) return;
+
+	for (Direction rotation : {Direction::E, Direction::S, Direction::W}) {
+		AirportTileLayout layout{this->layouts[0].tiles, rotation};
+		for (AirportTileTable &tile : layout.tiles) {
+			/* This must match Airport::GetRotatedTileFromOffset(). */
+			Point pt = RotatePosition(tile.ti.x, tile.ti.y, this->size_x - 1, this->size_y - 1, static_cast<ViewRotation>(DirToDiagDir(rotation)));
+			tile.ti = {static_cast<int16_t>(pt.x), static_cast<int16_t>(pt.y)};
+		}
+		this->layouts.push_back(std::move(layout));
+	}
+}
+
+/**
  * Tie all airportspecs to their class.
  */
 void BindAirportSpecs()
 {
 	for (int i = 0; i < NUM_AIRPORTS; i++) {
 		AirportSpec *as = AirportSpec::GetWithoutOverride(i);
+		if (i < NEW_AIRPORT_OFFSET) as->AddRotatedLayouts();
 		if (as->enabled) AirportClass::Assign(as);
 	}
 }

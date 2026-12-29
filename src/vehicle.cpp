@@ -14,6 +14,7 @@
 #include "spritecache.h"
 #include "timetable.h"
 #include "viewport_func.h"
+#include "landscape.h"
 #include "news_func.h"
 #include "command_func.h"
 #include "company_base.h"
@@ -46,6 +47,7 @@
 #include "sound_func.h"
 #include "effectvehicle_func.h"
 #include "effectvehicle_base.h"
+#include "industry.h"
 #include "vehiclelist.h"
 #include "bridge_map.h"
 #include "tunnel_map.h"
@@ -1117,6 +1119,30 @@ void CallVehicleTicks()
 }
 
 /**
+ * Get the sprites of a vehicle, as seen from the direction in which the map is turned.
+ * For most vehicles that is already considered by #Vehicle::GetImage. However, effect and disaster vehicles use their sprite as the state
+ * of their animation, so for these it may only change while drawing.
+ * @param v The vehicle to draw.
+ * @param[out] buffer Storage for the result, if that is not a part of the vehicle.
+ * @return The sprites to draw.
+ */
+static const VehicleSpriteSeq &GetViewSpriteSeq(const Vehicle *v, VehicleSpriteSeq &buffer)
+{
+	if (_view_rotation == ViewRotation::None || (v->type != VehicleType::Effect && v->type != VehicleType::Disaster)) return v->sprite_cache.sprite_seq;
+
+	/* First sprite of the ones with sprites for all diagonal directions. */
+	static constexpr SpriteID directional_sprites[] = {SPR_BULLDOZER_NE, SPR_SUB_SMALL_NE, SPR_SUB_LARGE_NE};
+
+	SpriteID sprite = v->sprite_cache.sprite_seq.seq[0].sprite;
+	for (SpriteID first : directional_sprites) {
+		if (!IsInsideBS(sprite, first, to_underlying(DiagDirection::End))) continue;
+		buffer.Set(first + to_underlying(DiagDirToView(static_cast<DiagDirection>(sprite - first))));
+		return buffer;
+	}
+	return v->sprite_cache.sprite_seq;
+}
+
+/**
  * Add vehicle sprite for drawing to the screen.
  * @param v Vehicle to draw.
  */
@@ -1136,11 +1162,15 @@ static void DoDrawVehicle(const Vehicle *v)
 		if (to != TransparencyOption::Invalid && (IsTransparencySet(to) || IsInvisibilitySet(to))) return;
 	}
 
+	Point pos = v->GetViewPosition();
+	VehicleSpriteSeq buffer;
+	const VehicleSpriteSeq &seq = GetViewSpriteSeq(v, buffer);
+
 	StartSpriteCombine();
-	for (uint i = 0; i < v->sprite_cache.sprite_seq.count; ++i) {
-		PaletteID pal2 = v->sprite_cache.sprite_seq.seq[i].pal;
+	for (uint i = 0; i < seq.count; ++i) {
+		PaletteID pal2 = seq.seq[i].pal;
 		if (!pal2 || v->vehstatus.Test(VehState::Crashed)) pal2 = pal;
-		AddSortableSpriteToDraw(v->sprite_cache.sprite_seq.seq[i].sprite, pal2, v->x_pos, v->y_pos, v->z_pos, v->bounds, shadowed);
+		AddSortableSpriteToDraw(seq.seq[i].sprite, pal2, pos.x, pos.y, v->z_pos, v->bounds, shadowed);
 	}
 	EndSpriteCombine();
 }
@@ -1706,16 +1736,150 @@ void Vehicle::UpdatePosition()
 }
 
 /**
+ * Convert the position of a vehicle to the view.
+ *
+ * The lines along which vehicles drive are not symmetrical to the centre of a tile. For example, road vehicles are at position 5
+ * of the 16 positions across the road in one direction, and at position 9 in the other. Turn the vehicles such that they end up at
+ * the same positions as vehicles that go in the direction they are shown in.
+ *
+ * @param type The type of the vehicle.
+ * @param x The X position of the vehicle.
+ * @param y The Y position of the vehicle.
+ * @param direction The direction in which the vehicle moves.
+ * @return The position in the view.
+ */
+Point GetVehicleViewPosition(VehicleType type, int x, int y, Direction direction)
+{
+	if (_view_rotation == ViewRotation::None) return {x, y};
+
+	Point max = {static_cast<int>(Map::SizeX() * TILE_SIZE), static_cast<int>(Map::SizeY() * TILE_SIZE)};
+	switch (type) {
+		case VehicleType::Train:
+		case VehicleType::Ship:
+			if (!IsDiagonalDirection(direction) || DiagDirToAxis(DirToDiagDir(direction)) == Axis::X) max.x -= 1;
+			if (!IsDiagonalDirection(direction) || DiagDirToAxis(DirToDiagDir(direction)) == Axis::Y) max.y -= 1;
+			break;
+
+		case VehicleType::Road:
+			max.x -= IsDiagonalDirection(direction) && DiagDirToAxis(DirToDiagDir(direction)) == Axis::X ? 1 : 2;
+			max.y -= IsDiagonalDirection(direction) && DiagDirToAxis(DirToDiagDir(direction)) == Axis::Y ? 1 : 2;
+			break;
+
+		default: break;
+	}
+	return RotatePosition(x, y, max.x, max.y, _view_rotation);
+}
+
+/**
+ * Get how far from its real position an aircraft is shown, to make it land on the platform of an oil rig.
+ * The oil rig is not turned but at most mirrored, so its platform is not always where the aircraft actually land.
+ * The offset gradually disappears when the aircraft is further away.
+ * @param v The aircraft, its shadow or its rotor.
+ * @return Offset in X and Y direction on the map.
+ */
+static Point GetOilRigPlatformOffset(const Aircraft *v)
+{
+	static constexpr Point PLATFORM = {31, 9}; // Where aircraft stop on the oil rig, see _airport_moving_data_oilrig.
+	static constexpr Point SIZE = {2 * TILE_SIZE, 3 * TILE_SIZE}; // Size of the oil rig.
+	static constexpr int NEAR = 1 * TILE_SIZE; // Distance up to which the aircraft gets the full offset.
+	static constexpr int FAR = 6 * TILE_SIZE; // Distance from which the aircraft is shown at its real position.
+
+	v = v->First();
+	for (StationID station : {v->targetairport, v->last_station_visited}) {
+		const Station *st = Station::GetIfValid(station);
+		if (st == nullptr || !st->facilities.Test(StationFacility::Airport) || st->airport.type != AT_OILRIG) continue;
+		if (st->industry == nullptr || GetIndustryTileInView(st->airport.tile) == st->airport.tile) continue;
+
+		int x = TileX(st->airport.tile) * TILE_SIZE + PLATFORM.x;
+		int y = TileY(st->airport.tile) * TILE_SIZE + PLATFORM.y;
+		int distance = std::max(abs(v->x_pos - x), abs(v->y_pos - y));
+		if (distance >= FAR) continue;
+
+		int part = FAR - std::max(distance, NEAR);
+		Point offset = {0, 0};
+		if (IsAxisReversedInView(Axis::X)) offset.x = (SIZE.x - 1 - 2 * PLATFORM.x) * part / (FAR - NEAR);
+		if (IsAxisReversedInView(Axis::Y)) offset.y = (SIZE.y - 1 - 2 * PLATFORM.y) * part / (FAR - NEAR);
+		return offset;
+	}
+	return {0, 0};
+}
+
+/**
+ * Get the position of the vehicle in the view, for drawing it.
+ * @return X and Y coordinates.
+ */
+Point Vehicle::GetViewPosition() const
+{
+	if (_view_rotation != ViewRotation::None && this->vehstatus.Test(VehState::Shadow) && this->Previous() != nullptr) {
+		/* The shadows in the graphics always fall in the same direction on the screen. Let this one do that as well. */
+		const Vehicle *v = this->Previous();
+		Point pos = v->GetViewPosition();
+		return {pos.x + this->x_pos - v->x_pos, pos.y + this->y_pos - v->y_pos};
+	}
+	if (_view_rotation != ViewRotation::None && this->type == VehicleType::Effect) {
+		TileIndex tile = EffectVehicle::From(this)->GetBuildingTile();
+		if (tile != INVALID_TILE) {
+			/* The building is not turned but at most mirrored, so do the same with the position of the smoke or bubble relative to its tile. */
+			Point offset = {this->x_pos - static_cast<int>(TileX(tile) * TILE_SIZE), this->y_pos - static_cast<int>(TileY(tile) * TILE_SIZE)};
+			if (IsViewAxisSwapped()) std::swap(offset.x, offset.y);
+			if (IsTileType(tile, TileType::Industry)) tile = GetIndustryTileInView(tile);
+			Point pos = TileCoordToView(TileX(tile), TileY(tile));
+			return {static_cast<int>(pos.x * TILE_SIZE) + offset.x, static_cast<int>(pos.y * TILE_SIZE) + offset.y};
+		}
+	}
+	if (_view_rotation != ViewRotation::None && this->type == VehicleType::Aircraft) {
+		Point offset = GetOilRigPlatformOffset(Aircraft::From(this));
+		return GetVehicleViewPosition(this->type, this->x_pos + offset.x, this->y_pos + offset.y, this->direction);
+	}
+	return GetVehicleViewPosition(this->type, this->x_pos, this->y_pos, this->direction);
+}
+
+/**
+ * Update the images and positions of all vehicles in the viewports, after the map was turned.
+ */
+void UpdateAllVehiclesInView()
+{
+	if (_network_dedicated) return;
+
+	for (Vehicle *v : Vehicle::Iterate()) {
+		switch (v->type) {
+			case VehicleType::Train:
+			case VehicleType::Road:
+			case VehicleType::Ship:
+				v->GetImage(v->direction, EngineImageType::OnMap, &v->sprite_cache.sprite_seq);
+				break;
+
+			case VehicleType::Aircraft:
+				if (!Aircraft::From(v)->IsNormalAircraft()) break;
+				v->GetImage(v->direction, EngineImageType::OnMap, &v->sprite_cache.sprite_seq);
+				v->Next()->sprite_cache.sprite_seq.CopyWithoutPalette(v->sprite_cache.sprite_seq);
+				break;
+
+			/* The other types use the image as state of their animation, so it must not change. */
+			default: break;
+		}
+
+		v->sprite_cache.last_direction = v->direction;
+		v->UpdateDeltaXY();
+	}
+
+	/* Do this after updating all images, as the aircraft change those of their shadows. */
+	for (Vehicle *v : Vehicle::Iterate()) v->UpdateViewport(false);
+}
+
+/**
  * Update the bounding box co-ordinates of the vehicle
  * @param update_cache Update the cached values for previous co-ordinate values
  */
 void Vehicle::UpdateBoundingBoxCoordinates(bool update_cache) const
 {
 	Rect new_coord;
-	this->sprite_cache.sprite_seq.GetBounds(&new_coord);
+	VehicleSpriteSeq buffer;
+	GetViewSpriteSeq(this, buffer).GetBounds(&new_coord);
 
 	/* z-bounds are not used. */
-	Point pt = RemapCoords(this->x_pos + this->bounds.origin.x + this->bounds.offset.x, this->y_pos + this->bounds.origin.y + this->bounds.offset.y, this->z_pos);
+	Point pos = this->GetViewPosition();
+	Point pt = RemapViewCoords(pos.x + this->bounds.origin.x + this->bounds.offset.x, pos.y + this->bounds.origin.y + this->bounds.offset.y, this->z_pos);
 	new_coord.left   += pt.x;
 	new_coord.top    += pt.y;
 	new_coord.right  += pt.x + 2 * ZOOM_BASE;
@@ -1723,13 +1887,13 @@ void Vehicle::UpdateBoundingBoxCoordinates(bool update_cache) const
 
 	extern bool _draw_bounding_boxes;
 	if (_draw_bounding_boxes) {
-		int x = this->x_pos + this->bounds.origin.x;
-		int y = this->y_pos + this->bounds.origin.y;
+		int x = pos.x + this->bounds.origin.x;
+		int y = pos.y + this->bounds.origin.y;
 		int z = this->z_pos + this->bounds.origin.z;
-		new_coord.left   = std::min(new_coord.left, RemapCoords(x + bounds.extent.x, y, z).x);
-		new_coord.right  = std::max(new_coord.right, RemapCoords(x, y + bounds.extent.y, z).x + 1);
-		new_coord.top    = std::min(new_coord.top, RemapCoords(x, y, z + bounds.extent.z).y);
-		new_coord.bottom = std::max(new_coord.bottom, RemapCoords(x + bounds.extent.x, y + bounds.extent.y, z).y + 1);
+		new_coord.left   = std::min(new_coord.left, RemapViewCoords(x + bounds.extent.x, y, z).x);
+		new_coord.right  = std::max(new_coord.right, RemapViewCoords(x, y + bounds.extent.y, z).x + 1);
+		new_coord.top    = std::min(new_coord.top, RemapViewCoords(x, y, z + bounds.extent.z).y);
+		new_coord.bottom = std::max(new_coord.bottom, RemapViewCoords(x + bounds.extent.x, y + bounds.extent.y, z).y + 1);
 	}
 
 	if (update_cache) {

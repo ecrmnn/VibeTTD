@@ -480,12 +480,20 @@ uint16_t GetHouseCallback(CallbackID callback, uint32_t param1, uint32_t param2,
 	return object.ResolveCallback(regs100);
 }
 
-static void DrawTileLayout(const TileInfo *ti, const DrawTileSpriteSpan &dts, uint8_t stage, HouseID house_id)
+/**
+ * Draw the sprites of a house tile with NewGRF graphics.
+ * @param ti The tile to draw on.
+ * @param dts The sprites to draw.
+ * @param stage The building stage to draw.
+ * @param house_id The type of the house tile whose graphics to draw.
+ * @param part The tile of the same house whose graphics to draw.
+ */
+static void DrawTileLayout(const TileInfo *ti, const DrawTileSpriteSpan &dts, uint8_t stage, HouseID house_id, TileIndex part)
 {
 	const HouseSpec *hs = HouseSpec::Get(house_id);
-	PaletteID palette = GetColourPalette(hs->random_colour[TileHash2Bit(ti->x, ti->y)]);
+	PaletteID palette = GetColourPalette(hs->random_colour[TileHash2Bit(TileX(part) * TILE_SIZE, TileY(part) * TILE_SIZE)]);
 	if (hs->callback_mask.Test(HouseCallbackMask::Colour)) {
-		uint16_t callback = GetHouseCallback(CBID_HOUSE_COLOUR, 0, 0, house_id, Town::GetByTile(ti->tile), ti->tile);
+		uint16_t callback = GetHouseCallback(CBID_HOUSE_COLOUR, 0, 0, house_id, Town::GetByTile(part), part);
 		if (callback != CALLBACK_FAILED) {
 			/* If bit 14 is set, we should use a 2cc colour map, else use the callback value. */
 			palette = HasBit(callback, 14) ? GB(callback, 0, 8) + SPR_2CCMAP_BASE : callback;
@@ -505,8 +513,14 @@ static void DrawTileLayout(const TileInfo *ti, const DrawTileSpriteSpan &dts, ui
 	DrawNewGRFTileSeq(ti, &dts, TransparencyOption::Houses, stage, palette);
 }
 
-void DrawNewHouseTile(TileInfo *ti, HouseID house_id)
+/**
+ * Draw a house tile with NewGRF graphics.
+ * @param ti The tile to draw on.
+ * @param part The tile of the same house whose graphics to draw.
+ */
+void DrawNewHouseTile(TileInfo *ti, TileIndex part)
 {
+	HouseID house_id = GetHouseType(ti->tile);
 	const HouseSpec *hs = HouseSpec::Get(house_id);
 
 	if (ti->tileh != SLOPE_FLAT) {
@@ -520,15 +534,17 @@ void DrawNewHouseTile(TileInfo *ti, HouseID house_id)
 		if (draw_old_one) DrawFoundation(ti, Foundation::Leveled);
 	}
 
-	HouseResolverObject object(house_id, ti->tile, Town::GetByTile(ti->tile));
+	house_id = GetHouseType(part);
+	HouseResolverObject object(house_id, part, Town::GetByTile(part));
 
 	const auto *group = object.Resolve<TileLayoutSpriteGroup>();
 	if (group != nullptr) {
 		/* Limit the building stage to the number of stages supplied. */
-		uint8_t stage = GetHouseBuildingStage(ti->tile);
+		uint8_t stage = GetHouseBuildingStage(part);
 		auto processor = group->ProcessRegisters(object, &stage);
 		auto dts = processor.GetLayout();
-		DrawTileLayout(ti, dts, stage, house_id);
+		SetSpriteMirroring(IsViewAxisSwapped());
+		DrawTileLayout(ti, dts, stage, house_id, part);
 	}
 }
 

@@ -245,7 +245,8 @@ void CommandHelperBase::InternalPostResult(CommandCost &res, TileIndex tile, boo
 		 * the server, when it has cost the local company
 		 * something. Furthermore in the editor there is no
 		 * concept of cost, so don't show it there either. */
-		ShowCostOrIncomeAnimation(x, y, GetSlopePixelZ(x, y), res.GetCost());
+		Coord3D<int> corner = GetUpperCornerInView(tile);
+		ShowCostOrIncomeAnimation(corner.x, corner.y, corner.z, res.GetCost());
 	}
 }
 

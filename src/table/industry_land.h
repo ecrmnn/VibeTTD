@@ -38,6 +38,45 @@ struct DrawIndustryAnimationStruct {
  */
 #define M(s1, p1, s2, p2, dx, dy, sx, sy, sz, p) { {{dx, dy, 0}, {sx, sy, sz}, {}}, { s1, p1 }, { s2, p2 }, p}
 
+/** A building that consists of multiple industry tiles. */
+struct IndustryBuilding {
+	uint8_t size_x; ///< Number of tiles along the X axis.
+	uint8_t size_y; ///< Number of tiles along the Y axis.
+	std::vector<IndustryGfx> tiles; ///< The gfx of the tiles, starting in the north and first along the Y axis.
+};
+
+/**
+ * The buildings of the original industries that are larger than a tile.
+ * @see GetIndustryTileInView
+ */
+static const std::vector<IndustryBuilding> _industry_buildings = {
+	{1, 2, {GFX_COAL_MINE_TOWER_ANIMATED, 2}}, // Tower of coal mine.
+	{2, 1, {5, 6}}, // Building of coal mine.
+	{2, 3, {GFX_OILRIG_1, GFX_OILRIG_1, GFX_OILRIG_2, GFX_OILRIG_3, GFX_OILRIG_4, GFX_OILRIG_5}}, // Oil rig, its northern tile is the station.
+	{1, 2, {33, 34}}, // Farmhouse.
+	{2, 2, {39, 40, 41, 42}}, // Factory.
+	{2, 2, {43, 44, 45, 46}}, // Printing works.
+	{1, 2, {GFX_COPPER_MINE_TOWER_ANIMATED, GFX_COPPER_MINE_CHIMNEY}}, // Tower of copper ore mine.
+	{2, 2, {52, 53, 54, 55}}, // Furnace of steel mill.
+	{2, 1, {56, 57}}, // Hall of steel mill.
+	{2, 1, {58, 59}}, // Bank in sub-arctic climate.
+	{2, 2, {64, 68, 65, 69}}, // Paper mill.
+	{4, 4, {72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87}}, // Gold mine.
+	{2, 1, {89, 90}}, // Bank in sub-tropical climate.
+	{3, 3, {91, 92, 93, 94, 95, 96, 97, 98, 99}}, // Diamond mine.
+	{4, 4, {100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115}}, // Iron ore mine.
+	{1, 2, {118, 119}}, // Water supply.
+	{2, 2, {121, 122, 123, 124}}, // Factory in sub-tropical climate.
+	{2, 2, {125, 126, 127, 128}}, // Lumber mill.
+	{2, 2, {131, 132, 133, 134}}, // Sweet factory.
+	{2, 2, {138, 139, 140, 141}}, // Toy shop.
+	{4, 2, {147, 142, 147, GFX_TOY_FACTORY, 147, 144, 146, 145}}, // Toy factory.
+	{2, 2, {156, 157, 158, 159}}, // Fizzy drink factory.
+	{3, 1, {160, GFX_BUBBLE_GENERATOR, GFX_BUBBLE_CATCHER}}, // Bubble generator.
+	{3, 1, {164, GFX_TOFFEE_QUARRY, 166}}, // Toffee quarry.
+	{4, 2, {167, 168, 169, 170, 171, 172, 173, GFX_SUGAR_MINE_SIEVE}}, // Sugar mine.
+};
+
 /** Structure for industry tiles drawing */
 static const DrawBuildingsTileStruct _industry_draw_tile_data[NEW_INDUSTRYTILEOFFSET * 4] = {
 	M(     0xf54, PAL_NONE,      0x7db, PAL_NONE,  7,  0,  9,  9,  10, 0),

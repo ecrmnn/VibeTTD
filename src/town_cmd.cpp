@@ -242,12 +242,20 @@ Money HouseSpec::GetRemovalCost() const
 static bool TryBuildTownHouse(Town *t, TileIndex tile, TownExpandModes modes);
 static Town *CreateRandomTown(uint attempts, uint32_t townnameparts, TownSize size, bool city, TownLayout layout);
 
-static void TownDrawHouseLift(const TileInfo *ti)
+/**
+ * Draw the lift of a tall office block.
+ * @param tile The tile of the house.
+ */
+static void TownDrawHouseLift(TileIndex tile)
 {
-	AddChildSpriteScreen(SPR_LIFT, PAL_NONE, 14, 60 - GetLiftPosition(ti->tile));
+	AddChildSpriteScreen(SPR_LIFT, PAL_NONE, 14, 60 - GetLiftPosition(tile));
 }
 
-typedef void TownDrawTileProc(const TileInfo *ti);
+/**
+ * Function to draw the animated parts of a house, on top of its building.
+ * @param tile The tile of the house.
+ */
+typedef void TownDrawTileProc(TileIndex tile);
 static TownDrawTileProc * const _town_draw_tile_procs[1] = {
 	TownDrawHouseLift
 };
@@ -255,14 +263,15 @@ static TownDrawTileProc * const _town_draw_tile_procs[1] = {
 /** @copydoc DrawTileProc */
 static void DrawTile_Town(TileInfo *ti)
 {
-	HouseID house_id = GetHouseType(ti->tile);
+	const TileIndex part = GetHouseTileInView(ti->tile); // The part of the house to show here.
+	HouseID house_id = GetHouseType(part);
 
 	if (house_id >= NEW_HOUSE_OFFSET) {
 		/* Houses don't necessarily need new graphics. If they don't have a
 		 * spritegroup associated with them, then the sprite for the substitute
 		 * house id is drawn instead. */
 		if (HouseSpec::Get(house_id)->grf_prop.HasSpriteGroups()) {
-			DrawNewHouseTile(ti, house_id);
+			DrawNewHouseTile(ti, part);
 			return;
 		} else {
 			house_id = HouseSpec::Get(house_id)->grf_prop.subst_id;
@@ -272,10 +281,11 @@ static void DrawTile_Town(TileInfo *ti)
 	}
 
 	/* Retrieve pointer to the draw town tile struct */
-	const DrawBuildingsTileStruct *dcts = &_town_draw_tile_data[house_id << 4 | TileHash2Bit(ti->x, ti->y) << 2 | GetHouseBuildingStage(ti->tile)];
+	const DrawBuildingsTileStruct *dcts = &_town_draw_tile_data[house_id << 4 | TileHash2Bit(TileX(part) * TILE_SIZE, TileY(part) * TILE_SIZE) << 2 | GetHouseBuildingStage(part)];
 
 	if (ti->tileh != SLOPE_FLAT) DrawFoundation(ti, Foundation::Leveled);
 
+	SetSpriteMirroring(IsViewAxisSwapped());
 	DrawGroundSprite(dcts->ground.sprite, dcts->ground.pal);
 
 	/* If houses are invisible, do not draw the upper part */
@@ -291,7 +301,7 @@ static void DrawTile_Town(TileInfo *ti)
 
 	{
 		int proc = dcts->draw_proc - 1;
-		if (IsInsideMM(proc, 0, std::size(_town_draw_tile_procs))) _town_draw_tile_procs[proc](ti);
+		if (IsInsideMM(proc, 0, std::size(_town_draw_tile_procs))) _town_draw_tile_procs[proc](part);
 	}
 }
 
@@ -381,7 +391,7 @@ static bool IsCloseToTown(TileIndex tile, uint dist)
 /** Resize the sign (label) of the town after it changes population. */
 void Town::UpdateVirtCoord()
 {
-	Point pt = RemapCoords2(TileX(this->xy) * TILE_SIZE, TileY(this->xy) * TILE_SIZE);
+	Point pt = RemapTileCoords(this->xy);
 
 	if (this->cache.sign.kdtree_valid) _viewport_sign_kdtree.Remove(ViewportSignKdtreeItem::MakeTown(this->index));
 
@@ -3097,6 +3107,33 @@ TileIndexDiff GetHouseNorthPart(HouseID &house)
 		}
 	}
 	return TileDiffXY(0, 0);
+}
+
+/**
+ * Get the tile of a house whose graphics are shown at another tile of it in the current rotation.
+ * @param tile A tile of the house.
+ * @return The tile to get the graphics from. Conversely, the graphics of \a tile are shown there.
+ */
+TileIndex GetHouseTileInView(TileIndex tile)
+{
+	if (_view_rotation == ViewRotation::None) return tile;
+
+	const HouseID house = GetHouseType(tile);
+	HouseID north_house = house;
+	GetHouseNorthPart(north_house);
+
+	/* The IDs of the tiles are consecutive, first along the Y axis and then along the X axis. */
+	BuildingFlags flags = HouseSpec::Get(north_house)->building_flags;
+	const int size_x = flags.Any(BUILDING_2_TILES_X) ? 2 : 1;
+	const int size_y = flags.Any(BUILDING_2_TILES_Y) ? 2 : 1;
+	const int index = house - north_house;
+	Point offset = GetBuildingTileSwapOffset(index / size_y, index % size_y, size_x, size_y);
+	if (offset.x == 0 && offset.y == 0) return tile;
+
+	/* The other tile is not there yet when the house is just being built. */
+	TileIndex other = TileAddWrap(tile, offset.x, offset.y);
+	if (other == INVALID_TILE || !IsTileType(other, TileType::House) || GetHouseType(other) != house + offset.x * size_y + offset.y) return tile;
+	return other;
 }
 
 /**

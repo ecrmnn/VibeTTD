@@ -470,11 +470,12 @@ static void DrawTileLayout(const TileInfo *ti, const DrawTileSpriteSpan &dts, co
  * Draw an object on the map.
  * @param ti   Information about the tile to draw on.
  * @param spec Object spec to draw.
+ * @param part The tile of the same object whose graphics to draw.
  */
-void DrawNewObjectTile(TileInfo *ti, const ObjectSpec *spec)
+void DrawNewObjectTile(TileInfo *ti, const ObjectSpec *spec, TileIndex part)
 {
-	Object *o = Object::GetByTile(ti->tile);
-	ObjectResolverObject object(spec, o, ti->tile);
+	Object *o = Object::GetByTile(part);
+	ObjectResolverObject object(spec, o, part);
 
 	const auto *group = object.Resolve<TileLayoutSpriteGroup>();
 	if (group == nullptr) return;

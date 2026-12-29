@@ -42,6 +42,7 @@
 #include "elrail_func.h"
 #include "station_base.h"
 #include "station_func.h"
+#include "spritecache.h"
 #include "station_kdtree.h"
 #include "roadstop_base.h"
 #include "newgrf_railtype.h"
@@ -53,6 +54,8 @@
 #include "core/random_func.hpp"
 #include "core/container_func.hpp"
 #include "company_base.h"
+#include "zoom_func.h"
+
 #include "table/airporttile_ids.h"
 #include "newgrf_airporttiles.h"
 #include "order_backup.h"
@@ -452,7 +455,7 @@ TileArea Station::GetTileArea(StationType type) const
  */
 void Station::UpdateVirtCoord()
 {
-	Point pt = RemapCoords2(TileX(this->xy) * TILE_SIZE, TileY(this->xy) * TILE_SIZE);
+	Point pt = RemapTileCoords(this->xy);
 
 	pt.y -= 32 * ZOOM_BASE;
 	if (this->facilities.Test(StationFacility::Airport) && this->airport.type == AT_OILRIG) pt.y -= 16 * ZOOM_BASE;
@@ -1213,26 +1216,28 @@ static CommandCost CheckFlatLandRoadStop(TileIndex cur_tile, int &allowed_z, con
 template <>
 StationGfx RailStationTileLayout<StationType::Rail>::Iterator::operator*() const
 {
+	const uint position = this->stl.GetLayoutPosition(this->position);
+
 	/* Use predefined layout if it exists. Mask bit zero which will indicate axis. */
-	if (!stl.layout.empty()) return this->stl.layout[this->position] & ~1;
+	if (!stl.layout.empty()) return this->stl.layout[position] & ~1;
 
 	if (this->stl.length == 1) {
 		/* Special case for 1-long platforms, all bare platforms except one small building. */
-		return this->position == ((this->stl.platforms - 1) / 2) ? 2 : 0;
+		return position == ((this->stl.platforms - 1) / 2) ? 2 : 0;
 	}
 
-	if ((this->position < this->stl.length && (this->stl.platforms % 2 == 1))) {
+	if ((position < this->stl.length && (this->stl.platforms % 2 == 1))) {
 		/* Number of tracks is odd, make the first platform bare with a small building. */
-		return this->position == ((this->stl.length - 1) / 2) ? 2 : 0;
+		return position == ((this->stl.length - 1) / 2) ? 2 : 0;
 	}
 
-	if (this->stl.length > 4 && ((this->position % this->stl.length) == 0 || (this->position % this->stl.length) == this->stl.length - 1)) {
+	if (this->stl.length > 4 && ((position % this->stl.length) == 0 || (position % this->stl.length) == this->stl.length - 1)) {
 		/* Station is longer than 4 tiles, place bare platforms at either end. */
 		return 0;
 	}
 
 	/* None of the above so must be north or south part of larger station. */
-	return (((this->position / this->stl.length) % 2) == (this->stl.platforms % 2)) ? 4 : 6;
+	return this->stl.GetBuiltGfx((((position / this->stl.length) % 2) == (this->stl.platforms % 2)) ? 4 : 6);
 }
 
 /**
@@ -1428,9 +1433,11 @@ void SetRailStationTileFlags(TileIndex tile, const StationSpec *statspec)
  * @param spec_index custom station id
  * @param station_to_join station ID to join (NEW_STATION if build new one)
  * @param adjacent allow stations directly adjacent to other stations.
+ * @param reverse_tracks whether the layout of the station starts at the last track.
+ * @param reverse_platforms whether the layout of the station starts at the far end of the platforms.
  * @return the cost of this operation or an error
  */
-CommandCost CmdBuildRailStation(DoCommandFlags flags, TileIndex tile_org, RailType rt, Axis axis, uint8_t numtracks, uint8_t plat_len, StationClassID spec_class, uint16_t spec_index, StationID station_to_join, bool adjacent)
+CommandCost CmdBuildRailStation(DoCommandFlags flags, TileIndex tile_org, RailType rt, Axis axis, uint8_t numtracks, uint8_t plat_len, StationClassID spec_class, uint16_t spec_index, StationID station_to_join, bool adjacent, bool reverse_tracks, bool reverse_platforms)
 {
 	/* Does the authority allow this? */
 	CommandCost ret = CheckIfAuthorityAllowsNewStation(tile_org, flags);
@@ -1488,7 +1495,7 @@ CommandCost CmdBuildRailStation(DoCommandFlags flags, TileIndex tile_org, RailTy
 	TileIndexDiff tile_delta = TileOffsByAxis(axis); // offset to go to the next platform tile
 	TileIndexDiff track_delta = TileOffsByAxis(OtherAxis(axis)); // offset to go to the next track
 
-	RailStationTileLayout<StationType::Rail> stl{statspec, numtracks, plat_len};
+	RailStationTileLayout<StationType::Rail> stl{statspec, numtracks, plat_len, reverse_tracks, reverse_platforms};
 	for (auto [i, it, tile_track] = std::make_tuple(0, stl.begin(), tile_org); i != numtracks; ++i, tile_track += track_delta) {
 		for (auto [j, tile] = std::make_tuple(0, tile_track); j != plat_len; ++j, tile += tile_delta, ++it) {
 			/* Don't check the layout if there's no bridge above anyway. */
@@ -1496,7 +1503,7 @@ CommandCost CmdBuildRailStation(DoCommandFlags flags, TileIndex tile_org, RailTy
 
 			StationGfx gfx = *it + to_underlying(axis);
 			if (statspec != nullptr) {
-				uint32_t platinfo = GetPlatformInfo(gfx, numtracks, plat_len, i, j, false);
+				uint32_t platinfo = GetPlatformInfo(stl.GetBuiltGfx(gfx), numtracks, plat_len, stl.GetLayoutPlatform(i), stl.GetLayoutTile(j), false);
 				/* As the station is not yet completely finished, the station does not yet exist. */
 				uint16_t callback = GetStationCallback(CBID_STATION_BUILD_TILE_LAYOUT, platinfo, 0, statspec, nullptr, INVALID_TILE);
 				if (callback != CALLBACK_FAILED && callback <= UINT8_MAX) gfx = (callback & ~1) + to_underlying(axis);
@@ -1571,7 +1578,7 @@ CommandCost CmdBuildRailStation(DoCommandFlags flags, TileIndex tile_org, RailTy
 				SetAnimationFrame(tile, 0);
 
 				if (statspec != nullptr) {
-					uint32_t platinfo = GetPlatformInfo(*it + to_underlying(axis), numtracks, plat_len, i, j, false);
+					uint32_t platinfo = GetPlatformInfo(stl.GetBuiltGfx(*it) + to_underlying(axis), numtracks, plat_len, stl.GetLayoutPlatform(i), stl.GetLayoutTile(j), false);
 
 					/* As the station is not yet completely finished, the station does not yet exist. */
 					uint16_t callback = GetStationCallback(CBID_STATION_BUILD_TILE_LAYOUT, platinfo, 0, statspec, nullptr, tile);
@@ -3186,6 +3193,37 @@ bool SplitGroundSpriteForOverlay(const TileInfo *ti, SpriteID *ground, RailTrack
 }
 
 /**
+ * Get the station gfx that shows a station tile as it is seen on the screen.
+ * @param st The type of the station.
+ * @param gfx The station gfx of the tile, or the tile layout of a custom station.
+ * @param custom Whether it is a custom rail station or waypoint.
+ * @return The station gfx to draw. Types that only exist in one direction keep their gfx.
+ */
+static uint GetStationGfxInView(StationType st, uint gfx, bool custom)
+{
+	switch (st) {
+		case StationType::Rail:
+		case StationType::RailWaypoint:
+			/* The large roof consists of a northern and a southern part, next to each other. In a NewGRF these numbers may be anything. */
+			if (!custom && IsInsideMM(gfx, 4, 8) && IsAxisReversedInView(HasBit(gfx, 0) ? Axis::X : Axis::Y)) gfx ^= 2;
+			return IsViewAxisSwapped() ? gfx ^ 1 : gfx;
+
+		case StationType::Truck:
+		case StationType::Bus:
+		case StationType::RoadWaypoint:
+			if (gfx >= GFX_TRUCK_BUS_DRIVETHROUGH_OFFSET) return IsViewAxisSwapped() ? gfx ^ 1 : gfx;
+			return to_underlying(DiagDirToView(static_cast<DiagDirection>(gfx)));
+
+		case StationType::Dock:
+			if (gfx >= GFX_DOCK_BASE_WATER_PART) return IsViewAxisSwapped() ? gfx ^ 1 : gfx;
+			return to_underlying(DiagDirToView(static_cast<DiagDirection>(gfx)));
+
+		default:
+			return gfx;
+	}
+}
+
+/**
  * Get blocked pillar information for a station tile.
  * @param bridgeable_info
  * @param layout Tile layout of rail station.
@@ -3261,12 +3299,295 @@ static bool DrawCustomStationFoundations(const StationSpec *statspec, BaseStatio
 	return true;
 }
 
+/** The graphics of an airport tile for the current rotation. */
+struct AirportTileView {
+	DrawTileSpriteSpan layout{}; ///< The sprites to draw.
+	std::vector<DrawTileSeqStruct> seq{}; ///< Storage for the sprites of the layout.
+	bool mirror_ground = true; ///< Whether the ground sprite needs #SetSpriteMirroring, because it only exists for one side.
+	bool mirror_building = true; ///< Whether the other sprites need #SetSpriteMirroring, because they only exist for one side.
+};
+
+/**
+ * Get the rotation to draw the graphics of an airport with.
+ * The standard airports can be built in all directions, but they only have graphics for one. So these are turned by both the
+ * rotation of the airport and the one of the view. The layouts of NewGRF airports already have the graphics for their direction.
+ * @param st The station with the airport.
+ * @return The rotation of the graphics.
+ */
+ViewRotation GetAirportRotationInView(const Station *st)
+{
+	if (st->airport.GetSpec()->grf_prop.HasGrfFile()) return _view_rotation;
+	return CombineViewRotations(static_cast<ViewRotation>(DirToDiagDir(st->airport.rotation)), _view_rotation);
+}
+
+/**
+ * Get the airport tile whose graphics are shown in a rotation, for things that consist of several tiles.
+ * @param gfx The airport tile.
+ * @param rotation The rotation of the graphics.
+ * @return The airport tile at the other end if the row runs the other way on the screen, otherwise the same tile.
+ */
+static StationGfx GetAirportGfxInView(StationGfx gfx, ViewRotation rotation)
+{
+	if (!IsAxisReversedInView(Axis::X, rotation)) return gfx;
+
+	switch (gfx) {
+		case APT_SMALL_BUILDING_1: return APT_SMALL_BUILDING_3;
+		case APT_SMALL_BUILDING_3: return APT_SMALL_BUILDING_1;
+		case APT_RUNWAY_SMALL_NEAR_END: return APT_RUNWAY_SMALL_FAR_END;
+		case APT_RUNWAY_SMALL_FAR_END: return APT_RUNWAY_SMALL_NEAR_END;
+		default: return gfx;
+	}
+}
+
+/**
+ * Get the ground sprite for a taxiway in a rotation.
+ * @param sprite The ground sprite for when north is up.
+ * @param rotation The rotation of the graphics.
+ * @return The sprite to draw without mirroring, or \c std::nullopt when the sprite does not exist for other sides.
+ */
+static std::optional<SpriteID> GetAirportTaxiwayInView(SpriteID sprite, ViewRotation rotation)
+{
+	/* Taxiways run straight across the screen, so they pass or cross each other at the corners of the tiles. */
+	static constexpr EnumIndexArray<SpriteID, Corner, Corner::End> passing = {
+		SPR_AIRPORT_TAXIWAY_NS_WEST, SPR_AIRPORT_TAXIWAY_EW_SOUTH, SPR_AIRPORT_TAXIWAY_NS_EAST, SPR_AIRPORT_TAXIWAY_EW_NORTH,
+	};
+	static constexpr EnumIndexArray<SpriteID, Corner, Corner::End> crossing = {
+		SPR_AIRPORT_TAXIWAY_XING_WEST, SPR_AIRPORT_TAXIWAY_XING_SOUTH, SPR_AIRPORT_TAXIWAY_XING_EAST, SPR_AIRPORT_TAXIWAY_NS_CTR,
+	};
+
+	for (Corner corner : {Corner::W, Corner::S, Corner::E, Corner::N}) {
+		if (sprite == passing[corner]) return passing[CornerToView(corner, rotation)];
+		if (sprite == crossing[corner]) return crossing[CornerToView(corner, rotation)];
+	}
+	if (sprite == SPR_AIRPORT_TAXIWAY_EW_CTR) return IsViewAxisSwapped(rotation) ? SPR_AIRPORT_TAXIWAY_NS_CTR : sprite;
+	return std::nullopt;
+}
+
+/**
+ * Get the graphics of an airport tile for a rotation.
+ * Fences move to the edge where they belong, and hangars, jetways and taxiways are turned.
+ * Other buildings only have graphics for one side, those are not turned but at most mirrored.
+ * @param layout The layout for when north is up.
+ * @param rotation The rotation of the graphics.
+ * @return The graphics to draw.
+ */
+static AirportTileView GetAirportTileView(const DrawTileSprites &layout, ViewRotation rotation)
+{
+	/* The hangars of the default airports all face south-east. */
+	static const EnumIndexArray<std::span<const DrawTileSeqStruct>, DiagDirection, DiagDirection::End> hangars = {
+		_station_display_hangar_ne, _station_display_hangar_se, _station_display_hangar_sw, _station_display_hangar_nw,
+	};
+
+	AirportTileView view;
+	view.layout.ground = layout.ground;
+	if (auto taxiway = GetAirportTaxiwayInView(layout.ground.sprite, rotation); taxiway.has_value()) {
+		view.layout.ground.sprite = *taxiway;
+		view.mirror_ground = false;
+	}
+
+	for (DrawTileSeqStruct dtss : layout.GetSequence()) {
+		switch (GB(dtss.image.sprite, 0, SPRITE_WIDTH)) {
+			case SPR_AIRPORT_HANGAR_FRONT: {
+				view.layout.seq = hangars[DiagDirToView(DiagDirection::SE, rotation)];
+				view.mirror_building = false;
+				return view;
+			}
+
+			case SPR_AIRFIELD_HANGAR_REAR:
+				/* The part that is seen through the opening, see DrawAirfieldHangarRearWall(). */
+				if (IsAxisReversedInView(Axis::Y, rotation)) continue;
+				break;
+
+			case SPR_AIRPORT_FENCE_X:
+			case SPR_AIRPORT_FENCE_Y: {
+				/* A fence along the X axis is at one of the edges in Y direction, and the other way around. */
+				bool along_x = GB(dtss.image.sprite, 0, SPRITE_WIDTH) == SPR_AIRPORT_FENCE_X;
+				if (!IsAxisReversedInView(along_x ? Axis::Y : Axis::X, rotation)) break;
+
+				if (dtss.IsParentSprite()) {
+					int8_t &offset = along_x ? dtss.origin.y : dtss.origin.x;
+					offset = TILE_SIZE - 1 - offset;
+				} else {
+					/* These are offsets on the screen, see TILE_SEQ_GROUND. */
+					bool at_north = dtss.origin.y == 0;
+					dtss.origin.x = at_north ? (along_x ? 2 : -2) * static_cast<int>(TILE_SIZE - 1) : 0;
+					dtss.origin.y = at_north ? TILE_SIZE - 1 : 0;
+				}
+				break;
+			}
+
+			case SPR_AIRPORT_JETWAY_1: // Connected to the terminal in the south-east.
+				if (IsAxisReversedInView(Axis::Y, rotation)) dtss = _station_display_jetway_3[0];
+				break;
+
+			case SPR_AIRPORT_JETWAY_3: // Connected to the terminal in the north-west.
+				if (IsAxisReversedInView(Axis::Y, rotation)) dtss = _station_display_jetway_1[0];
+				break;
+
+			case SPR_AIRPORT_JETWAY_2: // Connected to the terminal in the north-east, there is none for the south-west.
+				if (IsAxisReversedInView(Axis::X, rotation)) continue;
+				break;
+
+			case SPR_GRASS_LEFT: // Connected to the grass in the north-west.
+				if (IsAxisReversedInView(Axis::Y, rotation)) dtss = _station_display_grass_east[0];
+				break;
+
+			case SPR_GRASS_RIGHT: // Connected to the grass in the south-east.
+				if (IsAxisReversedInView(Axis::Y, rotation)) dtss = _station_display_grass_west[0];
+				break;
+		}
+		view.seq.push_back(dtss);
+	}
+
+	view.layout.seq = view.seq;
+	return view;
+}
+
+/**
+ * Close the opening of the wooden hangar of small airfields, when it is seen from behind.
+ * There are no graphics for that, so the wall on the other visible side of the hangar is drawn mirrored in front of the opening.
+ * @pre The last sprite that was drawn is the front of the hangar.
+ * @param palette The palette of the owner.
+ * @param rotation The rotation of the graphics.
+ */
+static void DrawAirfieldHangarRearWall(PaletteID palette, ViewRotation rotation)
+{
+	static constexpr int WIDTH = 30; ///< Width of the wall in pixels, without the corner post.
+	static constexpr int LEFT = -2; ///< Left side of the wall in the sprite.
+	static constexpr int TOP = -16; ///< Top of the wall at its left side. It goes down by one pixel for every two pixels to the right.
+	static constexpr int MIRRORED_OFFSET = 56; ///< Distance between the positions of the normal and the mirrored sprite in the tile.
+
+	/* A sprite can only be cut into rectangles, so the wall consists of slices. They must be static as only a pointer is stored. */
+	static constexpr auto get_slices = [](bool mirrored) {
+		std::array<SubSprite, WIDTH / 2> slices{};
+		for (int i = 0; i < WIDTH / 2; i++) {
+			int left = LEFT + 2 * i;
+			if (mirrored) left = MIRRORED_SPRITE_AXIS / ZOOM_BASE - 2 - left;
+			slices[i] = {left, TOP + i, left + 1, INT16_MAX};
+		}
+		return slices;
+	};
+	static constexpr auto normal_slices = get_slices(false);
+	static constexpr auto mirrored_slices = get_slices(true);
+
+	/* The wall is on the other side than in the sprite of the hangar itself. */
+	const bool mirrored = !IsViewAxisSwapped(rotation);
+	SpriteID image = SPR_AIRFIELD_HANGAR_FRONT | (1U << PALETTE_MODIFIER_COLOUR);
+	if (mirrored) SetBit(image, SPRITE_MODIFIER_MIRRORED);
+
+	SetSpriteMirroring(false);
+	for (const SubSprite &slice : mirrored ? mirrored_slices : normal_slices) {
+		AddChildSpriteScreen(image, palette, mirrored ? MIRRORED_OFFSET : -MIRRORED_OFFSET, 0, false, &slice, true, false);
+	}
+}
+
+/**
+ * Get the sprites of an airport tile that looks different in each step of its animation.
+ * @param gfx The graphics of the tile.
+ * @param frame The step of the animation.
+ * @return The sprites, or \c nullptr if the tile always looks the same.
+ */
+static const DrawTileSprites *GetAnimatedAirportTileLayout(StationGfx gfx, uint8_t frame)
+{
+	switch (gfx) {
+		case APT_RADAR_GRASS_FENCE_SW:
+			return &_station_display_datas_airport_radar_grass_fence_sw[frame];
+		case APT_GRASS_FENCE_NE_FLAG:
+			return &_station_display_datas_airport_flag_grass_fence_ne[frame];
+		case APT_RADAR_FENCE_SW:
+			return &_station_display_datas_airport_radar_fence_sw[frame];
+		case APT_RADAR_FENCE_NE:
+			return &_station_display_datas_airport_radar_fence_ne[frame];
+		case APT_GRASS_FENCE_NE_FLAG_2:
+			return &_station_display_datas_airport_flag_grass_fence_ne_2[frame];
+		default:
+			return nullptr;
+	}
+}
+
+/**
+ * Draw a tile in a picture of a standard airport. Transparency settings are ignored.
+ * @param ti The position of the tile in the picture.
+ * @param gfx The graphics of the tile.
+ * @param rotation The rotation to draw the graphics with.
+ */
+static void DrawAirportPictureTile(const TileInfo &ti, StationGfx gfx, ViewRotation rotation)
+{
+	const PaletteID palette = GetCompanyPalette(_local_company);
+	const DrawTileSprites *t = GetAnimatedAirportTileLayout(gfx, 0);
+	gfx = GetAirportGfxInView(gfx, rotation);
+	if (t == nullptr) t = GetStationTileLayout(StationType::Airport, gfx);
+
+	const AirportTileView view = GetAirportTileView(*t, rotation);
+	const PalSpriteID &ground = view.layout.ground;
+	SetSpriteMirroring(view.mirror_ground && IsViewAxisSwapped(rotation));
+	DrawGroundSprite(ground.sprite, GroundSpritePaletteTransform(ground.sprite, ground.pal, palette));
+
+	SetSpriteMirroring(view.mirror_building && IsViewAxisSwapped(rotation));
+	DrawRailTileSeq(&ti, &view.layout, TransparencyOption::Invalid, 0, 0, palette);
+	if (gfx == APT_SMALL_DEPOT_SE && IsAxisReversedInView(Axis::Y, rotation)) DrawAirfieldHangarRearWall(palette, rotation);
+}
+
+/** Everything that is needed to draw a picture of an airport. */
+struct AirportPicture {
+	std::vector<TileIndexDiffC> tiles{}; ///< Positions of the tiles.
+	TilePictureProc draw_tile{}; ///< Function to draw a tile.
+	ZoomLevel zoom = _gui_zoom; ///< Zoom level of the picture.
+
+	/**
+	 * Prepare a picture of an airport.
+	 * @param layout The layout of the airport. It must exist as long as the picture does.
+	 */
+	AirportPicture(const AirportTileLayout &layout)
+	{
+		for (const AirportTileTable &tile : layout.tiles) this->tiles.push_back(tile.ti);
+		this->draw_tile = [&layout](const TileInfo &ti, size_t index) {
+			DrawAirportPictureTile(ti, layout.tiles[index].gfx, static_cast<ViewRotation>(DirToDiagDir(layout.rotation)));
+		};
+
+		/* Large airports are shown smaller. This gives the same scales as those of the ready-made pictures. */
+		static constexpr int MAX_WIDTH = 240;
+		const int width = GetTilePictureSize(this->tiles, this->draw_tile, ZoomLevel::Min).width;
+		while (this->zoom < _settings_client.gui.zoom_max && UnScaleByZoom(width, this->zoom) > ScaleSpriteTrad(MAX_WIDTH)) this->zoom++;
+	}
+};
+
+/**
+ * Get the size of the picture of a standard airport.
+ * @param layout The layout of the airport.
+ * @return The size on the screen.
+ */
+Dimension GetAirportPictureSize(const AirportTileLayout &layout)
+{
+	const AirportPicture picture(layout);
+	return GetTilePictureSize(picture.tiles, picture.draw_tile, picture.zoom);
+}
+
+/**
+ * Draw a picture of a standard airport, made from its tiles.
+ * @param r The area to draw in. The picture is centred in it.
+ * @param layout The layout of the airport.
+ */
+void DrawAirportPicture(const Rect &r, const AirportTileLayout &layout)
+{
+	const AirportPicture picture(layout);
+	DrawTilePicture(r, picture.tiles, picture.draw_tile, picture.zoom);
+}
+
 /** @copydoc DrawTileProc */
 static void DrawTile_Station(TileInfo *ti)
 {
+	if (IsOilRig(ti->tile) && GetIndustryTileInView(ti->tile) != ti->tile) {
+		/* Another part of the oil rig is at the station in this rotation. */
+		DrawIndustryTile(ti);
+		return;
+	}
+
 	const NewGRFSpriteLayout *layout = nullptr;
 	SpriteLayoutProcessor processor; // owns heap, borrowed by tmp_layout and t
 	DrawTileSpriteSpan tmp_layout;
+	AirportTileView airport_view; // owns the sprites of t for airports
+	ViewRotation airport_rotation = ViewRotation::None;
 	const DrawTileSprites *t = nullptr;
 	int32_t total_offset;
 	const RailTypeInfo *rti = nullptr;
@@ -3293,10 +3614,11 @@ static void DrawTile_Station(TileInfo *ti)
 					uint16_t callback = GetStationCallback(CBID_STATION_DRAW_TILE_LAYOUT, 0, 0, statspec, st, ti->tile);
 					if (callback != CALLBACK_FAILED) tile_layout = (callback & ~1) + to_underlying(GetRailStationAxis(ti->tile));
 				}
+				tile_layout = GetStationGfxInView(StationType::Rail, tile_layout, true);
 
 				/* Ensure the chosen tile layout is valid for this custom station */
 				if (!statspec->renderdata.empty()) {
-					layout = &statspec->renderdata[tile_layout < statspec->renderdata.size() ? tile_layout : (uint)GetRailStationAxis(ti->tile)];
+					layout = &statspec->renderdata[tile_layout < statspec->renderdata.size() ? tile_layout : to_underlying(RotateAxis(GetRailStationAxis(ti->tile)))];
 					if (!layout->NeedsPreprocessing()) {
 						t = layout;
 						layout = nullptr;
@@ -3309,7 +3631,8 @@ static void DrawTile_Station(TileInfo *ti)
 		total_offset = 0;
 	}
 
-	StationGfx gfx = GetStationGfx(ti->tile);
+	const StationGfx view_gfx = GetStationGfxInView(GetStationType(ti->tile), GetStationGfx(ti->tile), statspec != nullptr); // The gfx as seen on the screen.
+	StationGfx gfx = view_gfx;
 	if (IsAirport(ti->tile)) {
 		gfx = GetAirportGfx(ti->tile);
 		if (gfx >= NEW_AIRPORTTILE_OFFSET) {
@@ -3322,23 +3645,8 @@ static void DrawTile_Station(TileInfo *ti)
 			assert(ats->grf_prop.subst_id != INVALID_AIRPORTTILE);
 			gfx = ats->grf_prop.subst_id;
 		}
-		switch (gfx) {
-			case APT_RADAR_GRASS_FENCE_SW:
-				t = &_station_display_datas_airport_radar_grass_fence_sw[GetAnimationFrame(ti->tile)];
-				break;
-			case APT_GRASS_FENCE_NE_FLAG:
-				t = &_station_display_datas_airport_flag_grass_fence_ne[GetAnimationFrame(ti->tile)];
-				break;
-			case APT_RADAR_FENCE_SW:
-				t = &_station_display_datas_airport_radar_fence_sw[GetAnimationFrame(ti->tile)];
-				break;
-			case APT_RADAR_FENCE_NE:
-				t = &_station_display_datas_airport_radar_fence_ne[GetAnimationFrame(ti->tile)];
-				break;
-			case APT_GRASS_FENCE_NE_FLAG_2:
-				t = &_station_display_datas_airport_flag_grass_fence_ne_2[GetAnimationFrame(ti->tile)];
-				break;
-		}
+		t = GetAnimatedAirportTileLayout(gfx, GetAnimationFrame(ti->tile));
+
 	}
 
 	Owner owner = GetTileOwner(ti->tile);
@@ -3351,6 +3659,10 @@ static void DrawTile_Station(TileInfo *ti)
 		palette = PALETTE_TO_GREY;
 	}
 
+	if (IsAirport(ti->tile)) {
+		airport_rotation = GetAirportRotationInView(Station::GetByTile(ti->tile));
+		gfx = GetAirportGfxInView(gfx, airport_rotation);
+	}
 	if (layout == nullptr && t == nullptr) t = GetStationTileLayout(GetStationType(ti->tile), gfx);
 
 	/* don't show foundation for docks */
@@ -3361,6 +3673,12 @@ static void DrawTile_Station(TileInfo *ti)
 	}
 
 	bool draw_ground = false;
+
+	if (airport_rotation != ViewRotation::None) {
+		airport_view = GetAirportTileView(*t, airport_rotation);
+		t = &airport_view.layout;
+		SetSpriteMirroring(airport_view.mirror_ground && IsViewAxisSwapped(airport_rotation));
+	}
 
 	if (IsBuoy(ti->tile)) {
 		DrawWaterClassGround(ti);
@@ -3380,7 +3698,7 @@ static void DrawTile_Station(TileInfo *ti)
 			}
 		}
 	} else if (IsRoadWaypointTile(ti->tile)) {
-		RoadBits bits = AxisToRoadBits(GetDriveThroughStopAxis(ti->tile));
+		RoadBits bits = AxisToRoadBits(RotateAxis(GetDriveThroughStopAxis(ti->tile)));
 		RoadType road_rt = GetRoadTypeRoad(ti->tile);
 		RoadType tram_rt = GetRoadTypeTram(ti->tile);
 		RoadBits road = (road_rt != INVALID_ROADTYPE) ? bits : RoadBits{};
@@ -3434,10 +3752,12 @@ static void DrawTile_Station(TileInfo *ti)
 
 			/* PBS debugging, draw reserved tracks darker */
 			if (_game_mode != GameMode::Menu && _settings_client.gui.show_track_reservation && HasStationRail(ti->tile) && HasStationReservation(ti->tile)) {
-				DrawGroundSprite(GetRailStationAxis(ti->tile) == Axis::X ? rti->base_sprites.single_x : rti->base_sprites.single_y, PALETTE_CRASH);
+				DrawGroundSprite(RotateAxis(GetRailStationAxis(ti->tile)) == Axis::X ? rti->base_sprites.single_x : rti->base_sprites.single_y, PALETTE_CRASH);
 			}
 		}
 	}
+
+	if (IsAirport(ti->tile)) SetSpriteMirroring(airport_view.mirror_building && IsViewAxisSwapped(airport_rotation));
 
 	if (HasStationRail(ti->tile) && HasRailCatenaryDrawn(GetRailType(ti->tile))) DrawRailCatenary(ti);
 
@@ -3447,7 +3767,7 @@ static void DrawTile_Station(TileInfo *ti)
 		const RoadTypeInfo *road_rti = road_rt == INVALID_ROADTYPE ? nullptr : GetRoadTypeInfo(road_rt);
 		const RoadTypeInfo *tram_rti = tram_rt == INVALID_ROADTYPE ? nullptr : GetRoadTypeInfo(tram_rt);
 
-		StationGfx view = GetStationGfx(ti->tile);
+		StationGfx view = view_gfx;
 		StationType type = GetStationType(ti->tile);
 
 		const RoadStopSpec *stopspec = GetRoadStopSpec(ti->tile);
@@ -3483,7 +3803,7 @@ static void DrawTile_Station(TileInfo *ti)
 
 		if (IsDriveThroughStopTile(ti->tile)) {
 			if (type != StationType::RoadWaypoint && (stopspec == nullptr || stop_draw_mode.Test(RoadStopDrawMode::Overlay))) {
-				uint sprite_offset = GetDriveThroughStopAxis(ti->tile) == Axis::X ? 1 : 0;
+				uint sprite_offset = RotateAxis(GetDriveThroughStopAxis(ti->tile)) == Axis::X ? 1 : 0;
 				DrawRoadOverlays(ti, PAL_NONE, road_rti, tram_rti, sprite_offset, sprite_offset);
 			}
 		} else {
@@ -3509,7 +3829,11 @@ static void DrawTile_Station(TileInfo *ti)
 	}
 
 	DrawRailTileSeq(ti, t, TransparencyOption::Buildings, total_offset, relocation, palette);
-	DrawBridgeMiddle(ti, GetStationBlockedPillars(bridgeable_info, GetStationGfx(ti->tile)));
+	if (IsAirport(ti->tile) && gfx == APT_SMALL_DEPOT_SE && IsAxisReversedInView(Axis::Y, airport_rotation) &&
+			!IsInvisibilitySet(TransparencyOption::Buildings) && !IsTransparencySet(TransparencyOption::Buildings)) {
+		DrawAirfieldHangarRearWall(palette, airport_rotation);
+	}
+	DrawBridgeMiddle(ti, GetStationBlockedPillars(bridgeable_info, view_gfx));
 }
 
 void StationPickerDrawSprite(int x, int y, StationType st, RailType railtype, RoadType roadtype, int image)

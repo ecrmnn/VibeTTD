@@ -1065,9 +1065,10 @@ CommandCost CmdBuildTrainDepot(DoCommandFlags flags, TileIndex tile, RailType ra
  * @param num_dir_cycle cycle the signal direction this many times
  * @param skip_existing_signals true = don't modify an existing signal but don't fail either, false = always set new signal type
  * @param signals_copy used for CmdBuildManySignals() to copy direction of first signal
+ * @param opposite_side_first when a signal becomes one-way, start with the other side than usual
  * @return the cost of this operation or an error
  */
-CommandCost CmdBuildSingleSignal(DoCommandFlags flags, TileIndex tile, Track track, SignalType sigtype, SignalVariant sigvar, bool convert_signal, bool skip_existing_signals, bool ctrl_pressed, SignalType cycle_start, SignalType cycle_stop, uint8_t num_dir_cycle, uint8_t signals_copy)
+CommandCost CmdBuildSingleSignal(DoCommandFlags flags, TileIndex tile, Track track, SignalType sigtype, SignalVariant sigvar, bool convert_signal, bool skip_existing_signals, bool ctrl_pressed, SignalType cycle_start, SignalType cycle_stop, uint8_t num_dir_cycle, uint8_t signals_copy, bool opposite_side_first)
 {
 	if (sigtype >= SignalType::End || sigvar >= SignalVariant::End) return CMD_ERROR;
 	if (cycle_start > cycle_stop || cycle_stop >= SignalType::End) return CMD_ERROR;
@@ -1148,6 +1149,7 @@ CommandCost CmdBuildSingleSignal(DoCommandFlags flags, TileIndex tile, Track tra
 				SetSignalType(tile, track, sigtype);
 				SetSignalVariant(tile, track, sigvar);
 				while (num_dir_cycle-- > 0) CycleSignalSide(tile, track);
+				if (opposite_side_first && IsPbsSignal(sigtype)) CycleSignalSide(tile, track);
 			} else {
 				if (convert_signal) {
 					/* convert signal button pressed */
@@ -1162,6 +1164,7 @@ CommandCost CmdBuildSingleSignal(DoCommandFlags flags, TileIndex tile, Track tra
 						SetSignalVariant(tile, track, sigvar);
 						if (IsPbsSignal(sigtype) && (GetPresentSignals(tile) & SignalOnTrack(track)) == SignalOnTrack(track)) {
 							SetPresentSignals(tile, (GetPresentSignals(tile) & ~SignalOnTrack(track)) | KillFirstBit(SignalOnTrack(track)));
+							if (opposite_side_first) CycleSignalSide(tile, track);
 						}
 					}
 
@@ -1174,12 +1177,15 @@ CommandCost CmdBuildSingleSignal(DoCommandFlags flags, TileIndex tile, Track tra
 					SetSignalType(tile, track, sigtype);
 					if (IsPbsSignal(sigtype) && (GetPresentSignals(tile) & SignalOnTrack(track)) == SignalOnTrack(track)) {
 						SetPresentSignals(tile, (GetPresentSignals(tile) & ~SignalOnTrack(track)) | KillFirstBit(SignalOnTrack(track)));
+						if (opposite_side_first) CycleSignalSide(tile, track);
 					}
 				} else {
 					/* cycle the signal side: both -> left -> right -> both -> ... */
 					CycleSignalSide(tile, track);
 					/* Query current signal type so the check for PBS signals below works. */
 					sigtype = GetSignalType(tile, track);
+					/* Three steps bring back the same sides, so two steps go the other way around. Path signals only have two steps. */
+					if (opposite_side_first && !IsPbsSignal(sigtype)) CycleSignalSide(tile, track);
 				}
 			}
 		} else {
@@ -1344,7 +1350,7 @@ static CommandCost CmdSignalTrackHelper(DoCommandFlags flags, TileIndex tile, Ti
 		if (HasBit(signal_dir, 1)) signals |= SignalAgainstTrackdir(trackdir);
 
 		DoCommandFlags do_flags = test_only ? DoCommandFlags{flags}.Reset(DoCommandFlag::Execute) : flags;
-		CommandCost ret = remove ? Command<Commands::RemoveSignal>::Do(do_flags, tile, TrackdirToTrack(trackdir)) : Command<Commands::BuildSignal>::Do(do_flags, tile, TrackdirToTrack(trackdir), sigtype, sigvar, false, signal_ctr == 0, mode, SignalType::Block, SignalType::Block, 0, signals);
+		CommandCost ret = remove ? Command<Commands::RemoveSignal>::Do(do_flags, tile, TrackdirToTrack(trackdir)) : Command<Commands::BuildSignal>::Do(do_flags, tile, TrackdirToTrack(trackdir), sigtype, sigvar, false, signal_ctr == 0, mode, SignalType::Block, SignalType::Block, 0, signals, false);
 
 		if (test_only) return ret.Succeeded();
 
@@ -1863,12 +1869,12 @@ static CommandCost ClearTile_Rail(TileIndex tile, DoCommandFlags flags)
 /**
  * Get surface height in point (x,y)
  * On tiles with halftile foundations move (x,y) to a safe point wrt. track
- * @param x The world X-coordinate.
- * @param y The world Y-coordinate.
- * @param track The track to get the height for.
+ * @param x The view X-coordinate.
+ * @param y The view Y-coordinate.
+ * @param track The track to get the height for, as seen on the screen.
  * @return The world Z-coordinate.
  */
-static uint GetSafeSlopeZ(uint x, uint y, Track track)
+static uint GetSafeSlopeZ(int x, int y, Track track)
 {
 	switch (track) {
 		case Track::Upper: x &= ~0xF; y &= ~0xF; break;
@@ -1877,7 +1883,8 @@ static uint GetSafeSlopeZ(uint x, uint y, Track track)
 		case Track::Right: x &= ~0xF; y |=  0xF; break;
 		default: break;
 	}
-	return GetSlopePixelZ(x, y);
+	Point world = SubTileToWorld(x, y);
+	return GetSlopePixelZ(world.x, world.y);
 }
 
 /**
@@ -1898,7 +1905,15 @@ static bool IsTrainSignalSideRight()
 	}
 }
 
-static void DrawSingleSignal(TileIndex tile, const RailTypeInfo *rti, Track track, SignalState condition, SignalOffsets image, uint pos)
+/**
+ * Draw a signal at one side of a track.
+ * @param ti The tile to draw.
+ * @param rti The rail type of the tile.
+ * @param track The track of the signal.
+ * @param condition The state of the signal.
+ * @param direction The direction that the signal faces, i.e. from which trains see it.
+ */
+static void DrawSingleSignal(const TileInfo *ti, const RailTypeInfo *rti, Track track, SignalState condition, Direction direction)
 {
 	static const Point SignalPositions[2][12] = {
 		{ // Signals on the left side
@@ -1914,9 +1929,29 @@ static void DrawSingleSignal(TileIndex tile, const RailTypeInfo *rti, Track trac
 		}
 	};
 
+	/** First position in the table for each track. */
+	static constexpr TrackIndexArray<uint8_t> track_positions{8, 10, 4, 6, 0, 2};
+
+	/** Sprite offset and position along the track for each direction. The names of the sprite offsets are the wrong way around for Track::Y. */
+	static constexpr DirectionIndexArray<std::pair<SignalOffsets, uint8_t>> direction_offsets{{{
+		{SIGNAL_TO_NORTH, 0},
+		{SIGNAL_TO_NORTHEAST, 1},
+		{SIGNAL_TO_EAST, 1},
+		{SIGNAL_TO_NORTHWEST, 1},
+		{SIGNAL_TO_SOUTH, 1},
+		{SIGNAL_TO_SOUTHWEST, 0},
+		{SIGNAL_TO_WEST, 0},
+		{SIGNAL_TO_SOUTHEAST, 0},
+	}}};
+
+	const TileIndex tile = ti->tile;
+	const auto [image, offset] = direction_offsets[DirectionToView(direction)];
+	const Track view_track = TrackToView(track);
+	const uint pos = track_positions[view_track] + offset;
+
 	bool signal_on_right = IsTrainSignalSideRight();
-	uint x = TileX(tile) * TILE_SIZE + SignalPositions[signal_on_right][pos].x;
-	uint y = TileY(tile) * TILE_SIZE + SignalPositions[signal_on_right][pos].y;
+	int x = ti->x + SignalPositions[signal_on_right][pos].x;
+	int y = ti->y + SignalPositions[signal_on_right][pos].y;
 
 	SignalType type       = GetSignalType(tile, track);
 	SignalVariant variant = GetSignalVariant(tile, track);
@@ -1930,7 +1965,7 @@ static void DrawSingleSignal(TileIndex tile, const RailTypeInfo *rti, Track trac
 		sprite += to_underlying(type) * 16 + to_underlying(variant) * 64 + image * 2 + to_underlying(condition) + (type >= SignalType::Path ? 64 : 0);
 	}
 
-	AddSortableSpriteToDraw(sprite, PAL_NONE, x, y, GetSafeSlopeZ(x, y, track), {{}, {1, 1, BB_HEIGHT_UNDER_BRIDGE}, {}});
+	AddSortableSpriteToDraw(sprite, PAL_NONE, x, y, GetSafeSlopeZ(x, y, view_track), {{}, {1, 1, BB_HEIGHT_UNDER_BRIDGE}, {}});
 }
 
 /** Offsets for drawing fences */
@@ -2051,17 +2086,39 @@ static void DrawTrackDetails(const TileInfo *ti, const RailTypeInfo *rti, Palett
 
 	assert(num_sprites > 0);
 
+	/* Draw the fence at an edge of the tile. */
+	auto draw_edge = [&](DiagDirection edge) {
+		switch (DiagDirToView(edge)) {
+			case DiagDirection::NE: DrawTrackFence_NE(ti, psid, num_sprites); break;
+			case DiagDirection::SE: DrawTrackFence_SE(ti, psid, num_sprites); break;
+			case DiagDirection::SW: DrawTrackFence_SW(ti, psid, num_sprites); break;
+			case DiagDirection::NW: DrawTrackFence_NW(ti, psid, num_sprites); break;
+			default: NOT_REACHED();
+		}
+	};
+
+	/* Draw the fence that belongs to a horizontal or vertical track. */
+	auto draw_track = [&](Track track) {
+		switch (TrackToView(track)) {
+			case Track::Left: DrawTrackFence(ti, psid, num_sprites, RailFenceOffset::FlatLeft); break;
+			case Track::Right: DrawTrackFence(ti, psid, num_sprites, RailFenceOffset::FlatRight); break;
+			case Track::Upper: DrawTrackFence(ti, psid, num_sprites, RailFenceOffset::FlatUpper); break;
+			case Track::Lower: DrawTrackFence(ti, psid, num_sprites, RailFenceOffset::FlatLower); break;
+			default: NOT_REACHED();
+		}
+	};
+
 	switch (GetRailGroundType(ti->tile)) {
-		case RailGroundType::FenceNW: DrawTrackFence_NW(ti, psid, num_sprites); break;
-		case RailGroundType::FenceSE: DrawTrackFence_SE(ti, psid, num_sprites); break;
-		case RailGroundType::FenceSENW: DrawTrackFence_NW(ti, psid, num_sprites); DrawTrackFence_SE(ti, psid, num_sprites); break;
-		case RailGroundType::FenceNE: DrawTrackFence_NE(ti, psid, num_sprites); break;
-		case RailGroundType::FenceSW: DrawTrackFence_SW(ti, psid, num_sprites); break;
-		case RailGroundType::FenceNESW: DrawTrackFence_NE(ti, psid, num_sprites); DrawTrackFence_SW(ti, psid, num_sprites); break;
-		case RailGroundType::FenceVert1: DrawTrackFence(ti, psid, num_sprites, RailFenceOffset::FlatLeft);  break;
-		case RailGroundType::FenceVert2: DrawTrackFence(ti, psid, num_sprites, RailFenceOffset::FlatRight); break;
-		case RailGroundType::FenceHoriz1: DrawTrackFence(ti, psid, num_sprites, RailFenceOffset::FlatUpper); break;
-		case RailGroundType::FenceHoriz2: DrawTrackFence(ti, psid, num_sprites, RailFenceOffset::FlatLower); break;
+		case RailGroundType::FenceNW: draw_edge(DiagDirection::NW); break;
+		case RailGroundType::FenceSE: draw_edge(DiagDirection::SE); break;
+		case RailGroundType::FenceSENW: draw_edge(DiagDirection::NW); draw_edge(DiagDirection::SE); break;
+		case RailGroundType::FenceNE: draw_edge(DiagDirection::NE); break;
+		case RailGroundType::FenceSW: draw_edge(DiagDirection::SW); break;
+		case RailGroundType::FenceNESW: draw_edge(DiagDirection::NE); draw_edge(DiagDirection::SW); break;
+		case RailGroundType::FenceVert1: draw_track(Track::Left); break;
+		case RailGroundType::FenceVert2: draw_track(Track::Right); break;
+		case RailGroundType::FenceHoriz1: draw_track(Track::Upper); break;
+		case RailGroundType::FenceHoriz2: draw_track(Track::Lower); break;
 		case RailGroundType::HalfTileWater: {
 			Corner track_corner;
 			if (IsHalftileSlope(ti->tileh)) {
@@ -2141,7 +2198,7 @@ static void DrawTrackBitsOverlay(TileInfo *ti, TrackBits track, const RailTypeIn
 	bool no_combine = ti->tileh == SLOPE_FLAT && rti->flags.Test(RailTypeFlag::NoSpriteCombine);
 	SpriteID overlay = GetCustomRailSprite(rti, ti->tile, RailSpriteType::Overlay);
 	SpriteID ground = GetCustomRailSprite(rti, ti->tile, no_combine ? RailSpriteType::GroundComplete : RailSpriteType::Ground);
-	TrackBits pbs = _settings_client.gui.show_track_reservation ? GetRailReservationTrackBits(ti->tile) : TrackBits{};
+	TrackBits pbs = _settings_client.gui.show_track_reservation ? TrackBitsToView(GetRailReservationTrackBits(ti->tile)) : TrackBits{};
 
 	if (track.None()) {
 		/* Half-tile foundation, no track here? */
@@ -2256,7 +2313,7 @@ static void DrawTrackBitsOverlay(TileInfo *ti, TrackBits track, const RailTypeIn
 		}
 
 		DrawTrackSprite(ground + offset, PAL_NONE, ti, fake_slope);
-		if (_settings_client.gui.show_track_reservation && HasReservedTracks(ti->tile, track)) {
+		if (_settings_client.gui.show_track_reservation && HasReservedTracks(ti->tile, TrackBitsToWorld(track))) {
 			DrawTrackSprite(overlay + offset, PALETTE_CRASH, ti, fake_slope);
 		}
 	}
@@ -2284,7 +2341,7 @@ static int GetJunctionGroundSpriteOffset(TrackBits track)
 /**
  * Draw ground sprite and track bits
  * @param ti TileInfo
- * @param track TrackBits to draw
+ * @param track TrackBits to draw, as seen on the screen
  */
 static void DrawTrackBits(TileInfo *ti, TrackBits track)
 {
@@ -2390,7 +2447,7 @@ static void DrawTrackBits(TileInfo *ti, TrackBits track)
 	/* PBS debugging, draw reserved tracks darker */
 	if (_game_mode != GameMode::Menu && _settings_client.gui.show_track_reservation) {
 		/* Get reservation, but mask track on halftile slope */
-		TrackBits pbs = GetRailReservationTrackBits(ti->tile) & track;
+		TrackBits pbs = TrackBitsToView(GetRailReservationTrackBits(ti->tile)) & track;
 		if (pbs.Test(Track::X)) {
 			if (ti->tileh == SLOPE_FLAT || ti->tileh == SLOPE_ELEVATED) {
 				DrawGroundSprite(rti->base_sprites.single_x, PALETTE_CRASH);
@@ -2426,44 +2483,50 @@ static void DrawTrackBits(TileInfo *ti, TrackBits track)
 		}
 		DrawGroundSprite(image, pal, &(_halftile_sub_sprite[halftile_corner]));
 
-		if (_game_mode != GameMode::Menu && _settings_client.gui.show_track_reservation && HasReservedTracks(ti->tile, CornerToTrackBits(halftile_corner))) {
+		if (_game_mode != GameMode::Menu && _settings_client.gui.show_track_reservation && HasReservedTracks(ti->tile, TrackBitsToWorld(CornerToTrackBits(halftile_corner)))) {
 			static constexpr CornerIndexArray<uint8_t> corner_to_track_sprite = {3, 1, 2, 0};
 			DrawGroundSprite(corner_to_track_sprite[halftile_corner] + rti->base_sprites.single_n, PALETTE_CRASH, nullptr, 0, -static_cast<int>(TILE_HEIGHT));
 		}
 	}
 }
 
-static void DrawSignals(TileIndex tile, TrackBits rails, const RailTypeInfo *rti)
+/**
+ * Draw all signals on a tile.
+ * @param ti The tile to draw.
+ * @param rails The tracks on the tile, as they are on the map.
+ * @param rti The rail type of the tile.
+ */
+static void DrawSignals(const TileInfo *ti, TrackBits rails, const RailTypeInfo *rti)
 {
-	auto MAYBE_DRAW_SIGNAL = [&](uint8_t signalbit, SignalOffsets image, uint pos, Track track) {
-		if (IsSignalPresent(tile, signalbit)) DrawSingleSignal(tile, rti, track, GetSingleSignalState(tile, signalbit), image, pos);
+	auto MAYBE_DRAW_SIGNAL = [&](uint8_t signalbit, Direction direction, Track track) {
+		if (IsSignalPresent(ti->tile, signalbit)) DrawSingleSignal(ti, rti, track, GetSingleSignalState(ti->tile, signalbit), direction);
 	};
 
 	if (!rails.Test(Track::Y)) {
 		if (!rails.Test(Track::X)) {
 			if (rails.Test(Track::Left)) {
-				MAYBE_DRAW_SIGNAL(2, SIGNAL_TO_NORTH, 0, Track::Left);
-				MAYBE_DRAW_SIGNAL(3, SIGNAL_TO_SOUTH, 1, Track::Left);
+				MAYBE_DRAW_SIGNAL(2, Direction::N, Track::Left);
+				MAYBE_DRAW_SIGNAL(3, Direction::S, Track::Left);
 			}
 			if (rails.Test(Track::Right)) {
-				MAYBE_DRAW_SIGNAL(0, SIGNAL_TO_NORTH, 2, Track::Right);
-				MAYBE_DRAW_SIGNAL(1, SIGNAL_TO_SOUTH, 3, Track::Right);
+				MAYBE_DRAW_SIGNAL(0, Direction::N, Track::Right);
+				MAYBE_DRAW_SIGNAL(1, Direction::S, Track::Right);
 			}
 			if (rails.Test(Track::Upper)) {
-				MAYBE_DRAW_SIGNAL(3, SIGNAL_TO_WEST, 4, Track::Upper);
-				MAYBE_DRAW_SIGNAL(2, SIGNAL_TO_EAST, 5, Track::Upper);
+				MAYBE_DRAW_SIGNAL(3, Direction::W, Track::Upper);
+				MAYBE_DRAW_SIGNAL(2, Direction::E, Track::Upper);
 			}
 			if (rails.Test(Track::Lower)) {
-				MAYBE_DRAW_SIGNAL(1, SIGNAL_TO_WEST, 6, Track::Lower);
-				MAYBE_DRAW_SIGNAL(0, SIGNAL_TO_EAST, 7, Track::Lower);
+				MAYBE_DRAW_SIGNAL(1, Direction::W, Track::Lower);
+				MAYBE_DRAW_SIGNAL(0, Direction::E, Track::Lower);
 			}
 		} else {
-			MAYBE_DRAW_SIGNAL(3, SIGNAL_TO_SOUTHWEST, 8, Track::X);
-			MAYBE_DRAW_SIGNAL(2, SIGNAL_TO_NORTHEAST, 9, Track::X);
+			MAYBE_DRAW_SIGNAL(3, Direction::SW, Track::X);
+			MAYBE_DRAW_SIGNAL(2, Direction::NE, Track::X);
 		}
 	} else {
-		MAYBE_DRAW_SIGNAL(3, SIGNAL_TO_SOUTHEAST, 10, Track::Y);
-		MAYBE_DRAW_SIGNAL(2, SIGNAL_TO_NORTHWEST, 11, Track::Y);
+		MAYBE_DRAW_SIGNAL(3, Direction::NW, Track::Y);
+		MAYBE_DRAW_SIGNAL(2, Direction::SE, Track::Y);
 	}
 }
 
@@ -2475,7 +2538,7 @@ static void DrawTile_Rail(TileInfo *ti)
 	PaletteID pal = GetCompanyPalette(GetTileOwner(ti->tile));
 
 	if (IsPlainRail(ti->tile)) {
-		TrackBits rails = GetTrackBits(ti->tile);
+		TrackBits rails = TrackBitsToView(GetTrackBits(ti->tile));
 
 		DrawTrackBits(ti, rails);
 
@@ -2483,7 +2546,7 @@ static void DrawTile_Rail(TileInfo *ti)
 
 		if (HasRailCatenaryDrawn(GetRailType(ti->tile))) DrawRailCatenary(ti);
 
-		if (HasSignals(ti->tile)) DrawSignals(ti->tile, rails, rti);
+		if (HasSignals(ti->tile)) DrawSignals(ti, GetTrackBits(ti->tile), rti);
 
 		if (IsBridgeAbove(ti->tile)) {
 			if (rails.Any(TRACK_BIT_3WAY_NE)) blocked_pillars.Set(BridgePillarFlag::EdgeNE);
@@ -2494,7 +2557,7 @@ static void DrawTile_Rail(TileInfo *ti)
 	} else {
 		/* draw depot */
 		const DrawTileSprites *dts;
-		DiagDirection dir = GetRailDepotDirection(ti->tile);
+		DiagDirection dir = DiagDirToView(GetRailDepotDirection(ti->tile));
 
 		if (ti->tileh != SLOPE_FLAT) DrawFoundation(ti, Foundation::Leveled);
 
@@ -2527,7 +2590,7 @@ static void DrawTile_Rail(TileInfo *ti)
 		if (rti->UsesOverlay()) {
 			SpriteID ground = GetCustomRailSprite(rti, ti->tile, RailSpriteType::Ground);
 
-			switch (GetRailDepotDirection(ti->tile)) {
+			switch (dir) {
 				case DiagDirection::NE:
 					if (!IsInvisibilitySet(TransparencyOption::Buildings)) break;
 					[[fallthrough]];
@@ -2547,7 +2610,7 @@ static void DrawTile_Rail(TileInfo *ti)
 			if (_settings_client.gui.show_track_reservation && HasDepotReservation(ti->tile)) {
 				SpriteID overlay = GetCustomRailSprite(rti, ti->tile, RailSpriteType::Overlay);
 
-				switch (GetRailDepotDirection(ti->tile)) {
+				switch (dir) {
 					case DiagDirection::NE:
 						if (!IsInvisibilitySet(TransparencyOption::Buildings)) break;
 						[[fallthrough]];
@@ -2567,7 +2630,7 @@ static void DrawTile_Rail(TileInfo *ti)
 		} else {
 			/* PBS debugging, draw reserved tracks darker */
 			if (_game_mode != GameMode::Menu && _settings_client.gui.show_track_reservation && HasDepotReservation(ti->tile)) {
-				switch (GetRailDepotDirection(ti->tile)) {
+				switch (dir) {
 					case DiagDirection::NE:
 						if (!IsInvisibilitySet(TransparencyOption::Buildings)) break;
 						[[fallthrough]];

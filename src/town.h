@@ -288,6 +288,7 @@ CommandCost CheckforTownRating(DoCommandFlags flags, Town *t, TownRatingCheckTyp
 
 
 TileIndexDiff GetHouseNorthPart(HouseID &house);
+TileIndex GetHouseTileInView(TileIndex tile);
 
 Town *CalcClosestTownFromTile(TileIndex tile, uint threshold = UINT_MAX);
 

@@ -72,6 +72,21 @@ ObjectType GetObjectType(Tile t)
 	return Object::GetByTile(t)->type;
 }
 
+/**
+ * Get the tile of an object whose graphics are shown at another tile of it in the current rotation.
+ * @param tile A tile of the object.
+ * @return The tile to get the graphics from. Conversely, the graphics of \a tile are shown there.
+ */
+TileIndex GetObjectTileInView(TileIndex tile)
+{
+	if (_view_rotation == ViewRotation::None) return tile;
+
+	const TileArea &location = Object::GetByTile(tile)->location;
+	TileIndexDiffC diff = TileIndexToTileIndexDiffC(tile, location.tile);
+	Point offset = GetBuildingTileSwapOffset(diff.x, diff.y, location.w, location.h);
+	return TileAddXY(tile, offset.x, offset.y);
+}
+
 /** Initialize/reset the objects. */
 void InitializeObjects()
 {
@@ -459,21 +474,27 @@ static void DrawTile_Object(TileInfo *ti)
 
 	DrawFoundation(ti, GetFoundation_Object(ti->tile, ti->tileh));
 
+	const TileIndex part = GetObjectTileInView(ti->tile); // The part of the object to show here.
+	/* The graphics only exist for one side. */
+	SetSpriteMirroring(IsViewAxisSwapped());
+
 	if (type < NEW_OBJECT_OFFSET) {
 		const DrawTileSprites *dts = nullptr;
 		Owner to = GetTileOwner(ti->tile);
 		PaletteID palette = to == OWNER_NONE ? PAL_NONE : GetCompanyPalette(to);
 
 		if (type == OBJECT_HQ) {
-			TileIndex diff = ti->tile - Object::GetByTile(ti->tile)->location.tile;
-			dts = &_object_hq[GetCompanyHQSize(ti->tile) << 2 | TileY(diff) << 1 | TileX(diff)];
+			TileIndex diff = part - Object::GetByTile(part)->location.tile;
+			dts = &_object_hq[GetCompanyHQSize(part) << 2 | TileY(diff) << 1 | TileX(diff)];
 		} else {
 			dts = &_objects[type];
 		}
 
 		if (spec->flags.Test(ObjectFlag::HasNoFoundation)) {
 			/* If an object has no foundation, but tries to draw a (flat) ground
-			 * type... we have to be nice and convert that for them. */
+			 * type... we have to be nice and convert that for them.
+			 * The slope is already the one in the view, so it must not be mirrored. */
+			SetSpriteMirroring(false);
 			switch (dts->ground.sprite) {
 				case SPR_FLAT_BARE_LAND:          DrawClearLandTile(ti, 0); break;
 				case SPR_FLAT_1_THIRD_GRASS_TILE: DrawClearLandTile(ti, 1); break;
@@ -481,6 +502,7 @@ static void DrawTile_Object(TileInfo *ti)
 				case SPR_FLAT_GRASS_TILE:         DrawClearLandTile(ti, 3); break;
 				default: DrawGroundSprite(dts->ground.sprite, palette);     break;
 			}
+			SetSpriteMirroring(IsViewAxisSwapped());
 		} else {
 			DrawGroundSprite(dts->ground.sprite, palette);
 		}
@@ -491,7 +513,7 @@ static void DrawTile_Object(TileInfo *ti)
 			}
 		}
 	} else {
-		DrawNewObjectTile(ti, spec);
+		DrawNewObjectTile(ti, spec, part);
 	}
 
 	DrawBridgeMiddle(ti, {});

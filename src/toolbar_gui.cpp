@@ -30,6 +30,7 @@
 #include "company_func.h"
 #include "company_gui.h"
 #include "vehicle_base.h"
+#include "view_rotation.h"
 #include "cheat_func.h"
 #include "transparency_gui.h"
 #include "screenshot.h"
@@ -883,6 +884,36 @@ static CallBackFunction ToolbarZoomOutClick(Window *w)
 	return CallBackFunction::None;
 }
 
+/* --- Rotate left button --- */
+
+/**
+ * Handle click on the button for turning the view counter-clockwise.
+ * @param w The toolbar.
+ * @return #CallBackFunction::None
+ */
+static CallBackFunction ToolbarRotateLeftClick(Window *w)
+{
+	if (RotateView(false)) {
+		w->HandleButtonClick((_game_mode == GameMode::Editor) ? (WidgetID)WID_TE_ROTATE_LEFT : (WidgetID)WID_TN_ROTATE_LEFT);
+	}
+	return CallBackFunction::None;
+}
+
+/* --- Rotate right button --- */
+
+/**
+ * Handle click on the button for turning the view clockwise.
+ * @param w The toolbar.
+ * @return #CallBackFunction::None
+ */
+static CallBackFunction ToolbarRotateRightClick(Window *w)
+{
+	if (RotateView(true)) {
+		w->HandleButtonClick((_game_mode == GameMode::Editor) ? (WidgetID)WID_TE_ROTATE_RIGHT : (WidgetID)WID_TN_ROTATE_RIGHT);
+	}
+	return CallBackFunction::None;
+}
+
 /* --- Rail button menu --- */
 
 static std::string _railtype_filter; ///< Persistent filter text for railtype dropdown menu.
@@ -1361,15 +1392,17 @@ static MenuClickedProc * const _menu_clicked_procs[] = {
 	MenuClickShowAir,     // 18
 	MenuClickMap,         // 19
 	nullptr,                 // 20
-	MenuClickBuildRail,   // 21
-	MenuClickBuildRoad,   // 22
-	MenuClickBuildTram,   // 23
-	MenuClickBuildWater,  // 24
-	MenuClickBuildAir,    // 25
-	MenuClickForest,      // 26
-	MenuClickMusicWindow, // 27
-	MenuClickNewspaper,   // 28
-	MenuClickHelp,        // 29
+	nullptr,                 // 21
+	nullptr,                 // 22
+	MenuClickBuildRail,   // 23
+	MenuClickBuildRoad,   // 24
+	MenuClickBuildTram,   // 25
+	MenuClickBuildWater,  // 26
+	MenuClickBuildAir,    // 27
+	MenuClickForest,      // 28
+	MenuClickMusicWindow, // 29
+	MenuClickNewspaper,   // 30
+	MenuClickHelp,        // 31
 };
 
 /** Full blown container to make it behave exactly as we want :) */
@@ -1522,7 +1555,7 @@ public:
 class NWidgetMainToolbarContainer : public NWidgetToolbarContainer {
 	const WidgetID *GetButtonArrangement(uint &width, uint &arrangeable_count, uint &button_count, uint &spacer_count) const override
 	{
-		static const uint SMALLEST_ARRANGEMENT = 14;
+		static const uint SMALLEST_ARRANGEMENT = 15;
 		static const uint BIGGEST_ARRANGEMENT  = 20;
 
 		/* The number of buttons of each row of the toolbar should match the number of items which we want to be visible.
@@ -1531,41 +1564,8 @@ class NWidgetMainToolbarContainer : public NWidgetToolbarContainer {
 		 * pause button appearing on the right of the lower toolbar and weird resizing of the widgets even if there is
 		 * enough space.
 		 */
-		static const WidgetID arrange14[] = {
-			WID_TN_PAUSE,
-			WID_TN_FAST_FORWARD,
-			WID_TN_TRAINS,
-			WID_TN_ROADVEHS,
-			WID_TN_SHIPS,
-			WID_TN_AIRCRAFT,
-			WID_TN_ZOOM_IN,
-			WID_TN_ZOOM_OUT,
-			WID_TN_RAILS,
-			WID_TN_ROADS,
-			WID_TN_WATER,
-			WID_TN_AIR,
-			WID_TN_LANDSCAPE,
-			WID_TN_SWITCH_BAR,
-			/* lower toolbar */
-			WID_TN_SETTINGS,
-			WID_TN_SAVE,
-			WID_TN_SMALL_MAP,
-			WID_TN_TOWNS,
-			WID_TN_SUBSIDIES,
-			WID_TN_STATIONS,
-			WID_TN_FINANCES,
-			WID_TN_COMPANIES,
-			WID_TN_GRAPHS,
-			WID_TN_INDUSTRIES,
-			WID_TN_MUSIC_SOUND,
-			WID_TN_MESSAGES,
-			WID_TN_HELP,
-			WID_TN_SWITCH_BAR,
-		};
 		static const WidgetID arrange15[] = {
 			WID_TN_PAUSE,
-			WID_TN_FAST_FORWARD,
-			WID_TN_SMALL_MAP,
 			WID_TN_TRAINS,
 			WID_TN_ROADVEHS,
 			WID_TN_SHIPS,
@@ -1577,9 +1577,11 @@ class NWidgetMainToolbarContainer : public NWidgetToolbarContainer {
 			WID_TN_LANDSCAPE,
 			WID_TN_ZOOM_IN,
 			WID_TN_ZOOM_OUT,
+			WID_TN_ROTATE_LEFT,
+			WID_TN_ROTATE_RIGHT,
 			WID_TN_SWITCH_BAR,
 			/* lower toolbar */
-			WID_TN_PAUSE,
+			WID_TN_FAST_FORWARD,
 			WID_TN_SETTINGS,
 			WID_TN_SMALL_MAP,
 			WID_TN_SAVE,
@@ -1598,8 +1600,6 @@ class NWidgetMainToolbarContainer : public NWidgetToolbarContainer {
 		static const WidgetID arrange16[] = {
 			WID_TN_PAUSE,
 			WID_TN_FAST_FORWARD,
-			WID_TN_SETTINGS,
-			WID_TN_SMALL_MAP,
 			WID_TN_TRAINS,
 			WID_TN_ROADVEHS,
 			WID_TN_SHIPS,
@@ -1611,11 +1611,15 @@ class NWidgetMainToolbarContainer : public NWidgetToolbarContainer {
 			WID_TN_LANDSCAPE,
 			WID_TN_ZOOM_IN,
 			WID_TN_ZOOM_OUT,
+			WID_TN_ROTATE_LEFT,
+			WID_TN_ROTATE_RIGHT,
 			WID_TN_SWITCH_BAR,
 			/* lower toolbar */
 			WID_TN_PAUSE,
 			WID_TN_FAST_FORWARD,
+			WID_TN_SETTINGS,
 			WID_TN_SAVE,
+			WID_TN_SMALL_MAP,
 			WID_TN_TOWNS,
 			WID_TN_SUBSIDIES,
 			WID_TN_STATIONS,
@@ -1626,16 +1630,12 @@ class NWidgetMainToolbarContainer : public NWidgetToolbarContainer {
 			WID_TN_MUSIC_SOUND,
 			WID_TN_MESSAGES,
 			WID_TN_HELP,
-			WID_TN_ZOOM_IN,
-			WID_TN_ZOOM_OUT,
 			WID_TN_SWITCH_BAR,
 		};
 		static const WidgetID arrange17[] = {
 			WID_TN_PAUSE,
 			WID_TN_FAST_FORWARD,
-			WID_TN_SETTINGS,
 			WID_TN_SMALL_MAP,
-			WID_TN_SUBSIDIES,
 			WID_TN_TRAINS,
 			WID_TN_ROADVEHS,
 			WID_TN_SHIPS,
@@ -1647,12 +1647,14 @@ class NWidgetMainToolbarContainer : public NWidgetToolbarContainer {
 			WID_TN_LANDSCAPE,
 			WID_TN_ZOOM_IN,
 			WID_TN_ZOOM_OUT,
+			WID_TN_ROTATE_LEFT,
+			WID_TN_ROTATE_RIGHT,
 			WID_TN_SWITCH_BAR,
 			/* lower toolbar */
 			WID_TN_PAUSE,
 			WID_TN_FAST_FORWARD,
+			WID_TN_SETTINGS,
 			WID_TN_SAVE,
-			WID_TN_SMALL_MAP,
 			WID_TN_SUBSIDIES,
 			WID_TN_TOWNS,
 			WID_TN_STATIONS,
@@ -1673,8 +1675,6 @@ class NWidgetMainToolbarContainer : public NWidgetToolbarContainer {
 			WID_TN_SETTINGS,
 			WID_TN_SMALL_MAP,
 			WID_TN_TOWNS,
-			WID_TN_SUBSIDIES,
-			WID_TN_STATIONS,
 			WID_TN_FINANCES,
 			WID_TN_COMPANIES,
 			WID_TN_INDUSTRIES,
@@ -1685,13 +1685,13 @@ class NWidgetMainToolbarContainer : public NWidgetToolbarContainer {
 			WID_TN_LANDSCAPE,
 			WID_TN_ZOOM_IN,
 			WID_TN_ZOOM_OUT,
+			WID_TN_ROTATE_LEFT,
+			WID_TN_ROTATE_RIGHT,
 			WID_TN_SWITCH_BAR,
 			/* lower toolbar */
 			WID_TN_PAUSE,
 			WID_TN_FAST_FORWARD,
 			WID_TN_SAVE,
-			WID_TN_SMALL_MAP,
-			WID_TN_TOWNS,
 			WID_TN_SUBSIDIES,
 			WID_TN_STATIONS,
 			WID_TN_GRAPHS,
@@ -1704,13 +1704,14 @@ class NWidgetMainToolbarContainer : public NWidgetToolbarContainer {
 			WID_TN_HELP,
 			WID_TN_ZOOM_IN,
 			WID_TN_ZOOM_OUT,
+			WID_TN_ROTATE_LEFT,
+			WID_TN_ROTATE_RIGHT,
 			WID_TN_SWITCH_BAR,
 		};
 		static const WidgetID arrange19[] = {
 			WID_TN_PAUSE,
 			WID_TN_FAST_FORWARD,
 			WID_TN_SETTINGS,
-			WID_TN_SMALL_MAP,
 			WID_TN_TOWNS,
 			WID_TN_SUBSIDIES,
 			WID_TN_TRAINS,
@@ -1722,13 +1723,13 @@ class NWidgetMainToolbarContainer : public NWidgetToolbarContainer {
 			WID_TN_WATER,
 			WID_TN_AIR,
 			WID_TN_LANDSCAPE,
-			WID_TN_MUSIC_SOUND,
 			WID_TN_ZOOM_IN,
 			WID_TN_ZOOM_OUT,
+			WID_TN_ROTATE_LEFT,
+			WID_TN_ROTATE_RIGHT,
 			WID_TN_SWITCH_BAR,
 			/* lower toolbar */
 			WID_TN_PAUSE,
-			WID_TN_FAST_FORWARD,
 			WID_TN_SAVE,
 			WID_TN_SMALL_MAP,
 			WID_TN_STATIONS,
@@ -1736,6 +1737,7 @@ class NWidgetMainToolbarContainer : public NWidgetToolbarContainer {
 			WID_TN_COMPANIES,
 			WID_TN_GRAPHS,
 			WID_TN_INDUSTRIES,
+			WID_TN_MUSIC_SOUND,
 			WID_TN_MESSAGES,
 			WID_TN_RAILS,
 			WID_TN_ROADS,
@@ -1751,7 +1753,6 @@ class NWidgetMainToolbarContainer : public NWidgetToolbarContainer {
 			WID_TN_PAUSE,
 			WID_TN_FAST_FORWARD,
 			WID_TN_SETTINGS,
-			WID_TN_SMALL_MAP,
 			WID_TN_TOWNS,
 			WID_TN_SUBSIDIES,
 			WID_TN_TRAINS,
@@ -1763,14 +1764,14 @@ class NWidgetMainToolbarContainer : public NWidgetToolbarContainer {
 			WID_TN_WATER,
 			WID_TN_AIR,
 			WID_TN_LANDSCAPE,
-			WID_TN_MUSIC_SOUND,
 			WID_TN_GOAL,
 			WID_TN_ZOOM_IN,
 			WID_TN_ZOOM_OUT,
+			WID_TN_ROTATE_LEFT,
+			WID_TN_ROTATE_RIGHT,
 			WID_TN_SWITCH_BAR,
 			/* lower toolbar */
 			WID_TN_PAUSE,
-			WID_TN_FAST_FORWARD,
 			WID_TN_SAVE,
 			WID_TN_SMALL_MAP,
 			WID_TN_STATIONS,
@@ -1778,6 +1779,7 @@ class NWidgetMainToolbarContainer : public NWidgetToolbarContainer {
 			WID_TN_COMPANIES,
 			WID_TN_GRAPHS,
 			WID_TN_INDUSTRIES,
+			WID_TN_MUSIC_SOUND,
 			WID_TN_MESSAGES,
 			WID_TN_RAILS,
 			WID_TN_ROADS,
@@ -1812,6 +1814,8 @@ class NWidgetMainToolbarContainer : public NWidgetToolbarContainer {
 			WID_TN_AIRCRAFT,
 			WID_TN_ZOOM_IN,
 			WID_TN_ZOOM_OUT,
+			WID_TN_ROTATE_LEFT,
+			WID_TN_ROTATE_RIGHT,
 			WID_TN_RAILS,
 			WID_TN_ROADS,
 			WID_TN_TRAMS,
@@ -1833,7 +1837,7 @@ class NWidgetMainToolbarContainer : public NWidgetToolbarContainer {
 		}
 
 		/* Introduce the split toolbar */
-		static const WidgetID * const arrangements[] = { arrange14, arrange15, arrange16, arrange17, arrange18, arrange19, arrange20 };
+		static const WidgetID * const arrangements[] = { arrange15, arrange16, arrange17, arrange18, arrange19, arrange20 };
 
 		button_count = arrangeable_count = full_buttons;
 		spacer_count = this->spacers;
@@ -1873,6 +1877,8 @@ class NWidgetScenarioToolbarContainer : public NWidgetToolbarContainer {
 			WID_TE_SMALL_MAP,
 			WID_TE_ZOOM_IN,
 			WID_TE_ZOOM_OUT,
+			WID_TE_ROTATE_LEFT,
+			WID_TE_ROTATE_RIGHT,
 			WID_TE_LAND_GENERATE,
 			WID_TE_TOWN_GENERATE,
 			WID_TE_INDUSTRY,
@@ -1893,6 +1899,8 @@ class NWidgetScenarioToolbarContainer : public NWidgetToolbarContainer {
 			WID_TE_SMALL_MAP,
 			WID_TE_ZOOM_IN,
 			WID_TE_ZOOM_OUT,
+			WID_TE_ROTATE_LEFT,
+			WID_TE_ROTATE_RIGHT,
 			WID_TE_LAND_GENERATE,
 			WID_TE_TOWN_GENERATE,
 			WID_TE_INDUSTRY,
@@ -1907,6 +1915,8 @@ class NWidgetScenarioToolbarContainer : public NWidgetToolbarContainer {
 		static const WidgetID arrange_switch[] = {
 			WID_TE_DATE_PANEL,
 			WID_TE_SMALL_MAP,
+			WID_TE_ZOOM_IN,
+			WID_TE_ZOOM_OUT,
 			WID_TE_LAND_GENERATE,
 			WID_TE_TOWN_GENERATE,
 			WID_TE_INDUSTRY,
@@ -1925,6 +1935,8 @@ class NWidgetScenarioToolbarContainer : public NWidgetToolbarContainer {
 			WID_TE_SMALL_MAP,
 			WID_TE_ZOOM_IN,
 			WID_TE_ZOOM_OUT,
+			WID_TE_ROTATE_LEFT,
+			WID_TE_ROTATE_RIGHT,
 			WID_TE_MUSIC_SOUND,
 			WID_TE_HELP,
 			WID_TE_SWITCH_BAR,
@@ -1990,6 +2002,8 @@ static ToolbarButtonProc * const _toolbar_button_procs[] = {
 	ToolbarAirClick,
 	ToolbarZoomInClick,
 	ToolbarZoomOutClick,
+	ToolbarRotateLeftClick,
+	ToolbarRotateRightClick,
 	ToolbarBuildRailClick,
 	ToolbarBuildRoadClick,
 	ToolbarBuildTramClick,
@@ -2073,6 +2087,8 @@ struct MainToolbarWindow : Window {
 			case MTHK_AIRCRAFT_LIST: ShowVehicleListWindow(_local_company, VehicleType::Aircraft); break;
 			case MTHK_ZOOM_IN: ToolbarZoomInClick(this); break;
 			case MTHK_ZOOM_OUT: ToolbarZoomOutClick(this); break;
+			case MTHK_ROTATE_LEFT: ToolbarRotateLeftClick(this); break;
+			case MTHK_ROTATE_RIGHT: ToolbarRotateRightClick(this); break;
 			case MTHK_BUILD_RAIL: ShowBuildRailToolbar(_last_built_railtype); break;
 			case MTHK_BUILD_ROAD: ShowBuildRoadToolbar(_last_built_roadtype); break;
 			case MTHK_BUILD_TRAM: ShowBuildRoadToolbar(_last_built_tramtype); break;
@@ -2164,6 +2180,8 @@ struct MainToolbarWindow : Window {
 		Hotkey(WKC_SHIFT | WKC_F4, "aircraft_list", STR_HOTKEY_AIRCRAFT_LIST, MTHK_AIRCRAFT_LIST),
 		Hotkey({WKC_NUM_PLUS, WKC_EQUALS, WKC_SHIFT | WKC_EQUALS, WKC_SHIFT | WKC_F5}, "zoomin", STR_HOTKEY_ZOOM_IN, MTHK_ZOOM_IN),
 		Hotkey({WKC_NUM_MINUS, WKC_MINUS, WKC_SHIFT | WKC_MINUS, WKC_SHIFT | WKC_F6}, "zoomout", STR_HOTKEY_ZOOM_OUT, MTHK_ZOOM_OUT),
+		Hotkey(WKC_COMMA, "rotate_left", STR_HOTKEY_ROTATE_LEFT, MTHK_ROTATE_LEFT),
+		Hotkey(WKC_PERIOD, "rotate_right", STR_HOTKEY_ROTATE_RIGHT, MTHK_ROTATE_RIGHT),
 		Hotkey(WKC_SHIFT | WKC_F7, "build_rail", STR_HOTKEY_RAIL_TOOLBAR, MTHK_BUILD_RAIL),
 		Hotkey(WKC_SHIFT | WKC_F8, "build_road", STR_HOTKEY_ROAD_TOOLBAR, MTHK_BUILD_ROAD),
 		Hotkey(0, "build_tram", STR_HOTKEY_TRAM_TOOLBAR, MTHK_BUILD_TRAM),
@@ -2208,6 +2226,8 @@ static constexpr std::tuple<WidgetID, WidgetType, SpriteID> _toolbar_button_spri
 	{WID_TN_AIRCRAFT,     WWT_IMGBTN,     SPR_IMG_AIRPLANESLIST},
 	{WID_TN_ZOOM_IN,      WWT_PUSHIMGBTN, SPR_IMG_ZOOMIN},
 	{WID_TN_ZOOM_OUT,     WWT_PUSHIMGBTN, SPR_IMG_ZOOMOUT},
+	{WID_TN_ROTATE_LEFT,  WWT_PUSHIMGBTN, SPR_ARROW_LEFT},
+	{WID_TN_ROTATE_RIGHT, WWT_PUSHIMGBTN, SPR_ARROW_RIGHT},
 	{WID_TN_RAILS,        WWT_IMGBTN,     SPR_IMG_BUILDRAIL},
 	{WID_TN_ROADS,        WWT_IMGBTN,     SPR_IMG_BUILDROAD},
 	{WID_TN_TRAMS,        WWT_IMGBTN,     SPR_IMG_BUILDTRAMS},
@@ -2289,17 +2309,19 @@ static MenuClickedProc * const _scen_toolbar_dropdown_procs[] = {
 	nullptr,              // 9
 	nullptr,              // 10
 	nullptr,              // 11
-	ToolbarScenGenTown,   // 12
+	nullptr,              // 12
 	nullptr,              // 13
-	ToolbarScenBuildRoad, // 14
-	ToolbarScenBuildTram, // 15
-	nullptr,              // 16
-	nullptr,              // 17
+	ToolbarScenGenTown,   // 14
+	nullptr,              // 15
+	ToolbarScenBuildRoad, // 16
+	ToolbarScenBuildTram, // 17
 	nullptr,              // 18
 	nullptr,              // 19
-	MenuClickMusicWindow, // 20
-	MenuClickHelp,        // 21
-	nullptr,              // 22
+	nullptr,              // 20
+	nullptr,              // 21
+	MenuClickMusicWindow, // 22
+	MenuClickHelp,        // 23
+	nullptr,              // 24
 };
 
 static ToolbarButtonProc * const _scen_toolbar_button_procs[] = {
@@ -2314,6 +2336,8 @@ static ToolbarButtonProc * const _scen_toolbar_button_procs[] = {
 	ToolbarScenMapTownDir,
 	ToolbarZoomInClick,
 	ToolbarZoomOutClick,
+	ToolbarRotateLeftClick,
+	ToolbarRotateRightClick,
 	ToolbarScenGenLand,
 	ToolbarScenGenTownClick,
 	ToolbarScenGenIndustry,
@@ -2338,6 +2362,8 @@ enum class MainToolbarEditorHotkeys : int32_t {
 	FastForward = WID_TE_FAST_FORWARD, ///< Toggle the fast-forward mode.
 	ZoomIn = WID_TE_ZOOM_IN, ///< Zoom in.
 	ZoomOut = WID_TE_ZOOM_OUT, ///< Zoom out.
+	RotateLeft = WID_TE_ROTATE_LEFT, ///< Turn the view counter-clockwise.
+	RotateRight = WID_TE_ROTATE_RIGHT, ///< Turn the view clockwise.
 	GenerateLand = WID_TE_LAND_GENERATE, ///< Open land generation window.
 	GenerateIndustry = WID_TE_INDUSTRY, ///< Open industry funding window.
 	BuildWater = WID_TE_WATER, ///< Open window for building locks, canals, rivers and aqueducts.
@@ -2558,6 +2584,8 @@ struct ScenarioEditorToolbarWindow : Window {
 		Hotkey(0, "giant_screenshot", STR_HOTKEY_SCREENSHOT_WHOLE_MAP, MainToolbarEditorHotkeys::GiantScreenshot),
 		Hotkey({WKC_NUM_PLUS, WKC_EQUALS, WKC_SHIFT | WKC_EQUALS, WKC_SHIFT | WKC_F5}, "zoomin", STR_HOTKEY_ZOOM_IN, MainToolbarEditorHotkeys::ZoomIn),
 		Hotkey({WKC_NUM_MINUS, WKC_MINUS, WKC_SHIFT | WKC_MINUS, WKC_SHIFT | WKC_F6}, "zoomout", STR_HOTKEY_ZOOM_OUT, MainToolbarEditorHotkeys::ZoomOut),
+		Hotkey(WKC_COMMA, "rotate_left", STR_HOTKEY_ROTATE_LEFT, MainToolbarEditorHotkeys::RotateLeft),
+		Hotkey(WKC_PERIOD, "rotate_right", STR_HOTKEY_ROTATE_RIGHT, MainToolbarEditorHotkeys::RotateRight),
 		Hotkey('L', "terraform", STR_HOTKEY_LANDSCAPING_TOOLBAR, MainToolbarEditorHotkeys::Terraform),
 		Hotkey('M', "smallmap", STR_HOTKEY_MAP, MainToolbarEditorHotkeys::SmallMap),
 		Hotkey('V', "extra_viewport", STR_HOTKEY_EXTRA_VIEWPORT, MainToolbarEditorHotkeys::ExtraViewport),
@@ -2584,6 +2612,8 @@ static constexpr std::initializer_list<NWidgetPart> _nested_toolb_scen_inner_wid
 	NWidget(NWID_SPACER),
 	NWidget(WWT_PUSHIMGBTN, Colours::Grey, WID_TE_ZOOM_IN), SetSpriteTip(SPR_IMG_ZOOMIN, STR_TOOLBAR_TOOLTIP_ZOOM_THE_VIEW_IN),
 	NWidget(WWT_PUSHIMGBTN, Colours::Grey, WID_TE_ZOOM_OUT), SetSpriteTip(SPR_IMG_ZOOMOUT, STR_TOOLBAR_TOOLTIP_ZOOM_THE_VIEW_OUT),
+	NWidget(WWT_PUSHIMGBTN, Colours::Grey, WID_TE_ROTATE_LEFT), SetSpriteTip(SPR_ARROW_LEFT, STR_TOOLBAR_TOOLTIP_ROTATE_THE_VIEW_LEFT),
+	NWidget(WWT_PUSHIMGBTN, Colours::Grey, WID_TE_ROTATE_RIGHT), SetSpriteTip(SPR_ARROW_RIGHT, STR_TOOLBAR_TOOLTIP_ROTATE_THE_VIEW_RIGHT),
 	NWidget(NWID_SPACER),
 	NWidget(WWT_PUSHIMGBTN, Colours::Grey, WID_TE_LAND_GENERATE), SetSpriteTip(SPR_IMG_LANDSCAPING, STR_SCENEDIT_TOOLBAR_LANDSCAPE_GENERATION_TOOLTIP),
 	NWidget(WWT_IMGBTN, Colours::Grey, WID_TE_TOWN_GENERATE), SetSpriteTip(SPR_IMG_TOWN, STR_SCENEDIT_TOOLBAR_TOWN_GENERATION_TOOLTIP),

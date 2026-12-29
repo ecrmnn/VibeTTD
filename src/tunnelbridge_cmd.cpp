@@ -1282,7 +1282,7 @@ static void DrawBridgeRoadBits(TileIndex head_tile, int x, int y, int z, int off
 static void DrawTile_TunnelBridge(TileInfo *ti)
 {
 	TransportType transport_type = GetTunnelBridgeTransportType(ti->tile);
-	DiagDirection tunnelbridge_direction = GetTunnelBridgeDirection(ti->tile);
+	DiagDirection tunnelbridge_direction = DiagDirToView(GetTunnelBridgeDirection(ti->tile));
 
 	if (IsTunnel(ti->tile)) {
 		/* Front view of tunnel bounding boxes:
@@ -1456,7 +1456,7 @@ static void DrawTile_TunnelBridge(TileInfo *ti)
 		psid = psid.subspan(base_offset, 1);
 
 		if (!HasTunnelBridgeSnowOrDesert(ti->tile)) {
-			TileIndex next = ti->tile + TileOffsByDiagDir(tunnelbridge_direction);
+			TileIndex next = ti->tile + TileOffsByDiagDir(GetTunnelBridgeDirection(ti->tile));
 			if (ti->tileh != SLOPE_FLAT && ti->z == 0 && HasTileWaterClass(next) && GetWaterClass(next) == WaterClass::Sea) {
 				DrawShoreTile(ti->tileh);
 			} else {
@@ -1575,11 +1575,11 @@ static BridgePieces CalcBridgePiece(uint north, uint south)
 /**
  * Get pillar information for a bridge middle tile.
  * @param tile Tile of bridge middle.
- * @param rampnorth Northern ramp tile of bridge.
- * @param rampsouth Southern ramp tile of bridge.
+ * @param rampnorth Northern ramp tile of bridge, as seen on the screen.
+ * @param rampsouth Southern ramp tile of bridge, as seen on the screen.
  * @param type Bridge type.
  * @param transport_type Transport type of bridge.
- * @return Pillar flags for bridge middle.
+ * @return Pillar flags for bridge middle, as seen on the screen.
  */
 static BridgePillarFlags GetBridgeTilePillarFlags(TileIndex tile, TileIndex rampnorth, TileIndex rampsouth, BridgeType type, TransportType transport_type)
 {
@@ -1588,7 +1588,7 @@ static BridgePillarFlags GetBridgeTilePillarFlags(TileIndex tile, TileIndex ramp
 	const BridgeSpec *spec = GetBridgeSpec(type);
 	if (!spec->ctrl_flags.Test(BridgeSpec::ControlFlag::InvalidPillarFlags)) {
 		BridgePieces piece = CalcBridgePiece(GetTunnelBridgeLength(tile, rampnorth) + 1, GetTunnelBridgeLength(tile, rampsouth) + 1);
-		Axis axis = TileX(rampnorth) == TileX(rampsouth) ? Axis::Y : Axis::X;
+		Axis axis = RotateAxis(TileX(rampnorth) == TileX(rampsouth) ? Axis::Y : Axis::X);
 
 		return spec->pillar_flags[piece][axis];
 	}
@@ -1599,7 +1599,7 @@ static BridgePillarFlags GetBridgeTilePillarFlags(TileIndex tile, TileIndex ramp
 /**
  * Draw the middle bits of a bridge.
  * @param ti Tile information of the tile to draw it on.
- * @param blocked_pillars Mask of pillar corners and edges blocked by tile below the bridge.
+ * @param blocked_pillars Mask of pillar corners and edges blocked by tile below the bridge, as seen on the screen.
  */
 void DrawBridgeMiddle(const TileInfo *ti, BridgePillarFlags blocked_pillars)
 {
@@ -1621,10 +1621,16 @@ void DrawBridgeMiddle(const TileInfo *ti, BridgePillarFlags blocked_pillars)
 
 	if (!IsBridgeAbove(ti->tile)) return;
 
+	/* The thing below the bridge may be mirrored, but there are sprites for bridges in both directions. */
+	SetSpriteMirroring(false);
+
 	TileIndex rampnorth = GetNorthernBridgeEnd(ti->tile);
 	TileIndex rampsouth = GetSouthernBridgeEnd(ti->tile);
 	TransportType transport_type = GetTunnelBridgeTransportType(rampsouth);
 	Axis axis = GetBridgeAxis(ti->tile);
+	/* Draw the bridge as it is seen on the screen, where the other end may be the northern one. */
+	if (IsAxisReversedInView(axis)) std::swap(rampnorth, rampsouth);
+	axis = RotateAxis(axis);
 	BridgePillarFlags pillars;
 	bool is_custom_layout; // Set if rail/road bridge uses a custom layout.
 

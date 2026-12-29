@@ -19,6 +19,7 @@
 #include "company_func.h"
 #include "tilehighlight_func.h"
 #include "company_base.h"
+#include "station_func.h"
 #include "station_type.h"
 #include "newgrf_airport.h"
 #include "newgrf_badge_gui.h"
@@ -28,6 +29,7 @@
 #include "core/geometry_func.hpp"
 #include "hotkeys.h"
 #include "vehicle_func.h"
+#include "view_rotation.h"
 #include "gui.h"
 #include "command_func.h"
 #include "airport_cmd.h"
@@ -44,7 +46,7 @@
 
 static AirportClassID _selected_airport_class; ///< the currently visible airport class
 static int _selected_airport_index;            ///< the index of the selected airport in the current class or -1
-static uint8_t _selected_airport_layout;          ///< selected airport layout number.
+static uint8_t _selected_airport_layout;          ///< selected airport layout number. @see GetAirportLayoutToBuild
 
 static void ShowBuildAirportPicker(Window *parent);
 
@@ -59,6 +61,35 @@ void CcBuildAirport(Commands, const CommandCost &result, TileIndex tile)
 }
 
 /**
+ * Get the layout to build for the selected airport and layout.
+ * The standard airports have the same layout for each direction, in which case the selected one is as seen on the screen.
+ * Layouts of NewGRF airports may be anything, so these do not depend on the rotation of the view.
+ * @param as The selected airport.
+ * @return The layout number.
+ */
+static uint8_t GetAirportLayoutToBuild(const AirportSpec *as)
+{
+	if (as->grf_prop.HasGrfFile()) return _selected_airport_layout;
+
+	Direction rotation = DirectionToWorld(as->layouts[_selected_airport_layout].rotation);
+	auto it = std::ranges::find(as->layouts, rotation, &AirportTileLayout::rotation);
+	assert(it != std::end(as->layouts));
+	return static_cast<uint8_t>(std::distance(std::begin(as->layouts), it));
+}
+
+/**
+ * Check whether the picture of an airport has to be made from its tiles.
+ * There are only ready-made pictures of the standard airports for the first layout. NewGRF airports have their own pictures.
+ * @param as The airport to show.
+ * @param layout The layout to show.
+ * @return True iff DrawAirportPicture() must be used.
+ */
+static bool IsAirportPictureMadeFromTiles(const AirportSpec *as, uint8_t layout)
+{
+	return layout != 0 && !as->grf_prop.HasGrfFile();
+}
+
+/**
  * Place an airport.
  * @param tile Position to put the new airport.
  */
@@ -66,8 +97,9 @@ static void PlaceAirport(TileIndex tile)
 {
 	if (_selected_airport_index == -1) return;
 
-	uint8_t airport_type = AirportClass::Get(_selected_airport_class)->GetSpec(_selected_airport_index)->GetIndex();
-	uint8_t layout = _selected_airport_layout;
+	const AirportSpec *as = AirportClass::Get(_selected_airport_class)->GetSpec(_selected_airport_index);
+	uint8_t airport_type = as->GetIndex();
+	uint8_t layout = GetAirportLayoutToBuild(as);
 	bool adjacent = IsCtrlPressed();
 
 	auto proc = [=](bool test, StationID to_join) -> bool {
@@ -359,7 +391,7 @@ public:
 					for (uint8_t layout = 0; layout < static_cast<uint8_t>(as->layouts.size()); layout++) {
 						SpriteID sprite = GetCustomAirportSprite(as, layout);
 						if (sprite != 0) {
-							Dimension d = GetSpriteSize(sprite);
+							Dimension d = IsAirportPictureMadeFromTiles(as, layout) ? GetAirportPictureSize(as->layouts[layout]) : GetSpriteSize(sprite);
 							d.width += WidgetDimensions::scaled.framerect.Horizontal();
 							d.height += WidgetDimensions::scaled.framerect.Vertical();
 							size = maxdim(d, size);
@@ -407,6 +439,13 @@ public:
 			}
 
 			case WID_AP_AIRPORT_SPRITE:
+				if (_selected_airport_index != -1) {
+					const AirportSpec *as = AirportClass::Get(_selected_airport_class)->GetSpec(_selected_airport_index);
+					if (IsAirportPictureMadeFromTiles(as, _selected_airport_layout)) {
+						DrawAirportPicture(r, as->layouts[_selected_airport_layout]);
+						break;
+					}
+				}
 				if (this->preview_sprite != 0) {
 					Dimension d = GetSpriteSize(this->preview_sprite);
 					DrawSprite(this->preview_sprite, GetCompanyPalette(_local_company), CentreBounds(r.left, r.right, d.width), CentreBounds(r.top, r.bottom, d.height));
@@ -427,6 +466,8 @@ public:
 
 	void OnPaint() override
 	{
+		/* The view may have been turned. */
+		this->UpdateSelectSize();
 		this->DrawWidgets();
 
 		Rect r = this->GetWidget<NWidgetBase>(WID_AP_ACCEPTANCE)->GetCurrentRect();
@@ -483,7 +524,7 @@ public:
 			const AirportSpec *as = AirportClass::Get(_selected_airport_class)->GetSpec(_selected_airport_index);
 			int w = as->size_x;
 			int h = as->size_y;
-			Direction rotation = as->layouts[_selected_airport_layout].rotation;
+			Direction rotation = as->layouts[GetAirportLayoutToBuild(as)].rotation;
 			if (rotation == Direction::E || rotation == Direction::W) std::swap(w, h);
 			SetTileSelectSize(w, h);
 

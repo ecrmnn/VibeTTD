@@ -126,6 +126,9 @@ void RoadVehicle::GetImage(Direction direction, EngineImageType image_type, Vehi
 {
 	uint8_t spritenum = this->spritenum;
 
+	/* On the map the vehicle is seen from the direction in which the map is turned. */
+	if (image_type == EngineImageType::OnMap) direction = DirectionToView(direction);
+
 	if (IsCustomVehicleSpriteNum(spritenum)) {
 		if (spritenum == CUSTOM_VEHICLE_SPRITENUM_REVERSED) direction = ReverseDir(direction);
 		GetCustomVehicleSprite(this, direction, image_type, result);
@@ -414,7 +417,8 @@ void RoadVehicle::UpdateDeltaXY()
 	/* Set common defaults. */
 	this->bounds = {{-1, -1, 0}, {3, 3, 6}, {}};
 
-	if (!IsDiagonalDirection(this->direction)) {
+	Direction dir = DirectionToView(this->direction);
+	if (!IsDiagonalDirection(dir)) {
 		static const DiagDirectionIndexArray<Point> _sign_table{{{
 			/* x, y */
 			{-1, -1}, // Direction::N
@@ -426,11 +430,11 @@ void RoadVehicle::UpdateDeltaXY()
 		int half_shorten = (VEHICLE_LENGTH - this->gcache.cached_veh_length) / 2;
 
 		/* For all straight directions, move the bound box to the centre of the vehicle, but keep the size. */
-		this->bounds.offset.x -= half_shorten * _sign_table[DirToDiagDir(this->direction)].x;
-		this->bounds.offset.y -= half_shorten * _sign_table[DirToDiagDir(this->direction)].y;
+		this->bounds.offset.x -= half_shorten * _sign_table[DirToDiagDir(dir)].x;
+		this->bounds.offset.y -= half_shorten * _sign_table[DirToDiagDir(dir)].y;
 	} else {
 		/* Unlike trains, road vehicles do not have their offsets moved to the centre. */
-		switch (this->direction) {
+		switch (dir) {
 				/* Shorten southern corner of the bounding box according the vehicle length. */
 			case Direction::NE:
 				this->bounds.origin.x = -3;

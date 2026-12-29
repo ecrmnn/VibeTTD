@@ -661,7 +661,7 @@ static void DrawTile_Trees(TileInfo *ti)
 	/* Do not draw trees when the invisible trees setting is set */
 	if (IsInvisibilitySet(TransparencyOption::Trees)) return;
 
-	uint tmp = CountBits(ti->tile.base() + ti->x + ti->y);
+	uint tmp = CountBits(ti->tile.base() + (TileX(ti->tile) + TileY(ti->tile)) * TILE_SIZE);
 	uint index = GB(tmp, 0, 2) + (GetTreeType(ti->tile) << 2);
 
 	/* different tree styles above one of the grounds */

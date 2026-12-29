@@ -1714,6 +1714,7 @@ static constexpr uint8_t TRANSPARENT_BIT = 31; ///< toggles transparency in the 
 static constexpr uint8_t RECOLOUR_BIT = 30; ///< toggles recolouring in the sprite
 static constexpr uint8_t CUSTOM_BIT = 29;
 static constexpr uint8_t OPAQUE_BIT = 28;
+static constexpr uint8_t MIRRORED_BIT = 27; ///< mirrors the sprite horizontally in a viewport
 
 /* This bit is applied to palette ID */
 static constexpr uint8_t PALETTE_TEXT_RECOLOUR = 31; ///< Set if palette is actually a magic text recolour
@@ -1731,6 +1732,7 @@ static constexpr uint8_t SPRITE_WIDTH = 24; ///< number of bits for the sprite n
  */
 static constexpr uint8_t SPRITE_MODIFIER_CUSTOM_SPRITE = CUSTOM_BIT;      ///< Set when a sprite originates from an Action 1
 static constexpr uint8_t SPRITE_MODIFIER_OPAQUE        = OPAQUE_BIT;      ///< Set when a sprite must not ever be displayed transparently
+static constexpr uint8_t SPRITE_MODIFIER_MIRRORED      = MIRRORED_BIT;    ///< Set when a sprite in a viewport must be mirrored horizontally
 static constexpr uint8_t PALETTE_MODIFIER_TRANSPARENT  = TRANSPARENT_BIT; ///< when a sprite is to be displayed transparently, this bit needs to be set.
 static constexpr uint8_t PALETTE_MODIFIER_COLOUR       = RECOLOUR_BIT;    ///< this bit is set when a recolouring process is in action
 

@@ -135,7 +135,7 @@ void Ship::GetImage(Direction direction, EngineImageType image_type, VehicleSpri
 {
 	uint8_t spritenum = this->spritenum;
 
-	if (image_type == EngineImageType::OnMap) direction = this->rotation;
+	if (image_type == EngineImageType::OnMap) direction = DirectionToView(this->rotation);
 
 	/* Reverse the ship's visual direction if the ship is double-ended and the second end is used as the bow.
 	 * The ship's sprites might not be symmetrical, this avoids them flipping around visually. */
@@ -345,15 +345,17 @@ void Ship::UpdateDeltaXY()
 		{{ -3, -16, 0}, { 6, 32, 6}, {}}, // NW
 	}}};
 
-	this->bounds = ship_bounds[this->rotation];
+	this->bounds = ship_bounds[DirectionToView(this->rotation)];
 
 	if (this->direction != this->rotation) {
 		/* If we are rotating, then it is possible the ship was moved to its next position. In that
 		 * case, because we are still showing the old direction, the ship will appear to glitch sideways
 		 * slightly. We can work around this by applying an additional offset to make the ship appear
 		 * where it was before it moved. */
-		this->bounds.origin.x -= this->x_pos - this->rotation_x_pos;
-		this->bounds.origin.y -= this->y_pos - this->rotation_y_pos;
+		Point pos = this->GetViewPosition();
+		Point old_pos = GetVehicleViewPosition(this->type, this->rotation_x_pos, this->rotation_y_pos, this->rotation);
+		this->bounds.origin.x -= pos.x - old_pos.x;
+		this->bounds.origin.y -= pos.y - old_pos.y;
 	}
 }
 

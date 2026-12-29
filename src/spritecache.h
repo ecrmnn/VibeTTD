@@ -12,6 +12,7 @@
 
 #include "gfx_type.h"
 #include "spritecache_type.h"
+#include "zoom_type.h"
 #include "spriteloader/spriteloader.hpp"
 
 extern uint _sprite_cache_size;
@@ -24,6 +25,9 @@ public:
 protected:
 	void *AllocatePtr(size_t size) override;
 };
+
+/** The sum of the offsets of the left and right side of a sprite that stays at the same position when it is mirrored, such as a ground sprite. */
+static constexpr int MIRRORED_SPRITE_AXIS = 2 * ZOOM_BASE;
 
 void *GetRawSprite(SpriteID sprite, SpriteType type, SpriteAllocator *allocator = nullptr, SpriteEncoder *encoder = nullptr);
 bool SpriteExists(SpriteID sprite);
@@ -46,6 +50,8 @@ inline const uint8_t *GetNonSprite(SpriteID sprite, SpriteType type)
 	assert(type == SpriteType::Recolour);
 	return (uint8_t*)GetRawSprite(sprite, type);
 }
+
+const Sprite *GetViewportSprite(SpriteID image);
 
 void GfxInitSpriteMem();
 void GfxClearSpriteCache();

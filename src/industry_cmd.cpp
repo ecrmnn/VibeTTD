@@ -249,11 +249,93 @@ void Industry::PostDestructor(size_t)
 }
 
 
-static void IndustryDrawSugarMine(const TileInfo *ti)
+/**
+ * Get the industry of a tile that shows a part of it.
+ * @param tile An industry tile, or the station tile of an oil rig.
+ * @return The industry. It may be \c nullptr for a station tile.
+ */
+static Industry *GetIndustryOfTile(TileIndex tile)
 {
-	if (!IsIndustryCompleted(ti->tile)) return;
+	return IsTileType(tile, TileType::Station) ? Station::GetByTile(tile)->industry : Industry::GetByTile(tile);
+}
 
-	const DrawIndustryAnimationStruct *d = &_draw_industry_spec1[GetAnimationFrame(ti->tile)];
+/**
+ * Get the gfx of an industry tile that is used in #_industry_buildings, where only one of the states of a mine tower is listed.
+ * @param tile The tile to get the gfx of.
+ * @param ind The industry that the tile should belong to.
+ * @return The gfx, or #INVALID_INDUSTRYTILE if the tile does not belong to the industry.
+ */
+static IndustryGfx GetIndustryBuildingGfx(TileIndex tile, const Industry *ind)
+{
+	if (tile == INVALID_TILE) return INVALID_INDUSTRYTILE;
+	if (IsTileType(tile, TileType::Station)) return IsOilRig(tile) && GetIndustryOfTile(tile) == ind ? GFX_OILRIG_1 : INVALID_INDUSTRYTILE;
+	if (!IsTileType(tile, TileType::Industry) || GetIndustryIndex(tile) != ind->index) return INVALID_INDUSTRYTILE;
+
+	IndustryGfx gfx = GetIndustryGfx(tile);
+	switch (gfx) {
+		case GFX_COAL_MINE_TOWER_NOT_ANIMATED: return GFX_COAL_MINE_TOWER_ANIMATED;
+		case GFX_COPPER_MINE_TOWER_NOT_ANIMATED: return GFX_COPPER_MINE_TOWER_ANIMATED;
+		case GFX_GOLD_MINE_TOWER_ANIMATED: return GFX_GOLD_MINE_TOWER_NOT_ANIMATED;
+		default: return gfx;
+	}
+}
+
+/**
+ * Check whether a complete building of an industry is at the given place.
+ * @param building The building to look for.
+ * @param tile A tile of the building.
+ * @param offset The position of the tile within the building.
+ * @param ind The industry.
+ * @return True iff all tiles of the building are there.
+ */
+static bool IsIndustryBuildingAt(const IndustryBuilding &building, TileIndex tile, Point offset, const Industry *ind)
+{
+	auto it = building.tiles.begin();
+	for (int x = 0; x < building.size_x; x++) {
+		for (int y = 0; y < building.size_y; y++) {
+			if (GetIndustryBuildingGfx(TileAddWrap(tile, x - offset.x, y - offset.y), ind) != *it++) return false;
+		}
+	}
+	return true;
+}
+
+/**
+ * Get the tile of an industry whose graphics are shown at another tile of it in the current rotation.
+ * @param tile A tile of the industry, or the station tile of an oil rig.
+ * @return The tile to get the graphics from. Conversely, the graphics of \a tile are shown there.
+ */
+TileIndex GetIndustryTileInView(TileIndex tile)
+{
+	if (_view_rotation == ViewRotation::None) return tile;
+
+	const Industry *ind = GetIndustryOfTile(tile);
+	if (ind == nullptr) return tile;
+
+	const IndustryGfx gfx = GetIndustryBuildingGfx(tile, ind);
+	for (const IndustryBuilding &building : _industry_buildings) {
+		for (uint i = 0; i < building.tiles.size(); i++) {
+			if (building.tiles[i] != gfx) continue;
+
+			/* An industry from a NewGRF may use only some tiles of the building, those stay where they are. */
+			Point position = {static_cast<int>(i / building.size_y), static_cast<int>(i % building.size_y)};
+			if (!IsIndustryBuildingAt(building, tile, position, ind)) continue;
+
+			Point offset = GetBuildingTileSwapOffset(position.x, position.y, building.size_x, building.size_y);
+			return TileAddXY(tile, offset.x, offset.y);
+		}
+	}
+	return tile;
+}
+
+/**
+ * Draw the moving sieve, the clouds and the pile of sugar of a sugar mine.
+ * @param tile The industry tile whose state to show.
+ */
+static void IndustryDrawSugarMine(TileIndex tile)
+{
+	if (!IsIndustryCompleted(tile)) return;
+
+	const DrawIndustryAnimationStruct *d = &_draw_industry_spec1[GetAnimationFrame(tile)];
 
 	AddChildSpriteScreen(SPR_IT_SUGAR_MINE_SIEVE + d->image_1, PAL_NONE, d->x, 0);
 
@@ -267,12 +349,16 @@ static void IndustryDrawSugarMine(const TileInfo *ti)
 	}
 }
 
-static void IndustryDrawToffeeQuarry(const TileInfo *ti)
+/**
+ * Draw the moving shovel and the toffee of a toffee quarry.
+ * @param tile The industry tile whose state to show.
+ */
+static void IndustryDrawToffeeQuarry(TileIndex tile)
 {
 	uint8_t x = 0;
 
-	if (IsIndustryCompleted(ti->tile)) {
-		x = _industry_anim_offs_toffee[GetAnimationFrame(ti->tile)];
+	if (IsIndustryCompleted(tile)) {
+		x = _industry_anim_offs_toffee[GetAnimationFrame(tile)];
 		if (x == 0xFF) {
 			x = 0;
 		}
@@ -282,17 +368,25 @@ static void IndustryDrawToffeeQuarry(const TileInfo *ti)
 	AddChildSpriteScreen(SPR_IT_TOFFEE_QUARRY_TOFFEE, PAL_NONE, 6, 14);
 }
 
-static void IndustryDrawBubbleGenerator( const TileInfo *ti)
+/**
+ * Draw the rising bubble and the spring of a bubble generator.
+ * @param tile The industry tile whose state to show.
+ */
+static void IndustryDrawBubbleGenerator(TileIndex tile)
 {
-	if (IsIndustryCompleted(ti->tile)) {
-		AddChildSpriteScreen(SPR_IT_BUBBLE_GENERATOR_BUBBLE, PAL_NONE, 5, _industry_anim_offs_bubbles[GetAnimationFrame(ti->tile)]);
+	if (IsIndustryCompleted(tile)) {
+		AddChildSpriteScreen(SPR_IT_BUBBLE_GENERATOR_BUBBLE, PAL_NONE, 5, _industry_anim_offs_bubbles[GetAnimationFrame(tile)]);
 	}
 	AddChildSpriteScreen(SPR_IT_BUBBLE_GENERATOR_SPRING, PAL_NONE, 3, 67);
 }
 
-static void IndustryDrawToyFactory(const TileInfo *ti)
+/**
+ * Draw the clay, the robot and the stamp of a toy factory.
+ * @param tile The industry tile whose state to show.
+ */
+static void IndustryDrawToyFactory(TileIndex tile)
 {
-	const DrawIndustryAnimationStruct *d = &_industry_anim_offs_toys[GetAnimationFrame(ti->tile)];
+	const DrawIndustryAnimationStruct *d = &_industry_anim_offs_toys[GetAnimationFrame(tile)];
 
 	if (d->image_1 != 0xFF) {
 		AddChildSpriteScreen(SPR_IT_TOY_FACTORY_CLAY, PAL_NONE, d->x, 96 + d->image_1);
@@ -306,10 +400,14 @@ static void IndustryDrawToyFactory(const TileInfo *ti)
 	AddChildSpriteScreen(SPR_IT_TOY_FACTORY_STAMP_HOLDER, PAL_NONE, 0, 42);
 }
 
-static void IndustryDrawCoalPlantSparks(const TileInfo *ti)
+/**
+ * Draw the sparks at the transformers of a power station.
+ * @param tile The industry tile whose state to show.
+ */
+static void IndustryDrawCoalPlantSparks(TileIndex tile)
 {
-	if (IsIndustryCompleted(ti->tile)) {
-		uint8_t image = GetAnimationFrame(ti->tile);
+	if (IsIndustryCompleted(tile)) {
+		uint8_t image = GetAnimationFrame(tile);
 
 		if (image != 0 && image < 7) {
 			AddChildSpriteScreen(image + SPR_IT_POWER_PLANT_TRANSFORMERS,
@@ -321,7 +419,11 @@ static void IndustryDrawCoalPlantSparks(const TileInfo *ti)
 	}
 }
 
-typedef void IndustryDrawTileProc(const TileInfo *ti);
+/**
+ * Function to draw the animated parts of an industry tile, on top of its building.
+ * @param tile The industry tile whose state to show.
+ */
+typedef void IndustryDrawTileProc(TileIndex tile);
 static IndustryDrawTileProc * const _industry_draw_tile_procs[5] = {
 	IndustryDrawSugarMine,
 	IndustryDrawToffeeQuarry,
@@ -330,11 +432,16 @@ static IndustryDrawTileProc * const _industry_draw_tile_procs[5] = {
 	IndustryDrawCoalPlantSparks,
 };
 
-/** @copydoc DrawTileProc */
-static void DrawTile_Industry(TileInfo *ti)
+/**
+ * Draw the part of an industry that is at a tile in the current rotation.
+ * @param ti The industry tile, or the station tile of an oil rig.
+ */
+void DrawIndustryTile(TileInfo *ti)
 {
-	IndustryGfx gfx = GetIndustryGfx(ti->tile);
-	Industry *ind = Industry::GetByTile(ti->tile);
+	const TileIndex part = GetIndustryTileInView(ti->tile); // The part of the industry to show here.
+	const bool is_station = IsTileType(part, TileType::Station); // There is only water at the station tile of an oil rig.
+	IndustryGfx gfx = is_station ? GFX_OILRIG_1 : GetIndustryGfx(part);
+	Industry *ind = GetIndustryOfTile(ti->tile);
 	const IndustryTileSpec *indts = GetIndustryTileSpec(gfx);
 
 	/* Retrieve pointer to the draw industry tile struct */
@@ -358,14 +465,16 @@ static void DrawTile_Industry(TileInfo *ti)
 		if (gfx >= NEW_INDUSTRYTILEOFFSET) return;
 	}
 
-	const DrawBuildingsTileStruct *dits = &_industry_draw_tile_data[gfx << 2 | (indts->anim_state ?
-			GetAnimationFrame(ti->tile) & INDUSTRY_COMPLETED :
-			GetIndustryConstructionStage(ti->tile))];
+	uint stage = INDUSTRY_COMPLETED;
+	if (!is_station) stage = indts->anim_state ? GetAnimationFrame(part) & INDUSTRY_COMPLETED : GetIndustryConstructionStage(part);
+	const DrawBuildingsTileStruct *dits = &_industry_draw_tile_data[gfx << 2 | stage];
 
 	SpriteID image = dits->ground.sprite;
 
 	/* DrawFoundation() modifies ti->z and ti->tileh */
 	if (ti->tileh != SLOPE_FLAT) DrawFoundation(ti, Foundation::Leveled);
+
+	SetSpriteMirroring(IsViewAxisSwapped());
 
 	/* If the ground sprite is the default flat water sprite, draw also canal/river borders.
 	 * Do not do this if the tile's WaterClass is 'land'. */
@@ -389,8 +498,14 @@ static void DrawTile_Industry(TileInfo *ti)
 
 	{
 		int proc = dits->draw_proc - 1;
-		if (IsInsideMM(proc, 0, std::size(_industry_draw_tile_procs))) _industry_draw_tile_procs[proc](ti);
+		if (IsInsideMM(proc, 0, std::size(_industry_draw_tile_procs))) _industry_draw_tile_procs[proc](part);
 	}
+}
+
+/** @copydoc DrawTileProc */
+static void DrawTile_Industry(TileInfo *ti)
+{
+	DrawIndustryTile(ti);
 }
 
 /** @copydoc GetFoundationProc */
@@ -834,7 +949,12 @@ static void TileLoopIndustry_BubbleGenerator(TileIndex tile)
 		EV_BUBBLE
 	);
 
-	if (v != nullptr) v->animation_substate = dir;
+	if (v != nullptr) {
+		v->animation_substate = dir;
+		v->source_tile = tile;
+		/* The position in the view depends on the tile. */
+		v->Vehicle::UpdateViewport(true);
+	}
 }
 
 /** @copydoc TileLoopProc */

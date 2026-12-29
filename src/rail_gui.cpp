@@ -32,6 +32,7 @@
 #include "core/geometry_func.hpp"
 #include "hotkeys.h"
 #include "vehicle_func.h"
+#include "view_rotation.h"
 #include "zoom_func.h"
 #include "rail_gui.h"
 #include "toolbar_gui.h"
@@ -56,7 +57,7 @@
 
 static RailType _cur_railtype;               ///< Rail type of the current build-rail toolbar.
 static bool _remove_button_clicked;          ///< Flag whether 'remove' toggle-button is currently enabled
-static DiagDirection _build_depot_direction; ///< Currently selected depot direction
+static DiagDirection _build_depot_direction; ///< Currently selected depot direction, as seen on the screen
 static bool _convert_signal_button;          ///< convert signal button in the signal GUI pressed
 static SignalVariant _cur_signal_variant;    ///< set the signal variant (for signal GUI)
 static SignalType _cur_signal_type;          ///< set the signal type (for signal GUI)
@@ -70,7 +71,7 @@ static WaypointPickerSelection _waypoint_gui; ///< Settings of the waypoint pick
 struct StationPickerSelection {
 	StationClassID sel_class; ///< Selected station class.
 	uint16_t sel_type; ///< Selected station type within the class.
-	Axis axis; ///< Selected orientation of the station.
+	Axis axis; ///< Selected orientation of the station, as seen on the screen.
 };
 static StationPickerSelection _station_gui; ///< Settings of the station picker.
 
@@ -210,9 +211,12 @@ static void PlaceRail_Station(TileIndex tile)
 	} else {
 		int w = _settings_client.gui.station_numtracks;
 		int h = _settings_client.gui.station_platlength;
-		if (_station_gui.axis == Axis::X) std::swap(w, h);
-
 		StationPickerSelection params = _station_gui;
+		params.axis = RotateAxis(params.axis);
+		const bool reverse_tracks = IsAxisReversedInView(OtherAxis(params.axis));
+		const bool reverse_platforms = IsAxisReversedInView(params.axis);
+		if (params.axis == Axis::X) std::swap(w, h);
+
 		RailType rt = _cur_railtype;
 		uint8_t numtracks = _settings_client.gui.station_numtracks;
 		uint8_t platlength = _settings_client.gui.station_platlength;
@@ -220,14 +224,31 @@ static void PlaceRail_Station(TileIndex tile)
 
 		auto proc = [=](bool test, StationID to_join) -> bool {
 			if (test) {
-				return Command<Commands::BuildRailStation>::Do(CommandFlagsToDCFlags(GetCommandFlags<Commands::BuildRailStation>()), tile, rt, params.axis, numtracks, platlength, params.sel_class, params.sel_type, StationID::Invalid(), adjacent).Succeeded();
+				return Command<Commands::BuildRailStation>::Do(CommandFlagsToDCFlags(GetCommandFlags<Commands::BuildRailStation>()), tile, rt, params.axis, numtracks, platlength, params.sel_class, params.sel_type, StationID::Invalid(), adjacent, reverse_tracks, reverse_platforms).Succeeded();
 			} else {
-				return Command<Commands::BuildRailStation>::Post(STR_ERROR_CAN_T_BUILD_RAILROAD_STATION, CcStation, tile, rt, params.axis, numtracks, platlength, params.sel_class, params.sel_type, to_join, adjacent);
+				return Command<Commands::BuildRailStation>::Post(STR_ERROR_CAN_T_BUILD_RAILROAD_STATION, CcStation, tile, rt, params.axis, numtracks, platlength, params.sel_class, params.sel_type, to_join, adjacent, reverse_tracks, reverse_platforms);
 			}
 		};
 
 		ShowSelectStationIfNeeded(TileArea(tile, w, h), proc);
 	}
+}
+
+/**
+ * Check whether a new one-way signal faces the other way on the screen than it does when the view is not rotated.
+ * @param track The track on the map to build the signal on.
+ * @return True iff the direction of the signal has to be changed to look the same as in the view without rotation.
+ */
+static bool IsNewSignalReversedInView(Track track)
+{
+	/* The side where a train that follows the signal leaves the tile. CmdBuildSingleSignal() picks the same signal. */
+	auto get_direction = [](Track track) {
+		Trackdir trackdir = TrackToTrackdir(track);
+		if (SignalAlongTrackdir(trackdir) != KillFirstBit(SignalOnTrack(track))) trackdir = ReverseTrackdir(trackdir);
+		return TrackdirToExitdir(trackdir);
+	};
+
+	return DiagDirToView(get_direction(track)) != get_direction(TrackToView(track));
 }
 
 /**
@@ -275,14 +296,18 @@ static void GenericPlaceSignals(TileIndex tile)
 			}
 		}
 
+		/* The sides are built in the same order on the screen from every side. */
+		const bool opposite_side_first = IsValidTrack(track) && IsNewSignalReversedInView(track);
+
+
 		if (FindWindowById(WindowClass::BuildSignal, 0) != nullptr) {
 			/* signal GUI is used */
 			Command<Commands::BuildSignal>::Post(_convert_signal_button ? STR_ERROR_SIGNAL_CAN_T_CONVERT_SIGNALS_HERE : STR_ERROR_CAN_T_BUILD_SIGNALS_HERE, CcPlaySound_CONSTRUCTION_RAIL,
-				tile, track, _cur_signal_type, _cur_signal_variant, _convert_signal_button, false, IsCtrlPressed(), cycle_start, cycle_end, 0, 0);
+				tile, track, _cur_signal_type, _cur_signal_variant, _convert_signal_button, false, IsCtrlPressed(), cycle_start, cycle_end, 0, 0, opposite_side_first);
 		} else {
 			SignalVariant sigvar = TimerGameCalendar::year < _settings_client.gui.semaphore_build_before ? SignalVariant::Semaphore : SignalVariant::Electric;
 			Command<Commands::BuildSignal>::Post(STR_ERROR_CAN_T_BUILD_SIGNALS_HERE, CcPlaySound_CONSTRUCTION_RAIL,
-				tile, track, _settings_client.gui.default_signal_type, sigvar, false, false, IsCtrlPressed(), cycle_start, cycle_end, 0, 0);
+				tile, track, _settings_client.gui.default_signal_type, sigvar, false, false, IsCtrlPressed(), cycle_start, cycle_end, 0, 0, opposite_side_first);
 
 		}
 	}
@@ -378,7 +403,7 @@ static void BuildRailClick_Remove(Window *w)
 			if (!_settings_client.gui.station_dragdrop) {
 				int x = _settings_client.gui.station_numtracks;
 				int y = _settings_client.gui.station_platlength;
-				if (_station_gui.axis == Axis::X) std::swap(x, y);
+				if (RotateAxis(_station_gui.axis) == Axis::X) std::swap(x, y);
 				SetTileSelectSize(x, y);
 			} else {
 				VpSetPlaceSizingLimit(_settings_game.station.station_spread);
@@ -606,6 +631,23 @@ struct BuildRailToolbarWindow : Window {
 	}
 
 	/**
+	 * Get the track that is built with one of the buttons for a single direction.
+	 * The buttons show the direction on the screen, so the track on the map depends on the rotation of the view.
+	 * @param widget Widget ID of the button.
+	 * @return The track on the map. For horizontal and vertical tracks it is one of both possible tracks.
+	 */
+	Track GetTrackForWidget(WidgetID widget) const
+	{
+		switch (widget) {
+			case WID_RAT_BUILD_NS: return TrackToWorld(Track::Left);
+			case WID_RAT_BUILD_X: return TrackToWorld(Track::X);
+			case WID_RAT_BUILD_EW: return TrackToWorld(Track::Lower);
+			case WID_RAT_BUILD_Y: return TrackToWorld(Track::Y);
+			default: NOT_REACHED();
+		}
+	}
+
+	/**
 	 * Returns corresponding high light style for provided button.
 	 * @param widget Widget ID of the button.
 	 * @return Corresponding high light style.
@@ -613,10 +655,12 @@ struct BuildRailToolbarWindow : Window {
 	HighLightStyle GetHighLightStyleForWidget(WidgetID widget)
 	{
 		switch (widget) {
-			case WID_RAT_BUILD_NS: return HT_LINE | HT_DIR_VL;
-			case WID_RAT_BUILD_X: return HT_LINE | HT_DIR_X;
-			case WID_RAT_BUILD_EW: return HT_LINE | HT_DIR_HL;
-			case WID_RAT_BUILD_Y: return HT_LINE | HT_DIR_Y;
+			case WID_RAT_BUILD_NS:
+			case WID_RAT_BUILD_X:
+			case WID_RAT_BUILD_EW:
+			case WID_RAT_BUILD_Y:
+				return HT_LINE | static_cast<HighLightStyle>(this->GetTrackForWidget(widget));
+
 			case WID_RAT_AUTORAIL: return HT_RAIL;
 			case WID_RAT_DEMOLISH: return HT_RECT | HT_DIAGONAL;
 			case WID_RAT_BUILD_DEPOT: return HT_RECT;
@@ -688,20 +732,20 @@ struct BuildRailToolbarWindow : Window {
 	{
 		switch (this->last_user_action) {
 			case WID_RAT_BUILD_NS:
-				VpStartPlaceSizing(tile, VPM_FIX_VERTICAL | VPM_RAILDIRS, DDSP_PLACE_RAIL);
-				break;
-
 			case WID_RAT_BUILD_X:
-				VpStartPlaceSizing(tile, VPM_FIX_Y | VPM_RAILDIRS, DDSP_PLACE_RAIL);
-				break;
-
 			case WID_RAT_BUILD_EW:
-				VpStartPlaceSizing(tile, VPM_FIX_HORIZONTAL | VPM_RAILDIRS, DDSP_PLACE_RAIL);
+			case WID_RAT_BUILD_Y: {
+				ViewportPlaceMethod method;
+				switch (this->GetTrackForWidget(this->last_user_action)) {
+					case Track::X: method = VPM_FIX_Y; break;
+					case Track::Y: method = VPM_FIX_X; break;
+					case Track::Upper: case Track::Lower: method = VPM_FIX_HORIZONTAL; break;
+					case Track::Left: case Track::Right: method = VPM_FIX_VERTICAL; break;
+					default: NOT_REACHED();
+				}
+				VpStartPlaceSizing(tile, method | VPM_RAILDIRS, DDSP_PLACE_RAIL);
 				break;
-
-			case WID_RAT_BUILD_Y:
-				VpStartPlaceSizing(tile, VPM_FIX_X | VPM_RAILDIRS, DDSP_PLACE_RAIL);
-				break;
+			}
 
 			case WID_RAT_AUTORAIL:
 				VpStartPlaceSizing(tile, VPM_RAILDIRS, DDSP_PLACE_RAIL);
@@ -712,7 +756,7 @@ struct BuildRailToolbarWindow : Window {
 				break;
 
 			case WID_RAT_BUILD_DEPOT:
-				Command<Commands::BuildRailDepot>::Post(STR_ERROR_CAN_T_BUILD_TRAIN_DEPOT, CcRailDepot, tile, _cur_railtype, _build_depot_direction);
+				Command<Commands::BuildRailDepot>::Post(STR_ERROR_CAN_T_BUILD_TRAIN_DEPOT, CcRailDepot, tile, _cur_railtype, DiagDirToWorld(_build_depot_direction));
 				break;
 
 			case WID_RAT_BUILD_WAYPOINT:
@@ -998,17 +1042,20 @@ static void HandleStationPlacement(TileIndex start, TileIndex end)
 	uint numtracks = ta.w;
 	uint platlength = ta.h;
 
-	if (_station_gui.axis == Axis::X) std::swap(numtracks, platlength);
-
 	StationPickerSelection params = _station_gui;
+	params.axis = RotateAxis(params.axis);
+	const bool reverse_tracks = IsAxisReversedInView(OtherAxis(params.axis));
+	const bool reverse_platforms = IsAxisReversedInView(params.axis);
+	if (params.axis == Axis::X) std::swap(numtracks, platlength);
+
 	RailType rt = _cur_railtype;
 	bool adjacent = IsCtrlPressed();
 
 	auto proc = [=](bool test, StationID to_join) -> bool {
 		if (test) {
-			return Command<Commands::BuildRailStation>::Do(CommandFlagsToDCFlags(GetCommandFlags<Commands::BuildRailStation>()), ta.tile, rt, params.axis, numtracks, platlength, params.sel_class, params.sel_type, StationID::Invalid(), adjacent).Succeeded();
+			return Command<Commands::BuildRailStation>::Do(CommandFlagsToDCFlags(GetCommandFlags<Commands::BuildRailStation>()), ta.tile, rt, params.axis, numtracks, platlength, params.sel_class, params.sel_type, StationID::Invalid(), adjacent, reverse_tracks, reverse_platforms).Succeeded();
 		} else {
-			return Command<Commands::BuildRailStation>::Post(STR_ERROR_CAN_T_BUILD_RAILROAD_STATION, CcStation, ta.tile, rt, params.axis, numtracks, platlength, params.sel_class, params.sel_type, to_join, adjacent);
+			return Command<Commands::BuildRailStation>::Post(STR_ERROR_CAN_T_BUILD_RAILROAD_STATION, CcStation, ta.tile, rt, params.axis, numtracks, platlength, params.sel_class, params.sel_type, to_join, adjacent, reverse_tracks, reverse_platforms);
 		}
 	};
 
@@ -1196,7 +1243,7 @@ public:
 		} else {
 			int x = _settings_client.gui.station_numtracks;
 			int y = _settings_client.gui.station_platlength;
-			if (_station_gui.axis == Axis::X) std::swap(x, y);
+			if (RotateAxis(_station_gui.axis) == Axis::X) std::swap(x, y);
 			if (!_remove_button_clicked) {
 				SetTileSelectSize(x, y);
 			}

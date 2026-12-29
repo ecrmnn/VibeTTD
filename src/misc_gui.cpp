@@ -510,14 +510,13 @@ void ShowCostOrIncomeAnimation(int x, int y, int z, Money cost)
 	if (cost == 0) {
 		return;
 	}
-	Point pt = RemapCoords(x, y, z);
 	StringID msg = STR_INCOME_FLOAT_COST;
 
 	if (cost < 0) {
 		cost = -cost;
 		msg = STR_INCOME_FLOAT_INCOME;
 	}
-	AddTextEffect(GetEncodedString(msg, cost), pt.x, pt.y, Ticks::DAY_TICKS, TextEffectMode::Rising);
+	AddTextEffect(GetEncodedString(msg, cost), x, y, z, Ticks::DAY_TICKS, TextEffectMode::Rising);
 }
 
 /**
@@ -530,17 +529,15 @@ void ShowCostOrIncomeAnimation(int x, int y, int z, Money cost)
  */
 void ShowFeederIncomeAnimation(int x, int y, int z, Money transfer, Money income)
 {
-	Point pt = RemapCoords(x, y, z);
-
 	if (income == 0) {
-		AddTextEffect(GetEncodedString(STR_FEEDER, transfer), pt.x, pt.y, Ticks::DAY_TICKS, TextEffectMode::Rising);
+		AddTextEffect(GetEncodedString(STR_FEEDER, transfer), x, y, z, Ticks::DAY_TICKS, TextEffectMode::Rising);
 	} else {
 		StringID msg = STR_FEEDER_COST;
 		if (income < 0) {
 			income = -income;
 			msg = STR_FEEDER_INCOME;
 		}
-		AddTextEffect(GetEncodedString(msg, transfer, income), pt.x, pt.y, Ticks::DAY_TICKS, TextEffectMode::Rising);
+		AddTextEffect(GetEncodedString(msg, transfer, income), x, y, z, Ticks::DAY_TICKS, TextEffectMode::Rising);
 	}
 }
 
@@ -555,11 +552,9 @@ void ShowFeederIncomeAnimation(int x, int y, int z, Money transfer, Money income
  */
 TextEffectID ShowFillingPercent(int x, int y, int z, uint8_t percent, StringID string)
 {
-	Point pt = RemapCoords(x, y, z);
-
 	assert(string != STR_NULL);
 
-	return AddTextEffect(GetEncodedString(string, percent), pt.x, pt.y, 0, TextEffectMode::Static);
+	return AddTextEffect(GetEncodedString(string, percent), x, y, z, 0, TextEffectMode::Static);
 }
 
 /**

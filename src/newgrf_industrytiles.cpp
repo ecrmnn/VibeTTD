@@ -209,6 +209,7 @@ bool DrawNewIndustryTile(TileInfo *ti, Industry *i, IndustryGfx gfx, const Indus
 	uint8_t stage = GetIndustryConstructionStage(ti->tile);
 	auto processor = group->ProcessRegisters(object, &stage);
 	auto dts = processor.GetLayout();
+	SetSpriteMirroring(IsViewAxisSwapped());
 	IndustryDrawTileLayout(ti, dts, i->random_colour, stage);
 	return true;
 }

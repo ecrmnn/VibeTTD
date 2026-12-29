@@ -1,3 +1,40 @@
+# VibeTTD
+
+VibeTTD is a fork of [OpenTTD](https://github.com/OpenTTD/OpenTTD) that is entirely vibe coded: every change made here is written by AI, with a human deciding where it goes.
+
+It aims to be a more modern, iterative and adaptive version of OpenTTD.
+
+## What's different from OpenTTD
+
+No features have been merged yet. They will be listed here.
+
+## Relationship to OpenTTD
+
+VibeTTD builds on more than 20 years of work by the [OpenTTD contributors](./CREDITS.md), and regularly pulls in their latest changes.
+It is not affiliated with or endorsed by the OpenTTD project.
+
+- **Savegames:** games saved in OpenTTD should always load in VibeTTD. The other way around may not work.
+- **Multiplayer:** you can play with others who run the same version of VibeTTD, but you cannot join OpenTTD servers.
+
+## Getting VibeTTD
+
+There are no ready-made downloads yet. To build it yourself, see [COMPILING.md](./COMPILING.md).
+
+## Bugs and contributions
+
+Please report bugs in the [VibeTTD issue tracker](https://github.com/ecrmnn/VibeTTD/issues), not to OpenTTD.
+
+Contributions are welcome, including those written by AI. See [CONTRIBUTING.md](./CONTRIBUTING.md).
+Please don't submit code from this repository to OpenTTD, which does not accept AI-generated contributions.
+
+## License
+
+VibeTTD is licensed under the [GNU General Public License version 2.0](./COPYING.md), like OpenTTD.
+
+---
+
+*The rest of this file is the original OpenTTD README. Its links for downloads, support and bug reports are for OpenTTD, not VibeTTD.*
+
 # OpenTTD
 
 ## Table of contents

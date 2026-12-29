@@ -1,4 +1,16 @@
 
+# Contributing to VibeTTD
+
+VibeTTD is a fork of OpenTTD with a few rules of its own. Where they differ from the OpenTTD guide below, these apply:
+
+* **Bugs:** report them in the [VibeTTD issue tracker](https://github.com/ecrmnn/VibeTTD/issues), not in OpenTTD's.
+* **Pull requests:** open them against the `develop` branch of [VibeTTD](https://github.com/ecrmnn/VibeTTD). The `master` branch is a copy of OpenTTD's.
+* **AI:** code, issues and pull requests written by AI are welcome.
+
+Anything you send to OpenTTD itself falls under OpenTTD's rules, including its [policy on AI](#use-of-ai).
+
+---
+
 # Contributing to OpenTTD
 
 Looking to contribute something to OpenTTD? **Here's how you can help.**
@@ -203,6 +215,8 @@ We can use your help reviewing contributions, to keep that chain of people going
 Please see our [Reviewing](./REVIEWING.md) guide for more information.
 
 ## Use of AI
+
+*This is OpenTTD's policy. It does not apply to contributions to VibeTTD.*
 
 OpenTTD is a labour of love, created by people.
 

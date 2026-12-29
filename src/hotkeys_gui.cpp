@@ -78,6 +78,9 @@ static constexpr std::pair<WindowKeyCodes, std::string_view> _numpad_characters[
  */
 static std::string GetKeyName(uint8_t key)
 {
+	/* The config file can bind hotkeys to only a modifier. */
+	if (key == WKC_NONE) return {};
+
 	if (IsInsideMM(key, WKC_F1, WKC_F12 + 1)) return GetString(STR_HOTKEY_KEY_FUNCTION, key - WKC_F1 + 1);
 
 	auto name = std::ranges::find(_key_names, key, &std::pair<WindowKeyCodes, StringID>::first);

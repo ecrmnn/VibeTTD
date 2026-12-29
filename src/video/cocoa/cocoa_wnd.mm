@@ -901,9 +901,11 @@ void CocoaDialog(std::string_view title, std::string_view message, std::string_v
 		if (modifiers & NSEventModifierFlagOption)  pressed_key |= WKC_ALT;
 		if (modifiers & NSEventModifierFlagCommand) pressed_key |= (_settings_client.gui.right_mouse_btn_emulation != RMBE_CONTROL ? WKC_META : WKC_CTRL);
 
-		/* The Command key can be set to act as Control, but the default keys for fullscreen are with the actual Command key. */
+		/* The Command key can be set to act as Control, but the default keys for fullscreen are with the actual Command key.
+		 * Hotkeys that are bound to what is actually pressed take precedence over that. */
 		uint32_t command_key = (pressed_key & ~WKC_CTRL) | WKC_META;
-		if (IsFullscreenKey(pressed_key) || ((modifiers & NSEventModifierFlagCommand) && IsFullscreenKey(command_key))) {
+		bool use_command_key = (modifiers & NSEventModifierFlagCommand) != 0 && !IsKeyBound(pressed_key);
+		if (IsFullscreenKey(pressed_key) || (use_command_key && IsFullscreenKey(command_key))) {
 			MarkKeyUsed(pressed_key);
 			if (!repeat) VideoDriver::GetInstance()->ToggleFullscreen(!_fullscreen);
 			return NO;

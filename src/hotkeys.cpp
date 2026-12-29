@@ -462,6 +462,16 @@ std::span<HotkeyList * const> GetHotkeyLists()
 }
 
 /**
+ * Check whether any hotkey is bound to a key.
+ * @param keycode The key, including modifiers.
+ * @return True iff there is a hotkey for exactly this key, regardless of whether that hotkey is currently active.
+ */
+bool IsKeyBound(uint16_t keycode)
+{
+	return std::ranges::any_of(*_hotkey_lists, [keycode](const HotkeyList *list) { return list->CheckMatch(keycode) >= 0; });
+}
+
+/**
  * Can one key press be meant for both hotkeys?
  * Hotkeys of windows intentionally take precedence over other hotkeys while their window is open, so that does not count.
  * @param a The first hotkey.

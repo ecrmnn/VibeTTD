@@ -189,6 +189,22 @@ TEST_CASE("Hotkeys - conflicts")
 	fullscreen.ResetToDefault();
 }
 
+TEST_CASE("Hotkeys - whether a key is bound")
+{
+	Hotkey &autorail = GetHotkey(GetList(STR_HOTKEYS_RAIL), "autorail");
+
+	/* The modifiers have to match, but it does not matter whether the key is global. */
+	CHECK(IsKeyBound(WKC_CTRL | WKC_RETURN));
+	CHECK(IsKeyBound('A'));
+	CHECK(!IsKeyBound(WKC_CTRL | 'F'));
+	CHECK(!IsKeyBound(WKC_CTRL | WKC_META | 'F'));
+
+	autorail.AddKeycode(WKC_CTRL | 'F');
+	CHECK(IsKeyBound(WKC_CTRL | 'F'));
+	autorail.ResetToDefault();
+	CHECK(!IsKeyBound(WKC_CTRL | 'F'));
+}
+
 TEST_CASE("Hotkeys - unbinding conflicts")
 {
 	HotkeyList &rail = GetList(STR_HOTKEYS_RAIL);

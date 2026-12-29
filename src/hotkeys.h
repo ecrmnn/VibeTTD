@@ -124,6 +124,7 @@ void LoadHotkeysFromConfig();
 void SaveHotkeysToConfig();
 
 std::span<HotkeyList * const> GetHotkeyLists();
+bool IsKeyBound(uint16_t keycode);
 std::vector<HotkeyReference> FindConflictingHotkeys(const HotkeyList &list, const Hotkey &hotkey, uint16_t keycode);
 std::vector<HotkeyReference> UnbindConflictingHotkeys(const HotkeyList &list, const Hotkey &hotkey, uint16_t keycode);
 

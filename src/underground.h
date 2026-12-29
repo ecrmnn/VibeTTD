@@ -12,6 +12,6 @@
 
 #include "tile_cmd.h"
 
-void DrawSolidRock(const TileInfo *ti, int brightness = 0);
+void DrawUndergroundEarth(const TileInfo *ti);
 
 #endif /* UNDERGROUND_H */

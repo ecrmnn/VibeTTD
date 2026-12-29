@@ -1336,33 +1336,27 @@ static void ResetFoundation()
 	_vd.last_foundation_child[FoundationPart::Halftile] = LAST_CHILD_NONE;
 }
 
+static constexpr int EARTH_DARKNESS = 2; ///< How many steps the earth in the underground view is made darker.
 static constexpr int CITY_DARKNESS = 1; ///< How many steps the city is made darker when it is shown in the underground view.
+static_assert(CITY_DARKNESS <= EARTH_DARKNESS);
 
-/**
- * Draw what is on the surface above the current underground tile, when the city is shown in the underground view.
- * Only buildings are drawn as they are, as those are what an underground station is built for.
- */
+/** Draw the building that is on the surface above the current underground tile, if there is any. */
 static void DrawCityTile()
 {
-	TileIndex surface_tile = SurfaceTile(_cur_ti.tile);
-	TileType type = GetTileType(surface_tile);
+	TileInfo ti = _cur_ti;
+	ti.tile = SurfaceTile(_cur_ti.tile);
+	TileType type = GetTileType(ti.tile);
 
-	if (type == TileType::House || type == TileType::Industry) {
-		/* The position remains underground, so the buildings are at the right place in this view. */
-		TileInfo ti = _cur_ti;
-		ti.tile = surface_tile;
-		_tile_type_procs[type]->draw_tile_proc(&ti);
-	} else {
-		DrawSolidRock(&_cur_ti, CITY_DARKNESS);
-	}
+	/* The position remains underground, so the buildings are at the right place in this view. */
+	if (type == TileType::House || type == TileType::Industry) _tile_type_procs[type]->draw_tile_proc(&ti);
 }
 
 /** The parts of the landscape that can be drawn in a viewport. */
 enum class LandscapePart : uint8_t {
 	Surface, ///< Everything on the surface.
-	Underground, ///< Everything underground.
-	City, ///< The city, at the position it has when it is shown in the underground view.
-	UndergroundOnCity, ///< Everything underground except solid rock, to be drawn on top of the city.
+	Earth, ///< The earth, as background for everything underground.
+	City, ///< The buildings of the surface, at the position they have when they are shown in the underground view.
+	Underground, ///< Everything that is built underground.
 };
 
 /**
@@ -1480,16 +1474,21 @@ static void ViewportAddLandscape(LandscapePart part)
 				last_row = false;
 				ResetFoundation();
 
-				if (part == LandscapePart::City) {
-					if (tile_type != TileType::Void) DrawCityTile();
-					SetSpriteMirroring(false);
+				if (part == LandscapePart::Earth || part == LandscapePart::City) {
+					if (tile_type == TileType::Void) continue;
+					if (part == LandscapePart::Earth) {
+						DrawUndergroundEarth(&_cur_ti);
+					} else {
+						DrawCityTile();
+						SetSpriteMirroring(false);
+					}
 					continue;
 				}
 
 				if (underground && tile_type == TileType::Void) {
 					/* There never is any water at the edges of the underground. */
 					DrawGroundSprite(SPR_FLAT_BARE_LAND, PALETTE_ALL_BLACK);
-				} else if (part != LandscapePart::UndergroundOnCity || tile_type != TileType::Clear) {
+				} else if (!underground || tile_type != TileType::Clear) {
 					_tile_type_procs[tile_type]->draw_tile_proc(&_cur_ti);
 				}
 				SetSpriteMirroring(false);
@@ -2126,13 +2125,17 @@ static void ViewportDrawStrings(ZoomLevel zoom, const StringSpriteToDrawVector *
 	}
 }
 
-/** Draw a dark version of the city, as background for the underground view. */
-static void ViewportDrawCity()
+/**
+ * Draw a part of the background of the underground view, and make all that is drawn so far darker.
+ * @param part The part to draw.
+ * @param darkness How many steps to make it darker.
+ */
+static void ViewportDrawUndergroundBackground(LandscapePart part, int darkness)
 {
 	{
 		/* The buildings are the reason to draw the city, so also show them when they are transparent on the surface. */
 		AutoRestoreBackup transparency_backup(_transparency_opt, TransparencyOptions{});
-		ViewportAddLandscape(LandscapePart::City);
+		ViewportAddLandscape(part);
 	}
 	ViewportDrawAllSprites();
 	ClearViewportDrawer();
@@ -2140,7 +2143,7 @@ static void ViewportDrawCity()
 
 	int width = UnScaleByZoom(_vd.dpi.width, _vd.dpi.zoom);
 	int height = UnScaleByZoom(_vd.dpi.height, _vd.dpi.zoom);
-	for (int i = 0; i < CITY_DARKNESS; i++) {
+	for (int i = 0; i < darkness; i++) {
 		BlitterFactory::GetCurrentBlitter()->DrawColourMappingRect(_vd.dpi.dst_ptr, width, height, PALETTE_TO_TRANSPARENT);
 	}
 }
@@ -2167,11 +2170,11 @@ void ViewportDoDraw(const Viewport &vp, int left, int top, int right, int bottom
 
 	if (!vp.underground) {
 		ViewportAddLandscape(LandscapePart::Surface);
-	} else if (FindWindowById(WindowClass::BuildStation, TransportType::Rail) != nullptr) {
-		/* Show the city while choosing a place for a station. */
-		ViewportDrawCity();
-		ViewportAddLandscape(LandscapePart::UndergroundOnCity);
 	} else {
+		/* Show the city while choosing a place for a station. */
+		bool city = FindWindowById(WindowClass::BuildStation, TransportType::Rail) != nullptr;
+		ViewportDrawUndergroundBackground(LandscapePart::Earth, city ? EARTH_DARKNESS - CITY_DARKNESS : EARTH_DARKNESS);
+		if (city) ViewportDrawUndergroundBackground(LandscapePart::City, CITY_DARKNESS);
 		ViewportAddLandscape(LandscapePart::Underground);
 	}
 	ViewportAddVehicles(&_vd.dpi, vp.underground);

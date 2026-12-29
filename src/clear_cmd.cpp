@@ -15,7 +15,6 @@
 #include "landscape.h"
 #include "genworld.h"
 #include "slope_func.h"
-#include "underground.h"
 #include "viewport_func.h"
 #include "water_map.h"
 #include "core/random_func.hpp"
@@ -149,11 +148,6 @@ static void DrawClearLandFence(const TileInfo *ti)
 /** @copydoc DrawTileProc */
 static void DrawTile_Clear(TileInfo *ti)
 {
-	if (IsUndergroundTile(ti->tile)) {
-		DrawSolidRock(ti);
-		return;
-	}
-
 	if (IsSnowTile(ti->tile)) {
 		uint8_t density = GetClearDensity(ti->tile);
 		DrawGroundSprite(_clear_land_sprites_snow_desert[density] + SlopeToSpriteOffset(ti->tileh), PAL_NONE);

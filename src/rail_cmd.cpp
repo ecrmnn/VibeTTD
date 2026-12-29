@@ -2192,7 +2192,8 @@ static void DrawTrackBitsOverlay(TileInfo *ti, TrackBits track, const RailTypeIn
 
 		image += SlopeToSpriteOffset(ti->tileh);
 
-		DrawGroundSprite(image, PAL_NONE);
+		/* Underground, the earth is already drawn. */
+		if (!IsUndergroundTile(ti->tile)) DrawGroundSprite(image, PAL_NONE);
 	}
 
 	bool no_combine = ti->tileh == SLOPE_FLAT && rti->flags.Test(RailTypeFlag::NoSpriteCombine);
@@ -2373,7 +2374,11 @@ static void DrawTrackBits(TileInfo *ti, TrackBits track)
 	bool junction = false;
 
 	/* Select the sprite to use. */
-	if (track.None()) {
+	if (IsUndergroundTile(ti->tile)) {
+		/* The earth is already drawn, so only the tracks themselves are needed. */
+		image = 0;
+		junction = true;
+	} else if (track.None()) {
 		/* Clear ground (only track on halftile foundation) */
 		if (rgt == RailGroundType::HalfTileWater) {
 			if (IsSteepSlope(ti->tileh)) {
@@ -2585,7 +2590,12 @@ static void DrawTile_Rail(TileInfo *ti)
 			}
 		}
 
-		DrawGroundSprite(image, GroundSpritePaletteTransform(image, PAL_NONE, pal));
+		if (!IsUndergroundTile(ti->tile)) {
+			DrawGroundSprite(image, GroundSpritePaletteTransform(image, PAL_NONE, pal));
+		} else if (!rti->UsesOverlay() && dts->ground.sprite != SPR_FLAT_GRASS_TILE) {
+			/* The earth is already drawn, so only the track itself is needed. */
+			DrawGroundSprite(DiagDirToAxis(dir) == Axis::X ? rti->base_sprites.single_x : rti->base_sprites.single_y, PAL_NONE);
+		}
 
 		if (rti->UsesOverlay()) {
 			SpriteID ground = GetCustomRailSprite(rti, ti->tile, RailSpriteType::Ground);

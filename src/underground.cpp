@@ -19,43 +19,39 @@
 #include "safeguards.h"
 
 /**
- * Draw a tile without anything underground.
- * To help the player to find the way, streets, plots with buildings and water on the surface remain faintly visible.
+ * Draw the earth of an underground tile, which is the background of everything that is built there.
+ * To help the player to find the way, streets, plots with buildings and water on the surface remain faintly visible where nothing is built.
+ * @note The viewport makes this darker afterwards, as that is much faster for all tiles together.
  * @param ti The underground tile to draw.
- * @param brightness How many steps to draw it brighter than normal, for when all will be made darker later.
  */
-void DrawSolidRock(const TileInfo *ti, int brightness)
+void DrawUndergroundEarth(const TileInfo *ti)
 {
-	TileIndex surface_tile = SurfaceTile(ti->tile);
-	SpriteID image = SPR_FLAT_BARE_LAND;
-	PaletteID pal = PAL_NONE;
-	int darkness = 3;
+	if (IsTileType(ti->tile, TileType::Clear)) {
+		TileIndex surface_tile = SurfaceTile(ti->tile);
 
-	switch (GetTileType(surface_tile)) {
-		case TileType::Road: {
-			RoadBits bits = RoadBitsToView(GetAnyRoadBits(surface_tile, RoadTramType::Road) | GetAnyRoadBits(surface_tile, RoadTramType::Tram));
-			if (bits.None()) break;
-			image = SPR_ROAD_Y + GetRoadSpriteOffset(SLOPE_FLAT, bits);
-			pal = PALETTE_TO_BARE_LAND;
-			break;
+		switch (GetTileType(surface_tile)) {
+			case TileType::Road: {
+				RoadBits bits = RoadBitsToView(GetAnyRoadBits(surface_tile, RoadTramType::Road) | GetAnyRoadBits(surface_tile, RoadTramType::Tram));
+				if (bits.None()) break;
+				DrawGroundSprite(SPR_ROAD_Y + GetRoadSpriteOffset(SLOPE_FLAT, bits), PALETTE_TO_BARE_LAND);
+				return;
+			}
+
+			case TileType::House:
+			case TileType::Industry:
+			case TileType::Station:
+				DrawGroundSprite(SPR_CONCRETE_GROUND, PAL_NONE);
+				return;
+
+			case TileType::Water:
+				DrawGroundSprite(SPR_FLAT_WATER_TILE, PAL_NONE);
+				return;
+
+			default: break;
 		}
-
-		case TileType::House:
-		case TileType::Industry:
-		case TileType::Station:
-			image = SPR_CONCRETE_GROUND;
-			break;
-
-		case TileType::Water:
-			image = SPR_FLAT_WATER_TILE;
-			break;
-
-		default:
-			darkness = 4;
-			break;
 	}
 
-	DrawGroundSprite(image, pal);
-	/* Drawing any transparent sprite makes everything below it a bit darker. */
-	for (int i = brightness; i < darkness; i++) DrawGroundSprite(SetBit(image, PALETTE_MODIFIER_TRANSPARENT), PALETTE_TO_TRANSPARENT);
+	DrawGroundSprite(SPR_FLAT_BARE_LAND, PAL_NONE);
+	/* Earth is a bit darker than the rest. */
+	DrawGroundSprite(SPR_FLAT_BARE_LAND | (1U << PALETTE_MODIFIER_TRANSPARENT), PALETTE_TO_TRANSPARENT);
 }

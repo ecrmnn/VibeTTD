@@ -13,7 +13,6 @@
 #include "stdafx.h"
 #include "bridge.h"
 #include "viewport_func.h"
-#include "underground.h"
 #include "command_func.h"
 #include "town.h"
 #include "train.h"
@@ -1393,8 +1392,7 @@ static void DrawTile_TunnelBridge(TileInfo *ti)
 		image += to_underlying(tunnelbridge_direction) * 2;
 		PaletteID pal = PAL_NONE;
 		if (IsUndergroundTile(ti->tile)) {
-			/* The sprites are made for a slope, so they do not cover all of a flat tile. There is no grass underground either. */
-			DrawSolidRock(ti);
+			/* There is no grass underground. */
 			pal = PALETTE_NEWSPAPER;
 		}
 		DrawGroundSprite(image, pal);

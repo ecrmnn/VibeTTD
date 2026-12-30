@@ -41,7 +41,7 @@ DEF_CMD_TRAIT(Commands::RemoveSignalLong, CmdRemoveSignalTrack, CommandFlags({Co
 CommandCallback CcPlaySound_CONSTRUCTION_RAIL;
 CommandCallback CcStation;
 CommandCallback CcBuildRailTunnel;
-CommandCallback CcBuildSubwayRamp;
+CommandCallback CcBuildSubwayRamp; ///< Callback for building a subway ramp.
 void CcRailDepot(Commands cmd, const CommandCost &result, TileIndex tile, RailType rt, DiagDirection dir);
 
 #endif /* RAIL_CMD_H */

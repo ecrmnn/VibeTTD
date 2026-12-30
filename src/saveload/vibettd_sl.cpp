@@ -88,6 +88,7 @@ struct SavedFeature {
 	uint16_t version = 0; ///< Version of the data.
 };
 
+/** Description of a #SavedFeature. */
 static const SaveLoad _feature_desc[] = {
 	SaveLoad::String("name", SLE_OBJECT_ADDRESS(SavedFeature, name)),
 	SaveLoad::Variable<VarFileType::U16>("version", SLE_OBJECT_ADDRESS(SavedFeature, version)),
@@ -95,6 +96,7 @@ static const SaveLoad _feature_desc[] = {
 
 /** The features that are needed to load the savegame. */
 struct VIBEChunkHandler : ChunkHandler {
+	/** Create the handler of this chunk. */
 	VIBEChunkHandler() : ChunkHandler("VIBE", ChunkType::Table) {}
 
 	bool IsNeeded() const override { return _features_to_save.Any(); }
@@ -142,6 +144,7 @@ struct SavedTile {
 	uint16_t m8; ///< General purpose.
 };
 
+/** Description of a #SavedTile. */
 static const SaveLoad _underground_tile_desc[] = {
 	SaveLoad::Variable<VarFileType::U8>("type", SLE_OBJECT_ADDRESS(SavedTile, type)),
 	SaveLoad::Variable<VarFileType::U8>("m1", SLE_OBJECT_ADDRESS(SavedTile, m1)),
@@ -156,6 +159,7 @@ static const SaveLoad _underground_tile_desc[] = {
 
 /** The underground tiles that are not solid rock, by the index of the tile above them. */
 struct UGMPChunkHandler : ChunkHandler {
+	/** Create the handler of this chunk. */
 	UGMPChunkHandler() : ChunkHandler("UGMP", ChunkType::SparseTable) {}
 
 	bool IsNeeded() const override { return _features_to_save.Test(VibeTTDFeature::Underground); }
@@ -212,15 +216,17 @@ void AfterLoadSubwayRamps()
 	}
 }
 
-static const VIBEChunkHandler VIBE;
+static const VIBEChunkHandler VIBE; ///< Handler of the chunk with the used features.
+/** Chunks that have to be loaded before all other ones. */
 static const ChunkHandlerRef vibettd_chunk_handlers[] = {
 	VIBE,
 };
 
-static const UGMPChunkHandler UGMP;
+static const UGMPChunkHandler UGMP; ///< Handler of the chunk with the underground tiles.
+/** Chunks with everything that is underground. */
 static const ChunkHandlerRef underground_chunk_handlers[] = {
 	UGMP,
 };
 
-extern const ChunkHandlerTable _vibettd_chunk_handlers(vibettd_chunk_handlers);
-extern const ChunkHandlerTable _underground_chunk_handlers(underground_chunk_handlers);
+extern const ChunkHandlerTable _vibettd_chunk_handlers(vibettd_chunk_handlers); ///< Table with #vibettd_chunk_handlers.
+extern const ChunkHandlerTable _underground_chunk_handlers(underground_chunk_handlers); ///< Table with #underground_chunk_handlers.

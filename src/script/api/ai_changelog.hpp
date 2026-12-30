@@ -28,6 +28,7 @@
  * \li AIRail::IsSubwayEntranceTile
  * \li AIRail::BuildSubwayEntrance
  * \li AIRail::ERR_NO_UNDERGROUND_STATION_NEARBY
+ * \li AIRail::ERR_SUBWAY_ENTRANCE_MUST_FACE_ROAD
  *
  * \b 16.0
  *

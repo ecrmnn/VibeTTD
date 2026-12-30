@@ -2940,7 +2940,29 @@ Station *GetClosestSubwayStation(TileIndex tile, Owner owner)
 }
 
 /**
- * Build an entrance on the surface to an underground station.
+ * Check whether people can walk into a subway entrance from a road.
+ * @param tile The tile of the entrance.
+ * @param direction The side of the tile where people walk in.
+ * @param z The height of the floor of the entrance.
+ * @return \c true iff there is a road in front of the entrance, at about the same height.
+ */
+static bool IsSubwayEntranceReachable(TileIndex tile, DiagDirection direction, int z)
+{
+	const TileIndexDiffC offset = TileIndexDiffCByDiagDir(direction);
+	const TileIndex front = TileAddWrap(tile, offset.x, offset.y);
+	if (front == INVALID_TILE) return false;
+
+	if (!IsNormalRoadTile(front) && !IsLevelCrossingTile(front) && !IsDriveThroughStopTile(front)) return false;
+	if (!HasTileRoadType(front, RoadTramType::Road)) return false;
+
+	/* The height of the road just across the middle of the edge. It is half a level off when the road along the entrance is on a slope. */
+	const int distance = TILE_SIZE / 2 + 1;
+	const int road_z = GetSlopePixelZ(TileX(tile) * TILE_SIZE + TILE_SIZE / 2 + offset.x * distance, TileY(tile) * TILE_SIZE + TILE_SIZE / 2 + offset.y * distance);
+	return abs(road_z - z * static_cast<int>(TILE_HEIGHT)) < static_cast<int>(TILE_HEIGHT) * 3 / 4;
+}
+
+/**
+ * Build an entrance on the surface to an underground station. There must be a road in front of it.
  * @param flags Operation to perform.
  * @param tile The tile to build the entrance on.
  * @param direction The side of the tile where people walk in.
@@ -2974,6 +2996,8 @@ CommandCost CmdBuildSubwayEntrance(DoCommandFlags flags, TileIndex tile, DiagDir
 	ret = CheckBuildableTile(tile, {}, allowed_z, false, false);
 	if (ret.Failed()) return ret;
 	cost.AddCost(ret.GetCost());
+
+	if (!IsSubwayEntranceReachable(tile, direction, allowed_z)) return CommandCost(STR_ERROR_SUBWAY_ENTRANCE_MUST_FACE_ROAD);
 
 	if (IsBridgeAbove(tile)) {
 		ret = IsStationBridgeAboveOk(tile, GetStationBridgeableTileInfo(StationType::SubwayEntrance), StationType::SubwayEntrance, to_underlying(direction), GetBridgeHeight(GetSouthernBridgeEnd(tile)));

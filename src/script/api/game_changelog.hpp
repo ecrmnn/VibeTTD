@@ -28,6 +28,7 @@
  * \li GSRail::IsSubwayEntranceTile
  * \li GSRail::BuildSubwayEntrance
  * \li GSRail::ERR_NO_UNDERGROUND_STATION_NEARBY
+ * \li GSRail::ERR_SUBWAY_ENTRANCE_MUST_FACE_ROAD
  *
  * \b 16.0
  *

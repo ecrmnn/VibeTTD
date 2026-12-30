@@ -76,13 +76,16 @@
 
 --Entrances--
   Tiles covered without entrance: 0 0
+  In front of it is a road: true
+  Facing away from the road: failed, ERR_SUBWAY_ENTRANCE_MUST_FACE_ROAD
+  Without a road: failed, ERR_SUBWAY_ENTRANCE_MUST_FACE_ROAD
   Not built by a test: true
-  City entrance at surface 55,68: ok
+  City entrance at surface 55,68 facing surface 56,68: ok
   Is an entrance: true, of the city station: true, a rail station: false
   Infrastructure: 1
   Tiles covered by one entrance: 81, accepts passengers: true
-  Second entrance at surface 60,75 for the closest station: ok
-  Of the city station: true, tiles covered: 154
+  Second entrance at surface 60,74 for the closest station: ok
+  Of the city station: true, tiles covered: 150
   On top of an entrance: failed, ERR_AREA_NOT_CLEAR
   Rail over an entrance: failed, ERR_AREA_NOT_CLEAR
   Underground: failed, ERR_PRECONDITION_FAILED
@@ -160,5 +163,16 @@
   Tunnel on a ramp: failed, ERR_AREA_NOT_CLEAR
   Tunnel ending on a ramp: failed, ERR_TUNNEL_END_SITE_UNSUITABLE
   Other ends: surface 99,96 / underground 97,97 / surface 99,98
+
+--Entrances on a hill--
+  Land is flat: true
+  Hill: ok
+  Road over the hill: ok
+  Road next to the hill: ok
+  Station: ok
+  At the foot of the hill: ok
+  Next to a road going up: ok
+  At the top of the hill: ok
+  Above a road: failed, ERR_SUBWAY_ENTRANCE_MUST_FACE_ROAD
 END
 ERROR: The script died unexpectedly.

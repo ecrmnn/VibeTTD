@@ -73,6 +73,24 @@ function SubwayTest::TestTunnels()
 	print("  Other ends: " + Name(AITunnel.GetOtherTunnelEnd(S(96, 96))) + " / " + Name(AITunnel.GetOtherTunnelEnd(S(96, 97))) + " / " + Name(AITunnel.GetOtherTunnelEnd(S(96, 98))));
 }
 
+/** The road in front of a subway entrance must be at the same height. */
+function SubwayTest::TestEntrancesOnHill()
+{
+	print("");
+	print("--Entrances on a hill--");
+	for (local x = 95; x <= 100; x++) for (local y = 105; y <= 111; y++) if (AITile.HasTreeOnTile(S(x, y))) AITile.DemolishTile(S(x, y));
+	print("  Land is flat: " + (AITile.IsBuildableRectangle(S(95, 105), 6, 7) && AITile.GetSlope(S(97, 108)) == AITile.SLOPE_FLAT));
+	Report("Hill", AITile.RaiseTile(S(97, 108), AITile.SLOPE_ELEVATED));
+	Report("Road over the hill", AIRoad.BuildRoad(S(97, 106), S(97, 110)));
+	Report("Road next to the hill", AIRoad.BuildRoad(S(99, 107), S(99, 109)));
+	Report("Station", AIRail.BuildRailStation(U(97, 108), AIRail.RAILTRACK_NW_SE, 1, 1, AIStation.STATION_NEW));
+	local station = AIStation.GetStationID(U(97, 108));
+	Report("At the foot of the hill", AIRail.BuildSubwayEntrance(S(96, 106), S(97, 106), station));
+	Report("Next to a road going up", AIRail.BuildSubwayEntrance(S(96, 107), S(97, 107), station));
+	Report("At the top of the hill", AIRail.BuildSubwayEntrance(S(96, 108), S(97, 108), station));
+	Report("Above a road", AIRail.BuildSubwayEntrance(S(98, 108), S(99, 108), station));
+}
+
 /** Everything except rail construction must be refused underground. */
 function SubwayTest::TestRefused()
 {
@@ -169,7 +187,7 @@ function SubwayTest::TestJoining()
 	print("  Underground platforms are still there: " + AIRail.IsRailStationTile(U(54, 72)) + ", tiles: " + AITileList_StationType(city, AIStation.STATION_TRAIN).Count());
 }
 
-/** Find the first place around a tile where a subway entrance can be built, in a deterministic order. */
+/** Find the first place around a tile where a subway entrance can be built, and the tile in front of it, in a deterministic order. */
 function SubwayTest::FindEntrance(x, y, station)
 {
 	local test = AITestMode();
@@ -177,10 +195,12 @@ function SubwayTest::FindEntrance(x, y, station)
 		for (local dx = -r; dx <= r; dx++) for (local dy = -r; dy <= r; dy++) {
 			if (abs(dx) != r && abs(dy) != r) continue;
 			local tile = S(x + dx, y + dy);
-			if (AIRail.BuildSubwayEntrance(tile, S(x + dx + 1, y + dy), station)) return tile;
+			foreach (offset in [S(1, 0), S(0, 1), -S(1, 0), -S(0, 1)]) {
+				if (AIRail.BuildSubwayEntrance(tile, tile + offset, station)) return [tile, tile + offset];
+			}
 		}
 	}
-	return AIMap.TILE_INVALID;
+	return [AIMap.TILE_INVALID, AIMap.TILE_INVALID];
 }
 
 /** Only the area around the entrances of an underground station is served. */
@@ -192,19 +212,25 @@ function SubwayTest::TestEntrances()
 	local town = AIStation.GetStationID(U(22, 48));
 	print("  Tiles covered without entrance: " + AITileList_StationCoverage(city).Count() + " " + AITileList_StationCoverage(town).Count());
 
-	local first = this.FindEntrance(56, 70, city);
+	local place = this.FindEntrance(56, 70, city);
+	local first = place[0];
+	local front = place[1];
+	print("  In front of it is a road: " + AIRoad.IsRoadTile(front));
+	Report("Facing away from the road", AIRail.BuildSubwayEntrance(first, first + first - front, city));
+	Report("Without a road", AIRail.BuildSubwayEntrance(S(60, 77), S(61, 77), city));
 	local pieces = AIInfrastructure.GetInfrastructurePieceCount(AICompany.COMPANY_SELF, AIInfrastructure.INFRASTRUCTURE_STATION);
 	print("  Not built by a test: " + !AIRail.IsSubwayEntranceTile(first));
-	Report("City entrance at " + Name(first), AIRail.BuildSubwayEntrance(first, first + S(1, 0), city));
+	Report("City entrance at " + Name(first) + " facing " + Name(front), AIRail.BuildSubwayEntrance(first, front, city));
 	print("  Is an entrance: " + AIRail.IsSubwayEntranceTile(first) + ", of the city station: " + (AIStation.GetStationID(first) == city) + ", a rail station: " + AIRail.IsRailStationTile(first));
 	print("  Infrastructure: " + (AIInfrastructure.GetInfrastructurePieceCount(AICompany.COMPANY_SELF, AIInfrastructure.INFRASTRUCTURE_STATION) - pieces));
 	print("  Tiles covered by one entrance: " + AITileList_StationCoverage(city).Count() + ", accepts passengers: " + (AITile.GetCargoAcceptance(first, 0, 1, 1, AIStation.GetCoverageRadius(AIStation.STATION_TRAIN)) >= 8));
 
-	local second = this.FindEntrance(60, 75, AIStation.STATION_JOIN_ADJACENT);
-	Report("Second entrance at " + Name(second) + " for the closest station", AIRail.BuildSubwayEntrance(second, second + S(0, 1), AIStation.STATION_JOIN_ADJACENT));
+	place = this.FindEntrance(60, 75, AIStation.STATION_JOIN_ADJACENT);
+	local second = place[0];
+	Report("Second entrance at " + Name(second) + " for the closest station", AIRail.BuildSubwayEntrance(second, place[1], AIStation.STATION_JOIN_ADJACENT));
 	print("  Of the city station: " + (AIStation.GetStationID(second) == city) + ", tiles covered: " + AITileList_StationCoverage(city).Count());
 
-	Report("On top of an entrance", AIRail.BuildSubwayEntrance(first, first + S(1, 0), city));
+	Report("On top of an entrance", AIRail.BuildSubwayEntrance(first, front, city));
 	Report("Rail over an entrance", AIRail.BuildRailTrack(first, AIRail.RAILTRACK_NE_SW));
 	Report("Underground", AIRail.BuildSubwayEntrance(U(56, 70), U(57, 70), city));
 	Report("Front is not adjacent", AIRail.BuildSubwayEntrance(first, first + S(2, 0), city));
@@ -217,8 +243,9 @@ function SubwayTest::TestEntrances()
 	Report("Remove the second entrance", AITile.DemolishTile(second));
 	print("  Is gone: " + !AIRail.IsSubwayEntranceTile(second) + ", tiles covered: " + AITileList_StationCoverage(city).Count());
 
-	local other = this.FindEntrance(21, 48, town);
-	Report("Town entrance at " + Name(other), AIRail.BuildSubwayEntrance(other, other + S(1, 0), town));
+	place = this.FindEntrance(21, 48, town);
+	local other = place[0];
+	Report("Town entrance at " + Name(other), AIRail.BuildSubwayEntrance(other, place[1], town));
 	this.town_entrance = other;
 }
 
@@ -366,5 +393,6 @@ function SubwayTest::Start()
 	print("  Is gone: " + !AIRail.IsSubwayEntranceTile(this.town_entrance));
 
 	this.TestTunnels();
+	this.TestEntrancesOnHill();
 	print("END");
 }

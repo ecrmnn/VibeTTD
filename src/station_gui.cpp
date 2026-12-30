@@ -60,9 +60,18 @@ struct StationTypeFilter
 
 /** Filter for stations that a subway entrance can lead to. */
 struct SubwayStationTypeFilter : StationTypeFilter {
-	/** @copydoc StationTypeFilter::IsValidID */
+	/**
+	 * Check whether an entrance can lead to a station.
+	 * @param id The index of the station.
+	 * @return \c true iff the station exists and has underground platforms.
+	 */
 	static bool IsValidID(StationID id) { return StationTypeFilter::IsValidID(id) && !Station::Get(id)->underground_station.IsEmpty(); }
-	/** @copydoc StationTypeFilter::IsValidBaseStation */
+
+	/**
+	 * Check whether an entrance can lead to a station.
+	 * @param st The station or waypoint.
+	 * @return \c true iff it is a station with underground platforms.
+	 */
 	static bool IsValidBaseStation(const BaseStation *st) { return StationTypeFilter::IsValidBaseStation(st) && !st->underground_station.IsEmpty(); }
 };
 

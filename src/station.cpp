@@ -452,6 +452,16 @@ bool Station::IsMissingSubwayEntrance() const
 }
 
 /**
+ * Check whether this station can only handle passengers, because its trains only stop underground.
+ * @return \c true iff there are underground platforms, and no part on the surface that handles other cargo.
+ */
+bool Station::IsPassengersOnly() const
+{
+	return !this->underground_station.IsEmpty() && this->train_station.IsEmpty() &&
+			!this->facilities.Any({StationFacility::TruckStop, StationFacility::Airport, StationFacility::Dock});
+}
+
+/**
  * Recompute tiles covered in our catchment area.
  * This will additionally recompute nearby towns and industries.
  * @param no_clear_nearby_lists If Station::RemoveFromAllNearbyLists does not need to be called.

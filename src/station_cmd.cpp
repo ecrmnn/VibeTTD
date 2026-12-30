@@ -664,7 +664,8 @@ void UpdateStationAcceptance(Station *st, bool show_msg)
 		/* Make sure the station can accept the goods type. */
 		bool is_passengers = IsCargoInClass(cargo, CargoClass::Passengers);
 		if ((!is_passengers && !st->facilities.Any({StationFacility::Train, StationFacility::TruckStop, StationFacility::Airport, StationFacility::Dock})) ||
-				(is_passengers && !st->facilities.Any({StationFacility::Train, StationFacility::BusStop, StationFacility::Airport, StationFacility::Dock}))) {
+				(is_passengers && !st->facilities.Any({StationFacility::Train, StationFacility::BusStop, StationFacility::Airport, StationFacility::Dock})) ||
+				(!is_passengers && st->IsPassengersOnly())) {
 			amt = 0;
 		}
 
@@ -5170,6 +5171,8 @@ static bool CanMoveGoodsToStation(const Station *st, CargoType cargo)
 	} else {
 		/* Non-passengers are never served by just a bus stop. */
 		if (st->facilities == StationFacility::BusStop) return false;
+		/* And never by just a subway. */
+		if (st->IsPassengersOnly()) return false;
 	}
 	return true;
 }

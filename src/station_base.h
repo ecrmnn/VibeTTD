@@ -639,6 +639,7 @@ public:
 	uint GetPlatformLength(TileIndex tile) const override;
 	void RecomputeCatchment(bool no_clear_nearby_lists = false);
 	bool IsMissingSubwayEntrance() const;
+	bool IsPassengersOnly() const;
 	static void RecomputeCatchmentForAll();
 
 	uint GetCatchmentRadius() const;

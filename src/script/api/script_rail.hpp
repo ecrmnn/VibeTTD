@@ -261,6 +261,7 @@ public:
 
 	/**
 	 * Build a rail station.
+	 *  At underground platforms trains can only load and unload passengers.
 	 * @param tile Place to build the station.
 	 * @param direction The direction to build the station.
 	 * @param num_platforms The number of platforms to build.

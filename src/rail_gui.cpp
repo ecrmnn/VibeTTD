@@ -1381,6 +1381,7 @@ public:
 		r.bottom = INT_MAX; // Allow overflow as we want to know the required height.
 		if (statspec != nullptr) r.top = DrawBadgeNameList(r, statspec->badges, GrfSpecFeature::Stations);
 		if (underground) {
+			r.top = DrawStringMultiLine(r, STR_STATION_BUILD_UNDERGROUND_PASSENGERS_ONLY) + WidgetDimensions::scaled.vsep_normal;
 			r.top = DrawStringMultiLine(r, STR_STATION_BUILD_NEEDS_SUBWAY_ENTRANCE);
 		} else {
 			r.top = DrawStationCoverageAreaText(r, SCT_ALL, rad, false) + WidgetDimensions::scaled.vsep_normal;
@@ -1992,8 +1993,8 @@ struct BuildSubwayEntranceWindow : public PickerWindowBase {
 		Rect r = this->GetWidget<NWidgetBase>(WID_BSE_INFO)->GetCurrentRect();
 		const int bottom = r.bottom;
 		r.bottom = INT_MAX;
-		r.top = DrawStationCoverageAreaText(r, SCT_ALL, rad, false) + WidgetDimensions::scaled.vsep_normal;
-		r.top = DrawStationCoverageAreaText(r, SCT_ALL, rad, true) + WidgetDimensions::scaled.vsep_normal;
+		r.top = DrawStationCoverageAreaText(r, SCT_PASSENGERS_ONLY, rad, false) + WidgetDimensions::scaled.vsep_normal;
+		r.top = DrawStationCoverageAreaText(r, SCT_PASSENGERS_ONLY, rad, true) + WidgetDimensions::scaled.vsep_normal;
 		r.top = DrawStringMultiLine(r, this->station == StationID::Invalid() ? GetString(STR_BUILD_SUBWAY_ENTRANCE_NO_STATION) : GetString(STR_BUILD_SUBWAY_ENTRANCE_STATION, this->station));
 		if (r.top > bottom) ResizeWindow(this, 0, r.top - bottom, false);
 	}

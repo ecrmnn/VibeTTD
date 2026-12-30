@@ -442,6 +442,16 @@ bool Station::CatchmentCoversTown(TownID t) const
 }
 
 /**
+ * Check whether this station serves nothing, because its underground platforms have no entrance.
+ * @return \c true iff there are underground platforms, but no entrance and no other part of the station on the surface.
+ */
+bool Station::IsMissingSubwayEntrance() const
+{
+	return !this->underground_station.IsEmpty() && this->subway_entrances.IsEmpty() && this->train_station.IsEmpty() &&
+			!this->facilities.Any({StationFacility::TruckStop, StationFacility::BusStop, StationFacility::Airport, StationFacility::Dock});
+}
+
+/**
  * Recompute tiles covered in our catchment area.
  * This will additionally recompute nearby towns and industries.
  * @param no_clear_nearby_lists If Station::RemoveFromAllNearbyLists does not need to be called.

@@ -783,6 +783,7 @@ void Station::AfterStationTileSetChange(bool adding, StationType type)
 {
 	this->UpdateVirtCoord();
 	DirtyCompanyInfrastructureWindows(this->owner);
+	SetWindowWidgetDirty(WindowClass::StationView, this->index, WID_SV_ACCEPT_RATING_LIST); // For the warning about a missing subway entrance.
 
 	if (adding) {
 		this->RecomputeCatchment();

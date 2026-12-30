@@ -1935,6 +1935,18 @@ struct StationViewWindow : public Window {
 	}
 
 	/**
+	 * Draw a warning when nobody can reach the underground platforms of a station.
+	 * @param st The station.
+	 * @param r Rectangle to draw the warning in.
+	 * @return The top of the space that remains below the warning.
+	 */
+	static int DrawMissingEntranceWarning(const Station *st, const Rect &r)
+	{
+		if (!st->IsMissingSubwayEntrance()) return r.top;
+		return DrawStringMultiLine(r.left, r.right, r.top, INT32_MAX, STR_STATION_VIEW_NO_SUBWAY_ENTRANCE);
+	}
+
+	/**
 	 * Draw accepted cargo in the #WID_SV_ACCEPT_RATING_LIST widget.
 	 * @param r Rectangle of the widget.
 	 * @return Number of lines needed for drawing the accepted cargo.
@@ -1944,6 +1956,7 @@ struct StationViewWindow : public Window {
 		const Station *st = Station::Get(this->window_number);
 		Rect tr = r.Shrink(WidgetDimensions::scaled.framerect);
 
+		tr.top = DrawMissingEntranceWarning(st, tr);
 		int bottom = DrawStringMultiLine(tr.left, tr.right, tr.top, INT32_MAX, GetString(STR_STATION_VIEW_ACCEPTS_CARGO, GetAcceptanceMask(st)));
 		return CeilDiv(bottom - r.top - WidgetDimensions::scaled.framerect.top, GetCharacterHeight(FontSize::Normal));
 	}
@@ -1958,6 +1971,8 @@ struct StationViewWindow : public Window {
 		const Station *st = Station::Get(this->window_number);
 		bool rtl = _current_text_dir == TD_RTL;
 		Rect tr = r.Shrink(WidgetDimensions::scaled.framerect);
+
+		tr.top = DrawMissingEntranceWarning(st, tr);
 
 		if (st->town->exclusive_counter > 0) {
 			tr.top = DrawStringMultiLine(tr, GetString(st->town->exclusivity == st->owner ? STR_STATION_VIEW_EXCLUSIVE_RIGHTS_SELF : STR_STATION_VIEW_EXCLUSIVE_RIGHTS_COMPANY, st->town->exclusivity));

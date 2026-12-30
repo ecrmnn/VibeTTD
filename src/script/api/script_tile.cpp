@@ -30,7 +30,7 @@
 
 	switch (::GetTileType(tile)) {
 		default: return false;
-		case TileType::Clear: return true;
+		case TileType::Clear: return !::IsTileBelowWater(tile);
 		case TileType::Trees: return true;
 		case TileType::Water: return IsCoast(tile);
 		case TileType::Road:

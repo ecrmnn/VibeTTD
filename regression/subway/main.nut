@@ -47,7 +47,7 @@ function SubwayTest::TestMap()
 	print("  Borders: " + Name(U(0, 20)) + " / " + Name(U(20, 0)) + " / " + Name(AIMap.GetTileIndex(10, AIMap.GetMapSizeY() + 5)));
 	print("  Distances: " + AIMap.DistanceManhattan(surface, underground) + " " + AIMap.DistanceManhattan(S(13, 24), underground) + " " + AIMap.DistanceSquare(S(13, 24), underground) + " " + AIMap.DistanceFromEdge(underground));
 	print("  Slope and height: " + AITile.GetSlope(underground) + " " + AITile.GetMinHeight(underground) + " " + AITile.GetMaxHeight(underground));
-	print("  Buildable: " + AITile.IsBuildable(underground) + " " + AITile.IsBuildableRectangle(underground, 5, 5));
+	print("  Buildable below land: " + AITile.IsBuildable(U(20, 20)) + " " + AITile.IsBuildableRectangle(U(20, 20), 5, 5) + ", below the sea: " + AITile.IsBuildable(underground) + " " + AITile.IsBuildableRectangle(underground, 5, 5));
 	print("  Closest town: " + AITown.GetName(AITile.GetClosestTown(U(CITY_X, CITY_Y))));
 	print("  Same coverage as above: " + (AITile.GetCargoAcceptance(U(CITY_X, CITY_Y), 0, 1, 1, 3) == AITile.GetCargoAcceptance(S(CITY_X, CITY_Y), 0, 1, 1, 3)));
 }
@@ -89,6 +89,23 @@ function SubwayTest::TestEntrancesOnHill()
 	Report("Next to a road going up", AIRail.BuildSubwayEntrance(S(96, 107), S(97, 107), station));
 	Report("At the top of the hill", AIRail.BuildSubwayEntrance(S(96, 108), S(97, 108), station));
 	Report("Above a road", AIRail.BuildSubwayEntrance(S(98, 108), S(99, 108), station));
+
+	/* The road cannot be removed while an entrance needs it. */
+	Report("Demolish the road at the top", AITile.DemolishTile(S(97, 108)));
+	Report("Remove the whole road", AIRoad.RemoveRoad(S(97, 106), S(97, 110)));
+	print("  What remains: " + AIRoad.IsRoadTile(S(97, 106)) + " " + AIRoad.IsRoadTile(S(97, 107)) + " " + AIRoad.IsRoadTile(S(97, 108)) + " " + AIRoad.IsRoadTile(S(97, 109)) + " " + AIRoad.IsRoadTile(S(97, 110)));
+	Report("Bus stop at the top", AIRoad.BuildDriveThroughRoadStation(S(97, 108), S(97, 107), AIRoad.ROADVEHTYPE_BUS, AIStation.STATION_NEW));
+	Report("Demolish the bus stop with the road", AITile.DemolishTile(S(97, 108)));
+	Report("Remove the bus stop only", AIRoad.RemoveRoadStation(S(97, 108)));
+	print("  The road is still there: " + AIRoad.IsRoadTile(S(97, 108)));
+	Report("Demolish the entrance", AITile.DemolishTile(S(96, 108)));
+	Report("Demolish the road at the top", AITile.DemolishTile(S(97, 108)));
+
+	Report("Entrance at the other road", AIRail.BuildSubwayEntrance(S(100, 108), S(99, 108), station));
+	Report("Level crossing in front of it", AIRail.BuildRailTrack(S(99, 108), AIRail.RAILTRACK_NE_SW));
+	Report("Demolish the crossing", AITile.DemolishTile(S(99, 108)));
+	Report("Remove the rails", AIRail.RemoveRailTrack(S(99, 108), AIRail.RAILTRACK_NE_SW));
+	print("  The road is still there: " + AIRoad.IsRoadTile(S(99, 108)));
 }
 
 /** Everything except rail construction must be refused underground. */
@@ -110,6 +127,10 @@ function SubwayTest::TestRefused()
 	Report("Sign", AISign.IsValidSign(AISign.BuildSign(U(20, 20), "Mind the gap")));
 	Report("Demolishing rock", AITile.DemolishTile(U(20, 20)));
 	Report("Ramp from below", AITunnel.BuildSubwayRamp(U(20, 20)));
+	print("  There is a lake: " + AITile.IsWaterTile(S(32, 57)) + ", buildable below it: " + AITile.IsBuildable(U(32, 57)));
+	Report("Track below water", AIRail.BuildRailTrack(U(32, 57), AIRail.RAILTRACK_NE_SW));
+	Report("Station below water", AIRail.BuildRailStation(U(30, 57), AIRail.RAILTRACK_NE_SW, 1, 4, AIStation.STATION_NEW));
+	Report("Depot below water", AIRail.BuildRailDepot(U(32, 57), U(33, 57)));
 	Report("Ramp on flat land", AITunnel.BuildSubwayRamp(S(70, 80)));
 	Report("Rail to the other layer", AIRail.BuildRail(S(20, 20), S(21, 20), U(25, 20)));
 	Report("Rail over the border", AIRail.BuildRail(U(20, 124), U(20, 125), S(20, 1)));
@@ -135,7 +156,7 @@ function SubwayTest::BuildLine()
 	Report("City junctions", AIRail.BuildRail(U(58, 73), U(59, 73), U(59, 72)) && AIRail.BuildRail(U(59, 73), U(59, 72), U(60, 72)) &&
 			AIRail.BuildRail(U(53, 73), U(52, 73), U(52, 72)) && AIRail.BuildRail(U(52, 73), U(52, 72), U(51, 72)));
 
-	/* West to Sardingham, below the lake, with a curve and a depot. */
+	/* West to Sardingham, past the lake, with a curve and a depot. */
 	Report("Line west", AIRail.BuildRail(U(53, 72), U(52, 72), U(22, 72)));
 	Report("Curve", AIRail.BuildRail(U(23, 72), U(22, 72), U(22, 71)));
 	Report("Line north", AIRail.BuildRail(U(22, 72), U(22, 71), U(22, 50)));

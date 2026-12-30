@@ -359,6 +359,16 @@ inline bool HasTileWaterGround(Tile t)
 }
 
 /**
+ * Check whether a tile is underground with water above it. Nothing can be built there.
+ * @param tile The tile to query.
+ * @return \c true iff the tile is underground, and the tile above it has water on it that is not just a coast.
+ */
+inline bool IsTileBelowWater(TileIndex tile)
+{
+	return IsUndergroundTile(tile) && HasTileWaterGround(SurfaceTile(tile));
+}
+
+/**
  * Set the docking tile state of a tile. This is used by pathfinders to reach their destination.
  * As well as water tiles, half-rail tiles, buoys and aqueduct ends can also be docking tiles.
  * @param t the tile

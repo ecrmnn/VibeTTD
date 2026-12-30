@@ -45,6 +45,7 @@ static CommandCost ClearTile_Clear(TileIndex tile, DoCommandFlags flags)
 	if (IsUndergroundTile(tile)) {
 		/* This is solid rock. Making room in it is only possible, and paid for, by building something. */
 		if (!flags.Test(DoCommandFlag::Auto)) return CommandCost(STR_ERROR_ALREADY_SOLID_ROCK);
+		if (IsTileBelowWater(tile)) return CommandCost(STR_ERROR_CAN_T_BUILD_BELOW_WATER);
 		price.AddCost(_price[Price::BuildTunnel]);
 		return price;
 	}

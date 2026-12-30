@@ -8,7 +8,7 @@
   Borders: invalid / invalid / invalid
   Distances: 0 7 25 10
   Slope and height: 0 0 0
-  Buildable: true true
+  Buildable below land: true true, below the sea: false false
   Closest town: Ketford
   Same coverage as above: true
 
@@ -26,6 +26,10 @@
   Sign: failed, ERR_SITE_UNSUITABLE
   Demolishing rock: failed, ERR_UNKNOWN
   Ramp from below: failed, ERR_PRECONDITION_FAILED
+  There is a lake: true, buildable below it: false
+  Track below water: failed, ERR_SITE_UNSUITABLE
+  Station below water: failed, ERR_SITE_UNSUITABLE
+  Depot below water: failed, ERR_SITE_UNSUITABLE
   Ramp on flat land: failed, ERR_TUNNEL_START_SITE_UNSUITABLE
   Rail to the other layer: failed, ERR_PRECONDITION_FAILED
   Rail over the border: failed, ERR_PRECONDITION_FAILED
@@ -174,5 +178,19 @@
   Next to a road going up: ok
   At the top of the hill: ok
   Above a road: failed, ERR_SUBWAY_ENTRANCE_MUST_FACE_ROAD
+  Demolish the road at the top: failed, ERR_AREA_NOT_CLEAR
+  Remove the whole road: ok
+  What remains: true true true false false
+  Bus stop at the top: ok
+  Demolish the bus stop with the road: failed, ERR_AREA_NOT_CLEAR
+  Remove the bus stop only: ok
+  The road is still there: true
+  Demolish the entrance: ok
+  Demolish the road at the top: ok
+  Entrance at the other road: ok
+  Level crossing in front of it: ok
+  Demolish the crossing: failed, ERR_AREA_NOT_CLEAR
+  Remove the rails: ok
+  The road is still there: true
 END
 ERROR: The script died unexpectedly.

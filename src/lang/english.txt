@@ -5441,6 +5441,7 @@ STR_ERROR_GENERIC_OBJECT_IN_THE_WAY                             :{STRING} in the
 STR_ERROR_NOT_ALLOWED_WHILE_PAUSED                              :not allowed while paused
 STR_ERROR_CAN_T_DO_UNDERGROUND                                  :not possible underground
 STR_ERROR_ALREADY_SOLID_ROCK                                    :there is nothing but solid rock
+STR_ERROR_CAN_T_BUILD_BELOW_WATER                               :not possible under water
 
 # Local authority errors
 STR_ERROR_LOCAL_AUTHORITY_REFUSES_TO_ALLOW_THIS                 :{TOWN} local authority refuses to allow this

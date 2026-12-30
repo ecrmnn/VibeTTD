@@ -431,6 +431,42 @@ function SubwayTest::PrintAccepted(station)
 	print("    Accepts:" + accepted);
 }
 
+/** Build a train for one cargo, wait until it stops at a station, and return where that is. Afterwards the train is sold. */
+function SubwayTest::FirstStop(depot, wagon_type, station)
+{
+	local train = AIVehicle.BuildVehicle(depot, this.engines[0]);
+	local wagon = AIVehicle.BuildVehicle(depot, wagon_type);
+	if (!AIVehicle.IsValidVehicle(train) || !AIVehicle.IsValidVehicle(wagon)) return "nowhere, not built";
+	AIVehicle.MoveWagon(wagon, 0, train, 0);
+	AIOrder.AppendOrder(train, station, AIOrder.OF_NONE);
+	AIVehicle.StartStopVehicle(train);
+	for (local i = 0; i < 1500 && AIVehicle.GetState(train) != AIVehicle.VS_AT_STATION; i++) this.Sleep(1);
+	local stop = AIVehicle.GetState(train) == AIVehicle.VS_AT_STATION ? (AIMap.IsUndergroundTile(AIVehicle.GetLocation(train)) ? "underground" : "on the surface") : "nowhere";
+	AIVehicle.SendVehicleToDepot(train);
+	for (local i = 0; i < 1500 && !AIVehicle.IsStoppedInDepot(train); i++) this.Sleep(1);
+	return stop + (AIVehicle.SellVehicle(train) ? "" : ", not sold");
+}
+
+/** Stations with platforms on both levels handle other cargo than passengers only on the surface, so freight trains should go there. */
+function SubwayTest::TestFreight()
+{
+	print("");
+	print("--Freight at stations with both levels--");
+
+	/* The train needs the rail type that was there before the conversion. */
+	Report("Convert the line back", AIRail.ConvertRailType(U(70, 72), U(74, 72), AIRail.GetCurrentRailType()));
+	Report("Ramp", AITunnel.BuildSubwayRamp(S(75, 72)));
+
+	/* The platform underground is closer to the depot than the one on the surface. */
+	Report("Line to an underground platform", AIRail.BuildRail(U(71, 72), U(72, 72), U(72, 71)) && AIRail.BuildRail(U(72, 72), U(72, 71), U(73, 71)) && AIRail.BuildRail(U(72, 71), U(73, 71), U(75, 71)));
+	Report("Underground platform", AIRail.BuildRailStation(U(75, 71), AIRail.RAILTRACK_NE_SW, 1, 4, AIStation.GetStationID(S(79, 72))));
+	Report("Depot underground", AIRail.BuildRailDepot(U(70, 73), U(70, 72)) && AIRail.BuildRail(U(70, 73), U(70, 72), U(71, 72)));
+	print("  Passenger train stops " + this.FirstStop(U(70, 73), this.engines[1], S(79, 72)));
+	print("  Mail train stops " + this.FirstStop(U(70, 73), this.engines[2], S(79, 72)));
+	Report("Disconnect the surface platform", AITile.DemolishTile(S(78, 72)));
+	print("  Mail train stops " + this.FirstStop(U(70, 73), this.engines[2], S(79, 72)));
+}
+
 function SubwayTest::Start()
 {
 	AICompany.SetLoanAmount(AICompany.GetMaxLoanAmount());
@@ -501,5 +537,6 @@ function SubwayTest::Start()
 	this.TestTunnels();
 	this.TestWaterAbove();
 	this.TestEntrancesOnHill();
+	this.TestFreight();
 	print("END");
 }

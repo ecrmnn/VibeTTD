@@ -211,5 +211,16 @@
   Demolish the crossing: failed, ERR_AREA_NOT_CLEAR
   Remove the rails: ok
   The road is still there: true
+
+--Freight at stations with both levels--
+  Convert the line back: ok
+  Ramp: ok
+  Line to an underground platform: ok
+  Underground platform: ok
+  Depot underground: ok
+  Passenger train stops underground
+  Mail train stops on the surface
+  Disconnect the surface platform: ok
+  Mail train stops underground
 END
 ERROR: The script died unexpectedly.

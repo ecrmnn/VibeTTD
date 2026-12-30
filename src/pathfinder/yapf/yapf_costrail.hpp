@@ -56,6 +56,7 @@ public:
 
 protected:
 	static constexpr int MAX_SEGMENT_COST = 10000;
+	static constexpr int UNDERGROUND_PLATFORM_PENALTY = 100 * YAPF_TILE_LENGTH; ///< Penalty for an underground platform when a train can only be served on the surface.
 
 	CYapfCostRailT()
 	{
@@ -285,6 +286,30 @@ public:
 		return cost;
 	}
 
+	/**
+	 * Get the penalty for ending at an underground platform with a train that can only be loaded and unloaded on the surface.
+	 * It only applies when the destination has platforms on both levels, and is high enough to wait for an occupied
+	 * platform on the surface. The train still goes underground when it cannot reach the surface platforms.
+	 * @param tile The tile of the platform.
+	 * @return The penalty, or 0 when the platform is suitable.
+	 */
+	inline int UndergroundPlatformPenalty(TileIndex tile)
+	{
+		if (!IsUndergroundTile(tile)) return 0;
+
+		const Train *v = Yapf().GetVehicle();
+		if (!v->current_order.IsType(OT_GOTO_STATION) || GetStationIndex(tile) != v->current_order.GetDestination()) return 0;
+		if (BaseStation::GetByTile(tile)->train_station.IsEmpty()) return 0;
+
+		bool has_freight = false;
+		for (const Train *u = v->First(); u != nullptr; u = u->Next()) {
+			if (u->cargo_cap == 0) continue;
+			if (IsCargoInClass(u->cargo_type, CargoClass::Passengers)) return 0;
+			has_freight = true;
+		}
+		return has_freight ? UNDERGROUND_PLATFORM_PENALTY : 0;
+	}
+
 public:
 	inline void SetMaxCost(int max_cost)
 	{
@@ -325,6 +350,7 @@ public:
 		 *  3. Extra cost (applies to the last node only)
 		 *    - last red signal penalty
 		 *    - penalty for too long or too short platform on the destination station
+		 *    - penalty for an underground platform on the destination station, when the train has no passengers
 		 */
 		int transition_cost = 0;
 		int extra_cost = 0;
@@ -625,6 +651,8 @@ no_entry_cost: // jump here at the beginning if the node has no parent (it is th
 				extra_cost -= Yapf().PfGetSettings().rail_station_penalty * platform_length;
 				/* Add penalty for the inappropriate platform length. */
 				extra_cost += PlatformLengthPenalty(platform_length);
+				/* Add penalty for a platform where the cargo of the train is not handled. This depends on the train, so it cannot be part of the cached segment cost. */
+				extra_cost += UndergroundPlatformPenalty(n.GetLastTile());
 			}
 		}
 

@@ -447,9 +447,16 @@ Point TranslateXYToTileCoord(const Viewport &vp, int x, int y, bool clamp_to_map
 		return pt;
 	}
 
-	return InverseRemapCoords2(
-			ScaleByZoom(x - vp.left, vp.zoom) + vp.virtual_left,
-			ScaleByZoom(y - vp.top, vp.zoom) + vp.virtual_top, clamp_to_map, nullptr, vp.underground);
+	x = ScaleByZoom(x - vp.left, vp.zoom) + vp.virtual_left;
+	y = ScaleByZoom(y - vp.top, vp.zoom) + vp.virtual_top;
+
+	if (vp.underground) {
+		/* Solid earth is drawn higher than the rest, and hides a part of what is behind it. */
+		Point pt = InverseRemapCoords2(x, y + SOLID_EARTH_HEIGHT * ZOOM_BASE, clamp_to_map, nullptr, true);
+		if (IsInsideMM(pt.x, 0, Map::SizeX() * TILE_SIZE) && IsInsideMM(pt.y, UndergroundVirtOffset(), 2 * UndergroundVirtOffset()) && IsSolidEarth(TileVirtXY(pt.x, pt.y))) return pt;
+	}
+
+	return InverseRemapCoords2(x, y, clamp_to_map, nullptr, vp.underground);
 }
 
 /* When used for zooming, check area below current coordinates (x,y)
@@ -1336,7 +1343,7 @@ static void ResetFoundation()
 	_vd.last_foundation_child[FoundationPart::Halftile] = LAST_CHILD_NONE;
 }
 
-static constexpr int EARTH_DARKNESS = 2; ///< How many steps the earth in the underground view is made darker.
+static constexpr int EARTH_DARKNESS = 1; ///< How many steps the earth in the underground view is made darker.
 static constexpr int CITY_DARKNESS = 1; ///< How many steps the city is made darker when it is shown in the underground view.
 static_assert(CITY_DARKNESS <= EARTH_DARKNESS);
 
@@ -1426,9 +1433,10 @@ static void ViewportAddLandscape(LandscapePart part)
 			}
 
 			if (underground) {
-				/* The underground is flat, also outside of the map. */
+				/* The underground has no slopes, also outside of the map. Only solid earth is higher than the rest. */
 				_cur_ti.tileh = SLOPE_FLAT;
-				_cur_ti.z = 0;
+				/* The buildings of the city are all at the same height, also when something is built below them. */
+				_cur_ti.z = part == LandscapePart::City || tile_type == TileType::Clear ? SOLID_EARTH_HEIGHT : 0;
 			} else if (tile_type != TileType::Void) {
 				/* We are inside the map => paint landscape. */
 				std::tie(_cur_ti.tileh, _cur_ti.z) = GetTilePixelSlope(_cur_ti.tile);

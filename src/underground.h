@@ -11,6 +11,20 @@
 #define UNDERGROUND_H
 
 #include "tile_cmd.h"
+#include "tile_map.h"
+
+static constexpr int SOLID_EARTH_HEIGHT = TILE_HEIGHT; ///< How much higher solid earth is drawn than everything that is built underground.
+
+/**
+ * Is an underground tile solid earth, i.e. is nothing built there?
+ * @param tile The underground tile.
+ * @return True iff the tile is solid earth.
+ */
+inline bool IsSolidEarth(TileIndex tile)
+{
+	assert(IsUndergroundTile(tile));
+	return IsTileType(tile, TileType::Clear);
+}
 
 void DrawUndergroundEarth(const TileInfo *ti);
 

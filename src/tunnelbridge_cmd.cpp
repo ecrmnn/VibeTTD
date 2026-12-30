@@ -1390,12 +1390,12 @@ static void DrawTile_TunnelBridge(TileInfo *ti)
 		if (HasTunnelBridgeSnowOrDesert(ti->tile)) image += railtype_overlay != 0 ? 8 : 32;
 
 		image += to_underlying(tunnelbridge_direction) * 2;
-		PaletteID pal = PAL_NONE;
-		if (IsUndergroundTile(ti->tile)) {
-			/* There is no grass underground. */
-			pal = PALETTE_NEWSPAPER;
-		}
+		/* Underground there is no grass and little light, so a ramp is made of dark stone. */
+		bool underground = IsUndergroundTile(ti->tile);
+		PaletteID pal = underground ? PALETTE_NEWSPAPER : PAL_NONE;
+		int darkness = underground ? 2 : 0;
 		DrawGroundSprite(image, pal);
+		for (int i = 0; i < darkness; i++) DrawGroundSprite(image | (1U << PALETTE_MODIFIER_TRANSPARENT), PALETTE_TO_TRANSPARENT);
 
 		if (transport_type == TransportType::Road) {
 			RoadType road_rt = GetRoadTypeRoad(ti->tile);
@@ -1477,13 +1477,14 @@ static void DrawTile_TunnelBridge(TileInfo *ti)
 			}
 		}
 
-		if (railtype_overlay != 0 && !catenary) StartSpriteCombine();
+		if ((railtype_overlay != 0 || underground) && !catenary) StartSpriteCombine();
 
 		AddSortableSpriteToDraw(image + 1, pal, *ti, roof_bounds[tunnelbridge_direction], false);
+		for (int i = 0; i < darkness; i++) AddSortableSpriteToDraw(image + 1, PAL_NONE, *ti, roof_bounds[tunnelbridge_direction], true);
 		/* Draw railtype tunnel portal overlay if defined. */
 		if (railtype_overlay != 0) AddSortableSpriteToDraw(railtype_overlay + to_underlying(tunnelbridge_direction), PAL_NONE, *ti, roof_bounds[tunnelbridge_direction], false);
 
-		if (catenary || railtype_overlay != 0) EndSpriteCombine();
+		if (catenary || railtype_overlay != 0 || underground) EndSpriteCombine();
 
 		/* Add helper BB for sprite sorting that separates the tunnel from things beside of it. */
 		AddSortableSpriteToDraw(SPR_EMPTY_BOUNDING_BOX, PAL_NONE, *ti, rear_sep[tunnelbridge_direction]);

@@ -2471,6 +2471,13 @@ static CommandCost RemoveGenericRoadStop(DoCommandFlags flags, const TileArea &r
 				/* If we don't want to preserve our roads then restore only roads of others. */
 				if (remove_road && road_owner[rtt] == _current_company) road_type[rtt] = INVALID_ROADTYPE;
 			}
+			if (HasTileRoadType(cur_tile, RoadTramType::Road) && road_type[RoadTramType::Road] == INVALID_ROADTYPE) {
+				CommandCost ret = CheckRoadNeededBySubwayEntrance(cur_tile);
+				if (ret.Failed()) {
+					last_error = std::move(ret);
+					continue;
+				}
+			}
 			road_bits = AxisToRoadBits(GetDriveThroughStopAxis(cur_tile));
 		}
 
@@ -2959,6 +2966,28 @@ static bool IsSubwayEntranceReachable(TileIndex tile, DiagDirection direction, i
 	const int distance = TILE_SIZE / 2 + 1;
 	const int road_z = GetSlopePixelZ(TileX(tile) * TILE_SIZE + TILE_SIZE / 2 + offset.x * distance, TileY(tile) * TILE_SIZE + TILE_SIZE / 2 + offset.y * distance);
 	return abs(road_z - z * static_cast<int>(TILE_HEIGHT)) < static_cast<int>(TILE_HEIGHT) * 3 / 4;
+}
+
+/**
+ * Check whether the road on a tile can be removed without making a subway entrance unreachable.
+ * @param tile The tile with the road.
+ * @return An error when there is a subway entrance that people reach from this road. Flooding is always possible.
+ */
+CommandCost CheckRoadNeededBySubwayEntrance(TileIndex tile)
+{
+	if (_current_company == OWNER_WATER) return CommandCost();
+
+	for (DiagDirection direction : EnumRange(DiagDirection::End)) {
+		const TileIndexDiffC offset = TileIndexDiffCByDiagDir(direction);
+		const TileIndex entrance = TileAddWrap(tile, offset.x, offset.y);
+		if (entrance == INVALID_TILE || !IsSubwayEntranceTile(entrance)) continue;
+
+		const DiagDirection front = GetSubwayEntranceDirection(entrance);
+		if (front != ReverseDiagDir(direction)) continue;
+		if (IsSubwayEntranceReachable(entrance, front, GetTileMaxZ(entrance))) return CommandCost(STR_ERROR_MUST_DEMOLISH_SUBWAY_ENTRANCE_FIRST);
+	}
+
+	return CommandCost();
 }
 
 /**
@@ -5438,6 +5467,9 @@ static CommandCost CanRemoveRoadWithStop(TileIndex tile, DoCommandFlags flags)
 			ret = CheckOwnership(road_owner);
 			if (ret.Failed()) return ret;
 		}
+
+		ret = CheckRoadNeededBySubwayEntrance(tile);
+		if (ret.Failed()) return ret;
 	}
 
 	return CommandCost();

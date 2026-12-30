@@ -53,6 +53,7 @@ void ClearDockingTilesCheckingNeighbours(TileIndex tile);
 void UpdateAirportsNoise();
 
 Station *GetClosestSubwayStation(TileIndex tile, Owner owner);
+CommandCost CheckRoadNeededBySubwayEntrance(TileIndex tile);
 
 bool SplitGroundSpriteForOverlay(const TileInfo *ti, SpriteID *ground, RailTrackOffset *overlay_offset);
 

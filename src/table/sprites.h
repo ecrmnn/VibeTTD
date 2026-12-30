@@ -377,8 +377,26 @@ static const SpriteID SPR_BRIDGE_DECKS_MGLV = SPR_BRIDGE_DECKS_BASE + 12;
 static const SpriteID SPR_BRIDGE_DECKS_ROAD = SPR_BRIDGE_DECKS_BASE + 18;
 /** @} */
 
+/** @{
+ * Sprites that VibeTTD adds. They are made by media/baseset/vibettd/generate.py, and are the same for all base graphics. */
+static constexpr SpriteID SPR_VIBETTD_BASE = SPR_BRIDGE_DECKS_BASE + BRIDGE_DECKS_SPRITE_COUNT;
+static constexpr SpriteID SPR_SUBWAY_ENTRANCE_NE_GROUND = SPR_VIBETTD_BASE + 0; ///< Pavement and escalators of an entrance with its front at the north-east.
+static constexpr SpriteID SPR_SUBWAY_ENTRANCE_SE_GROUND = SPR_VIBETTD_BASE + 1; ///< Pavement and escalators of an entrance with its front at the south-east.
+static constexpr SpriteID SPR_SUBWAY_ENTRANCE_SW_GROUND = SPR_VIBETTD_BASE + 2; ///< Pavement and escalators of an entrance with its front at the south-west.
+static constexpr SpriteID SPR_SUBWAY_ENTRANCE_NW_GROUND = SPR_VIBETTD_BASE + 3; ///< Pavement and escalators of an entrance with its front at the north-west.
+static constexpr SpriteID SPR_SUBWAY_ENTRANCE_NE_BUILD = SPR_VIBETTD_BASE + 4; ///< Building of an entrance with its front at the north-east.
+static constexpr SpriteID SPR_SUBWAY_ENTRANCE_SE_BUILD = SPR_VIBETTD_BASE + 5; ///< Building of an entrance with its front at the south-east.
+static constexpr SpriteID SPR_SUBWAY_ENTRANCE_SW_BUILD = SPR_VIBETTD_BASE + 6; ///< Building of an entrance with its front at the south-west.
+static constexpr SpriteID SPR_SUBWAY_ENTRANCE_NW_BUILD = SPR_VIBETTD_BASE + 7; ///< Building of an entrance with its front at the north-west.
+static constexpr SpriteID SPR_IMG_SUBWAY_ENTRANCE = SPR_VIBETTD_BASE + 8; ///< Button to build an entrance.
+static constexpr SpriteID SPR_CURSOR_SUBWAY_ENTRANCE = SPR_VIBETTD_BASE + 9; ///< Cursor to build an entrance.
+static constexpr SpriteID SPR_SUBWAY_SYMBOL = SPR_VIBETTD_BASE + 10; ///< Symbol in text for underground platforms.
+static constexpr SpriteID SPR_SUBWAY_SYMBOL_SMALL = SPR_VIBETTD_BASE + 11; ///< Symbol in small text for underground platforms.
+static constexpr uint16_t VIBETTD_SPRITE_COUNT = 12; ///< Number of sprites that VibeTTD adds.
+/** @} */
+
 /** From where can we start putting NewGRFs. */
-static const SpriteID SPR_NEWGRFS_BASE = SPR_BRIDGE_DECKS_BASE + BRIDGE_DECKS_SPRITE_COUNT;
+static const SpriteID SPR_NEWGRFS_BASE = SPR_VIBETTD_BASE + VIBETTD_SPRITE_COUNT;
 
 /** Manager face sprites.
  * @{ */

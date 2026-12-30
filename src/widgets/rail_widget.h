@@ -27,6 +27,7 @@ enum RailToolbarWidgets : WidgetID {
 	WID_RAT_BUILD_BRIDGE,   ///< Build a bridge.
 	WID_RAT_BUILD_TUNNEL,   ///< Build a tunnel.
 	WID_RAT_BUILD_SUBWAY_RAMP, ///< Build a ramp to the underground.
+	WID_RAT_BUILD_SUBWAY_ENTRANCE, ///< Build an entrance to an underground station.
 	WID_RAT_REMOVE,         ///< Bulldozer to remove rail.
 	WID_RAT_CONVERT_RAIL,   ///< Convert other rail to this type.
 	WID_RAT_UNDERGROUND_VIEW, ///< Switch the main view between the surface and the underground.
@@ -85,6 +86,18 @@ enum BuildSignalWidgets : WidgetID {
 	WID_BS_DRAG_SIGNALS_DENSITY_INCREASE, ///< Increase the signal density.
 	WID_BS_BLOCK_SEL,           ///< Container for the block signal group, which can be hidden.
 	WID_BS_BLOCK_SPACER_SEL,    ///< Container for the spacer between block and path signal groups, which can be hidden.
+};
+
+/** Widgets of the #BuildSubwayEntranceWindow class. */
+enum BuildSubwayEntranceWidgets : WidgetID {
+	/* Name starts with BSE, for Build Subway Entrance. */
+	WID_BSE_DIRECTION_NE, ///< Build an entrance with its front at the north-east.
+	WID_BSE_DIRECTION_SE, ///< Build an entrance with its front at the south-east.
+	WID_BSE_DIRECTION_SW, ///< Build an entrance with its front at the south-west.
+	WID_BSE_DIRECTION_NW, ///< Build an entrance with its front at the north-west.
+	WID_BSE_HIGHLIGHT_OFF, ///< Turn off the highlight of the coverage area.
+	WID_BSE_HIGHLIGHT_ON, ///< Turn on the highlight of the coverage area.
+	WID_BSE_INFO, ///< The station, and the cargo it accepts and is supplied with.
 };
 
 /** Widgets of the #BuildRailDepotWindow class. */

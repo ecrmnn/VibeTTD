@@ -573,6 +573,39 @@ inline TrackBits GetStationReservationTrackBits(Tile t)
 }
 
 /**
+ * Is this station tile an entrance to underground platforms?
+ * @param t The tile to query.
+ * @pre IsTileType(t, TileType::Station)
+ * @return \c true iff the tile is a subway entrance.
+ */
+inline bool IsSubwayEntrance(Tile t)
+{
+	return GetStationType(t) == StationType::SubwayEntrance;
+}
+
+/**
+ * Is this tile a station tile and an entrance to underground platforms?
+ * @param t The tile to query.
+ * @return \c true iff the tile is a subway entrance.
+ */
+inline bool IsSubwayEntranceTile(Tile t)
+{
+	return IsTileType(t, TileType::Station) && IsSubwayEntrance(t);
+}
+
+/**
+ * Get the direction of the front of a subway entrance.
+ * @param t The tile to query.
+ * @pre IsSubwayEntranceTile(t)
+ * @return The side of the tile where people walk in.
+ */
+inline DiagDirection GetSubwayEntranceDirection(Tile t)
+{
+	assert(IsSubwayEntranceTile(t));
+	return static_cast<DiagDirection>(GetStationGfx(t));
+}
+
+/**
  * Get the direction of a dock.
  * @param t Tile to query
  * @pre IsDock(t)
@@ -816,6 +849,18 @@ inline void MakeBuoy(Tile t, StationID sid, WaterClass wc)
 	 * water tile. In this way, we can reset the owner of the water to its
 	 * original state when the buoy gets removed. */
 	MakeStation(t, GetTileOwner(t), sid, StationType::Buoy, 0, wc);
+}
+
+/**
+ * Make the given tile an entrance to underground platforms.
+ * @param t The tile to change.
+ * @param o The owner of the entrance.
+ * @param sid The station to which this tile belongs.
+ * @param d The side of the tile where people walk in.
+ */
+inline void MakeSubwayEntrance(Tile t, Owner o, StationID sid, DiagDirection d)
+{
+	MakeStation(t, o, sid, StationType::SubwayEntrance, to_underlying(d));
 }
 
 /**

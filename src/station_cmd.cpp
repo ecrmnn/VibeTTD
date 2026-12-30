@@ -28,6 +28,7 @@
 #include "newgrf_debug.h"
 #include "newgrf_station.h"
 #include "newgrf_canal.h" /* For the buoy */
+#include "pathfinder/pathfinder_func.h"
 #include "pathfinder/yapf/yapf_cache.h"
 #include "road_internal.h" /* For drawing catenary/checking road removal */
 #include "autoslope.h"
@@ -446,6 +447,7 @@ TileArea Station::GetTileArea(StationType type) const
 		case StationType::Bus: return this->bus_station;
 		case StationType::Dock:
 		case StationType::Oilrig: return this->docking_station;
+		case StationType::SubwayEntrance: return this->subway_entrances;
 		default: NOT_REACHED();
 	}
 }
@@ -462,7 +464,7 @@ void Station::UpdateVirtCoord()
 
 	if (this->sign.kdtree_valid) _viewport_sign_kdtree.Remove(ViewportSignKdtreeItem::MakeStation(this->index));
 
-	this->sign.UpdatePosition(pt.x, pt.y, GetString(STR_VIEWPORT_STATION, this->index, this->facilities), GetString(STR_STATION_NAME, this->index, this->facilities));
+	this->sign.UpdatePosition(pt.x, pt.y, GetString(STR_VIEWPORT_STATION, this->index, this->GetFacilitiesForName()), GetString(STR_STATION_NAME, this->index, this->GetFacilitiesForName()));
 
 	_viewport_sign_kdtree.Insert(ViewportSignKdtreeItem::MakeStation(this->index));
 
@@ -471,7 +473,7 @@ void Station::UpdateVirtCoord()
 	if (this->underground_station.tile != INVALID_TILE) {
 		/* Show another sign above the middle of the underground platforms, as they do not have to be close to the sign on the surface. */
 		pt = RemapTileCoords(this->underground_station.GetCentreTile());
-		this->underground_sign.UpdatePosition(pt.x, pt.y - 32 * ZOOM_BASE, GetString(STR_VIEWPORT_STATION, this->index, this->facilities), GetString(STR_STATION_NAME, this->index, this->facilities));
+		this->underground_sign.UpdatePosition(pt.x, pt.y - 32 * ZOOM_BASE, GetString(STR_VIEWPORT_STATION, this->index, this->GetFacilitiesForName()), GetString(STR_STATION_NAME, this->index, this->GetFacilitiesForName()));
 
 		_viewport_sign_kdtree.Insert(ViewportSignKdtreeItem::MakeUndergroundStation(this->index));
 	} else if (this->underground_sign.kdtree_valid) {
@@ -803,6 +805,8 @@ void Station::AfterStationTileSetChange(bool adding, StationType type)
 		case StationType::Dock:
 			SetWindowWidgetDirty(WindowClass::StationView, this->index, WID_SV_SHIPS);
 			break;
+		case StationType::SubwayEntrance:
+			break;
 		default: NOT_REACHED();
 	}
 
@@ -917,6 +921,7 @@ static StringID GetBridgeTooLowMessageForStationType(StationType type)
 		STR_ERROR_BRIDGE_TOO_LOW_FOR_BUOY, // Buoy
 		STR_ERROR_BRIDGE_TOO_LOW_FOR_RAIL_WAYPOINT, // RailWaypoint
 		STR_ERROR_BRIDGE_TOO_LOW_FOR_ROAD_WAYPOINT, // RoadWaypoint
+		STR_ERROR_BRIDGE_TOO_LOW_FOR_SUBWAY_ENTRANCE, // SubwayEntrance
 	};
 	return too_low_msgs[type];
 };
@@ -1855,14 +1860,17 @@ CommandCost RemoveFromRailBaseStation(TileArea ta, std::vector<T *> &affected_st
 		MakeRailStationAreaSmaller(st);
 		MakeStationSpreadAreaSmaller(st);
 		UpdateStationSignCoord(st);
+		const bool has_train_station = st->HasTrainStation();
+		if (!has_train_station) st->facilities.Reset(StationFacility::Train);
+
+		/* There are different symbols for platforms on the surface and underground. */
+		st->UpdateVirtCoord();
 
 		/* if we deleted the whole station, delete the train facility. */
-		if (!st->HasTrainStation()) {
-			st->facilities.Reset(StationFacility::Train);
+		if (!has_train_station) {
 			SetWindowClassesDirty(WindowClass::VehicleOrders);
 			SetWindowWidgetDirty(WindowClass::StationView, st->index, WID_SV_TRAINS);
 			MarkCatchmentTilesDirty();
-			st->UpdateVirtCoord();
 			DeleteStationIfEmpty(st);
 		}
 	}
@@ -2910,6 +2918,121 @@ static constexpr DiagDirectionIndexArray<uint8_t> _dock_w_chk{2, 1, 2, 1};
 static constexpr DiagDirectionIndexArray<uint8_t> _dock_h_chk{1, 2, 1, 2};
 
 /**
+ * Find the underground station that a new subway entrance leads to.
+ * @param tile The tile of the entrance, on the surface.
+ * @param owner The owner of the entrance.
+ * @return The station of that owner with the closest underground platforms, or \c nullptr when there is none for which the entrance is within the station spread.
+ */
+Station *GetClosestSubwayStation(TileIndex tile, Owner owner)
+{
+	Station *closest = nullptr;
+	uint closest_distance = UINT_MAX;
+	for (Station *st : Station::Iterate()) {
+		if (st->owner != owner || st->underground_station.IsEmpty()) continue;
+
+		uint distance = DistanceManhattan(CalcClosestTileInArea(st->underground_station, tile), tile);
+		if (distance >= closest_distance || CheckStationSpread(st->spread, TileArea(tile, 1, 1)).Failed()) continue;
+
+		closest = st;
+		closest_distance = distance;
+	}
+	return closest;
+}
+
+/**
+ * Build an entrance on the surface to an underground station.
+ * @param flags Operation to perform.
+ * @param tile The tile to build the entrance on.
+ * @param direction The side of the tile where people walk in.
+ * @param station_to_join The station with underground platforms that the entrance leads to, or StationID::Invalid() for the closest one.
+ * @return The cost of this operation or an error.
+ */
+CommandCost CmdBuildSubwayEntrance(DoCommandFlags flags, TileIndex tile, DiagDirection direction, StationID station_to_join)
+{
+	if (!IsValidDiagDirection(direction)) return CMD_ERROR;
+
+	Station *st;
+	if (station_to_join == StationID::Invalid()) {
+		st = GetClosestSubwayStation(tile, _current_company);
+		if (st == nullptr) return CommandCost(STR_ERROR_NO_UNDERGROUND_STATION_NEARBY);
+	} else {
+		st = Station::GetIfValid(station_to_join);
+		if (st == nullptr) return CMD_ERROR;
+		CommandCost ret = CheckOwnership(st->owner);
+		if (ret.Failed()) return ret;
+		if (st->underground_station.IsEmpty()) return CommandCost(STR_ERROR_NO_UNDERGROUND_STATION_NEARBY);
+		ret = CheckStationSpread(st->spread, TileArea(tile, 1, 1));
+		if (ret.Failed()) return ret;
+	}
+
+	CommandCost ret = CheckIfAuthorityAllowsNewStation(tile, flags);
+	if (ret.Failed()) return ret;
+
+	CommandCost cost(ExpensesType::Construction, _price[Price::BuildStationBus]);
+
+	int allowed_z = -1;
+	ret = CheckBuildableTile(tile, {}, allowed_z, false, false);
+	if (ret.Failed()) return ret;
+	cost.AddCost(ret.GetCost());
+
+	if (IsBridgeAbove(tile)) {
+		ret = IsStationBridgeAboveOk(tile, GetStationBridgeableTileInfo(StationType::SubwayEntrance), StationType::SubwayEntrance, to_underlying(direction), GetBridgeHeight(GetSouthernBridgeEnd(tile)));
+		if (ret.Failed()) return ret;
+	}
+
+	ret = Command<Commands::LandscapeClear>::Do(flags, tile);
+	if (ret.Failed()) return ret;
+	cost.AddCost(ret.GetCost());
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		MakeSubwayEntrance(tile, st->owner, st->index, direction);
+		st->subway_entrances.Add(tile);
+		st->spread.Add(tile);
+
+		Company::Get(st->owner)->infrastructure.station++;
+		DirtyCompanyInfrastructureWindows(st->owner);
+
+		st->AfterStationTileSetChange(true, StationType::SubwayEntrance);
+		MarkTileDirtyByTile(tile);
+	}
+
+	return cost;
+}
+
+/**
+ * Remove an entrance to an underground station.
+ * @param tile The tile of the entrance.
+ * @param flags Operation to perform.
+ * @return The cost of this operation or an error.
+ */
+static CommandCost RemoveSubwayEntrance(TileIndex tile, DoCommandFlags flags)
+{
+	Station *st = Station::GetByTile(tile);
+
+	if (_current_company != OWNER_WATER) {
+		CommandCost ret = CheckOwnership(st->owner);
+		if (ret.Failed()) return ret;
+	}
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		DoClearSquare(tile);
+
+		st->subway_entrances = MakeStationAreaSmaller(st, st->subway_entrances, [](BaseStation *st, TileIndex tile) {
+			return IsSubwayEntranceTile(tile) && GetStationIndex(tile) == st->index;
+		});
+		MakeStationSpreadAreaSmaller(st);
+		UpdateStationSignCoord(st);
+
+		Company::Get(st->owner)->infrastructure.station--;
+		DirtyCompanyInfrastructureWindows(st->owner);
+
+		st->AfterStationTileSetChange(false, StationType::SubwayEntrance);
+	}
+
+	return CommandCost(ExpensesType::Construction, _price[Price::ClearStationBus]);
+}
+
+/**
  * Build a dock/haven.
  * @param flags operation to perform
  * @param tile tile where dock will be built
@@ -3234,6 +3357,9 @@ static uint GetStationGfxInView(StationType st, uint gfx, bool custom)
 
 		case StationType::Dock:
 			if (gfx >= GFX_DOCK_BASE_WATER_PART) return IsViewAxisSwapped() ? gfx ^ 1 : gfx;
+			return to_underlying(DiagDirToView(static_cast<DiagDirection>(gfx)));
+
+		case StationType::SubwayEntrance:
 			return to_underlying(DiagDirToView(static_cast<DiagDirection>(gfx)));
 
 		default:
@@ -4012,6 +4138,7 @@ static void GetTileDesc_Station(TileIndex tile, TileDesc &td)
 		case StationType::Buoy:     str = STR_LAI_STATION_DESCRIPTION_BUOY; break;
 		case StationType::RailWaypoint: str = STR_LAI_STATION_DESCRIPTION_WAYPOINT; break;
 		case StationType::RoadWaypoint: str = STR_LAI_STATION_DESCRIPTION_WAYPOINT; break;
+		case StationType::SubwayEntrance: str = STR_LAI_STATION_DESCRIPTION_SUBWAY_ENTRANCE; break;
 	}
 	td.str = str;
 }
@@ -5306,6 +5433,7 @@ CommandCost ClearTile_Station(TileIndex tile, DoCommandFlags flags)
 			case StationType::RoadWaypoint: return CommandCost(STR_ERROR_BUILDING_MUST_BE_DEMOLISHED);
 			case StationType::Buoy:     return CommandCost(STR_ERROR_BUOY_IN_THE_WAY);
 			case StationType::Dock:     return CommandCost(STR_ERROR_MUST_DEMOLISH_DOCK_FIRST);
+			case StationType::SubwayEntrance: return CommandCost(STR_ERROR_MUST_DEMOLISH_SUBWAY_ENTRANCE_FIRST);
 			case StationType::Oilrig:
 				return CommandCostWithParam(STR_ERROR_GENERIC_OBJECT_IN_THE_WAY, STR_INDUSTRY_NAME_OIL_RIG);
 		}
@@ -5329,6 +5457,7 @@ CommandCost ClearTile_Station(TileIndex tile, DoCommandFlags flags)
 		}
 		case StationType::Buoy:     return RemoveBuoy(tile, flags);
 		case StationType::Dock:     return RemoveDock(tile, flags);
+		case StationType::SubwayEntrance: return RemoveSubwayEntrance(tile, flags);
 		default: break;
 	}
 

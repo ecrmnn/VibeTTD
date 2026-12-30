@@ -52,6 +52,8 @@ void ClearDockingTilesCheckingNeighbours(TileIndex tile);
 
 void UpdateAirportsNoise();
 
+Station *GetClosestSubwayStation(TileIndex tile, Owner owner);
+
 bool SplitGroundSpriteForOverlay(const TileInfo *ti, SpriteID *ground, RailTrackOffset *overlay_offset);
 
 void IncreaseStats(Station *st, const Vehicle *v, StationID next_station_id, uint32_t time);

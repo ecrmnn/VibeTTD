@@ -8,6 +8,7 @@ class SubwayTest extends AIController {
 
 	trains = null; ///< The trains that are running.
 	visits = null; ///< Per train, the stations it visited.
+	town_entrance = null; ///< The entrance of the station at Sardingham.
 
 	function Start();
 };
@@ -168,6 +169,59 @@ function SubwayTest::TestJoining()
 	print("  Underground platforms are still there: " + AIRail.IsRailStationTile(U(54, 72)) + ", tiles: " + AITileList_StationType(city, AIStation.STATION_TRAIN).Count());
 }
 
+/** Find the first place around a tile where a subway entrance can be built, in a deterministic order. */
+function SubwayTest::FindEntrance(x, y, station)
+{
+	local test = AITestMode();
+	for (local r = 0; r < 8; r++) {
+		for (local dx = -r; dx <= r; dx++) for (local dy = -r; dy <= r; dy++) {
+			if (abs(dx) != r && abs(dy) != r) continue;
+			local tile = S(x + dx, y + dy);
+			if (AIRail.BuildSubwayEntrance(tile, S(x + dx + 1, y + dy), station)) return tile;
+		}
+	}
+	return AIMap.TILE_INVALID;
+}
+
+/** Only the area around the entrances of an underground station is served. */
+function SubwayTest::TestEntrances()
+{
+	print("");
+	print("--Entrances--");
+	local city = AIStation.GetStationID(U(54, 72));
+	local town = AIStation.GetStationID(U(22, 48));
+	print("  Tiles covered without entrance: " + AITileList_StationCoverage(city).Count() + " " + AITileList_StationCoverage(town).Count());
+
+	local first = this.FindEntrance(56, 70, city);
+	local pieces = AIInfrastructure.GetInfrastructurePieceCount(AICompany.COMPANY_SELF, AIInfrastructure.INFRASTRUCTURE_STATION);
+	print("  Not built by a test: " + !AIRail.IsSubwayEntranceTile(first));
+	Report("City entrance at " + Name(first), AIRail.BuildSubwayEntrance(first, first + S(1, 0), city));
+	print("  Is an entrance: " + AIRail.IsSubwayEntranceTile(first) + ", of the city station: " + (AIStation.GetStationID(first) == city) + ", a rail station: " + AIRail.IsRailStationTile(first));
+	print("  Infrastructure: " + (AIInfrastructure.GetInfrastructurePieceCount(AICompany.COMPANY_SELF, AIInfrastructure.INFRASTRUCTURE_STATION) - pieces));
+	print("  Tiles covered by one entrance: " + AITileList_StationCoverage(city).Count() + ", accepts passengers: " + (AITile.GetCargoAcceptance(first, 0, 1, 1, AIStation.GetCoverageRadius(AIStation.STATION_TRAIN)) >= 8));
+
+	local second = this.FindEntrance(60, 75, AIStation.STATION_JOIN_ADJACENT);
+	Report("Second entrance at " + Name(second) + " for the closest station", AIRail.BuildSubwayEntrance(second, second + S(0, 1), AIStation.STATION_JOIN_ADJACENT));
+	print("  Of the city station: " + (AIStation.GetStationID(second) == city) + ", tiles covered: " + AITileList_StationCoverage(city).Count());
+
+	Report("On top of an entrance", AIRail.BuildSubwayEntrance(first, first + S(1, 0), city));
+	Report("Rail over an entrance", AIRail.BuildRailTrack(first, AIRail.RAILTRACK_NE_SW));
+	Report("Underground", AIRail.BuildSubwayEntrance(U(56, 70), U(57, 70), city));
+	Report("Front is not adjacent", AIRail.BuildSubwayEntrance(first, first + S(2, 0), city));
+	Report("Front is the tile itself", AIRail.BuildSubwayEntrance(first, first, city));
+	Report("As a new station", AIRail.BuildSubwayEntrance(first, first + S(1, 0), AIStation.STATION_NEW));
+	Report("Too far from the city station", AIRail.BuildSubwayEntrance(S(80, 76), S(81, 76), city));
+	Report("No station nearby", AIRail.BuildSubwayEntrance(S(100, 20), S(101, 20), AIStation.STATION_JOIN_ADJACENT));
+	Report("For a station without underground platforms", AIRail.BuildSubwayEntrance(S(80, 74), S(81, 74), AIStation.GetStationID(S(79, 72))));
+
+	Report("Remove the second entrance", AITile.DemolishTile(second));
+	print("  Is gone: " + !AIRail.IsSubwayEntranceTile(second) + ", tiles covered: " + AITileList_StationCoverage(city).Count());
+
+	local other = this.FindEntrance(21, 48, town);
+	Report("Town entrance at " + Name(other), AIRail.BuildSubwayEntrance(other, other + S(1, 0), town));
+	this.town_entrance = other;
+}
+
 /** Find the best locomotive and the first passenger wagon. */
 function SubwayTest::ChooseEngines()
 {
@@ -261,6 +315,7 @@ function SubwayTest::Start()
 	this.TestRefused();
 	this.BuildLine();
 	this.TestJoining();
+	this.TestEntrances();
 	this.BuildTrains();
 
 	print("");
@@ -303,7 +358,12 @@ function SubwayTest::Start()
 	Report("Convert rail", AIRail.ConvertRailType(U(20, 45), U(74, 75), electrified.Begin()));
 	print("  Converted: " + (AIRail.GetRailType(U(22, 60)) == electrified.Begin()) + ", only underground: " + (AIRail.GetRailType(S(77, 72)) == AIRail.GetCurrentRailType()));
 	Report("Town station", AIRail.RemoveRailStationTileRectangle(U(22, 47), U(22, 50), false));
-	print("  Station is gone: " + !AIRail.IsRailStationTile(U(22, 47)));
+	print("  Platforms are gone: " + !AIRail.IsRailStationTile(U(22, 47)));
+	local town = AIStation.GetStationID(this.town_entrance);
+	print("  The entrance remains: " + AIRail.IsSubwayEntranceTile(this.town_entrance) + ", tiles covered: " + AITileList_StationCoverage(town).Count());
+	Report("Second entrance without platforms", AIRail.BuildSubwayEntrance(this.town_entrance + S(0, 1), this.town_entrance + S(1, 1), town));
+	Report("Entrance", AITile.DemolishTile(this.town_entrance));
+	print("  Is gone: " + !AIRail.IsSubwayEntranceTile(this.town_entrance));
 
 	this.TestTunnels();
 	print("END");

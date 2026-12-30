@@ -58,6 +58,14 @@ struct StationTypeFilter
 	static constexpr bool IsWaypoint() { return false; }
 };
 
+/** Filter for stations that a subway entrance can lead to. */
+struct SubwayStationTypeFilter : StationTypeFilter {
+	/** @copydoc StationTypeFilter::IsValidID */
+	static bool IsValidID(StationID id) { return StationTypeFilter::IsValidID(id) && !Station::Get(id)->underground_station.IsEmpty(); }
+	/** @copydoc StationTypeFilter::IsValidBaseStation */
+	static bool IsValidBaseStation(const BaseStation *st) { return StationTypeFilter::IsValidBaseStation(st) && !st->underground_station.IsEmpty(); }
+};
+
 template <bool ROAD, TileType TILE_TYPE>
 struct GenericWaypointTypeFilter
 {
@@ -546,7 +554,7 @@ public:
 					 * when the order had been removed and the station list hasn't been removed yet */
 					assert(st->owner == owner || st->owner == OWNER_NONE);
 
-					int x = DrawString(tr.left, tr.right, tr.top + (line_height - GetCharacterHeight(FontSize::Normal)) / 2, GetString(STR_STATION_LIST_STATION, st->index, st->facilities));
+					int x = DrawString(tr.left, tr.right, tr.top + (line_height - GetCharacterHeight(FontSize::Normal)) / 2, GetString(STR_STATION_LIST_STATION, st->index, st->GetFacilitiesForName()));
 					x += rtl ? -text_spacing : text_spacing;
 
 					/* show cargo waiting and station ratings */
@@ -1484,7 +1492,7 @@ struct StationViewWindow : public Window {
 		this->SetWidgetLoweredState(WID_SV_CLOSE_AIRPORT, st->facilities.Test(StationFacility::Airport) && st->airport.blocks.Test(AirportBlock::AirportClosed));
 
 		extern const Station *_viewport_highlight_station;
-		this->SetWidgetDisabledState(WID_SV_CATCHMENT, st->facilities.None());
+		this->SetWidgetDisabledState(WID_SV_CATCHMENT, !st->IsInUse());
 		this->SetWidgetLoweredState(WID_SV_CATCHMENT, _viewport_highlight_station == st);
 
 		this->DrawWidgets();
@@ -1530,7 +1538,7 @@ struct StationViewWindow : public Window {
 	{
 		if (widget == WID_SV_CAPTION) {
 			const Station *st = Station::Get(this->window_number);
-			return GetString(STR_STATION_VIEW_CAPTION, st->index, st->facilities);
+			return GetString(STR_STATION_VIEW_CAPTION, st->index, st->GetFacilitiesForName());
 		}
 
 		return this->Window::GetWidgetString(widget, stringid);
@@ -2295,7 +2303,7 @@ static void FindStationsNearby(TileArea ta, bool distant_join)
 	TileArea ctx = ta;
 
 	_stations_nearby_list.clear();
-	_stations_nearby_list.push_back(NEW_STATION);
+	if constexpr (!std::is_same_v<T, SubwayStationTypeFilter>) _stations_nearby_list.push_back(NEW_STATION); // An entrance cannot be a station of its own.
 	_deleted_stations_nearby.clear();
 
 	/* Look for deleted stations */
@@ -2395,7 +2403,7 @@ struct SelectStationWindow : Window {
 			const BaseStation *st = BaseStation::Get(station);
 			d = maxdim(d, GetStringBoundingBox(T::IsWaypoint()
 				? GetString(STR_STATION_LIST_WAYPOINT, st->index)
-				: GetString(STR_STATION_LIST_STATION, st->index, st->facilities)));
+				: GetString(STR_STATION_LIST_STATION, st->index, st->GetFacilitiesForName())));
 		}
 
 		fill.height = resize.height = d.height;
@@ -2418,7 +2426,7 @@ struct SelectStationWindow : Window {
 				const BaseStation *st = BaseStation::Get(*it);
 				DrawString(tr, T::IsWaypoint()
 					? GetString(STR_STATION_LIST_WAYPOINT, st->index)
-					: GetString(STR_STATION_LIST_STATION, st->index, st->facilities));
+					: GetString(STR_STATION_LIST_STATION, st->index, st->GetFacilitiesForName()));
 			}
 		}
 
@@ -2539,6 +2547,16 @@ void ShowSelectBaseStationIfNeeded(TileArea ta, StationPickerCmdProc&& proc)
 void ShowSelectStationIfNeeded(TileArea ta, StationPickerCmdProc proc)
 {
 	ShowSelectBaseStationIfNeeded<StationTypeFilter>(ta, std::move(proc));
+}
+
+/**
+ * Show the station selection window for a subway entrance when needed. If not, build the entrance.
+ * @param ta Area to build the entrance in.
+ * @param proc Function called to execute the build command.
+ */
+void ShowSelectSubwayStationIfNeeded(TileArea ta, StationPickerCmdProc proc)
+{
+	ShowSelectBaseStationIfNeeded<SubwayStationTypeFilter>(ta, std::move(proc));
 }
 
 /**

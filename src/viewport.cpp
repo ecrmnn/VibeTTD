@@ -1120,6 +1120,11 @@ static TileHighlightType GetTileHighlightType(TileIndex t)
 
 	if (_viewport_highlight_station != nullptr) {
 		if (IsTileType(t, TileType::Station) && GetStationIndex(t) == _viewport_highlight_station->index) return TileHighlightType::White;
+		if (t == surface_tile) {
+			/* Also show on the surface where the underground platforms are. */
+			TileIndex below = UndergroundTile(t);
+			if (IsTileType(below, TileType::Station) && GetStationIndex(below) == _viewport_highlight_station->index) return TileHighlightType::White;
+		}
 		if (_viewport_highlight_station->TileIsInCatchment(surface_tile)) return TileHighlightType::Blue;
 	}
 
@@ -1628,7 +1633,7 @@ static void ViewportAddStationStrings(DrawPixelInfo *dpi, const std::vector<cons
 		if (str == nullptr) continue;
 
 		if (Station::IsExpected(st)) { /* Station */
-			*str = GetString(small ? STR_STATION_NAME : STR_VIEWPORT_STATION, st->index, st->facilities);
+			*str = GetString(small ? STR_STATION_NAME : STR_VIEWPORT_STATION, st->index, st->GetFacilitiesForName());
 		} else { /* Waypoint */
 			*str = GetString(STR_WAYPOINT_NAME, st->index);
 		}

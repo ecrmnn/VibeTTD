@@ -483,6 +483,7 @@ static inline uint32_t GetSmallMapRoutesPixels(TileIndex tile, TileType t)
 	switch (t) {
 		case TileType::Station:
 			switch (GetStationType(tile)) {
+				case StationType::SubwayEntrance:
 				case StationType::Rail:    return MKCOLOUR_XXXX(PC_VERY_DARK_BROWN);
 				case StationType::Airport: return MKCOLOUR_XXXX(PC_RED);
 				case StationType::Truck:   return MKCOLOUR_XXXX(PC_ORANGE);

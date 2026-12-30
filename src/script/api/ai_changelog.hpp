@@ -25,6 +25,9 @@
  * \li AIMap::GetSurfaceTile
  * \li AITunnel::IsSubwayRampTile
  * \li AITunnel::BuildSubwayRamp
+ * \li AIRail::IsSubwayEntranceTile
+ * \li AIRail::BuildSubwayEntrance
+ * \li AIRail::ERR_NO_UNDERGROUND_STATION_NEARBY
  *
  * \b 16.0
  *

@@ -25,6 +25,9 @@
  * \li GSMap::GetSurfaceTile
  * \li GSTunnel::IsSubwayRampTile
  * \li GSTunnel::BuildSubwayRamp
+ * \li GSRail::IsSubwayEntranceTile
+ * \li GSRail::BuildSubwayEntrance
+ * \li GSRail::ERR_NO_UNDERGROUND_STATION_NEARBY
  *
  * \b 16.0
  *

@@ -39,6 +39,9 @@ public:
 
 		/** This railtype cannot have crossings */
 		ERR_RAILTYPE_DISALLOWS_CROSSING,   // [STR_ERROR_CROSSING_DISALLOWED_RAIL]
+
+		/** The company has no station with underground platforms close enough */
+		ERR_NO_UNDERGROUND_STATION_NEARBY, // [STR_ERROR_NO_UNDERGROUND_STATION_NEARBY]
 	};
 
 	/**
@@ -278,6 +281,38 @@ public:
 	 * @return Whether the station has been/can be build or not.
 	 */
 	static bool BuildRailStation(TileIndex tile, RailTrack direction, SQInteger num_platforms, SQInteger platform_length, StationID station_id);
+
+	/**
+	 * Checks whether the given tile is an entrance to an underground station.
+	 * @param tile The tile to check.
+	 * @pre ScriptMap::IsValidTile(tile).
+	 * @return True if and only if the tile is a subway entrance.
+	 */
+	static bool IsSubwayEntranceTile(TileIndex tile);
+
+	/**
+	 * Build an entrance on the surface to a station with underground platforms.
+	 *  Underground platforms do not serve the houses and industries above them.
+	 *  Instead, the station serves the area around each of its entrances, with
+	 *  the same radius as for platforms on the surface.
+	 * Use ScriptTile::DemolishTile to remove an entrance.
+	 * @param tile The tile to build the entrance on, on the surface.
+	 * @param front The tile next to it where people walk in.
+	 * @param station_id The station that the entrance leads to, or ScriptStation::STATION_JOIN_ADJACENT for the one with the closest underground platforms.
+	 * @pre ScriptMap::IsValidTile(tile) and !ScriptMap::IsUndergroundTile(tile).
+	 * @pre ScriptMap::IsValidTile(front) and !ScriptMap::IsUndergroundTile(front).
+	 * @pre ScriptMap::DistanceManhattan(tile, front) == 1.
+	 * @pre station_id == ScriptStation::STATION_JOIN_ADJACENT || ScriptStation::IsValidStation(station_id).
+	 * @game @pre ScriptCompanyMode::IsValid().
+	 * @exception ScriptError::ERR_AREA_NOT_CLEAR
+	 * @exception ScriptError::ERR_FLAT_LAND_REQUIRED
+	 * @exception ScriptError::ERR_LOCAL_AUTHORITY_REFUSES
+	 * @exception ScriptError::ERR_BRIDGE_TOO_LOW
+	 * @exception ScriptError::ERR_STATION_TOO_SPREAD_OUT
+	 * @exception ScriptRail::ERR_NO_UNDERGROUND_STATION_NEARBY
+	 * @return Whether the entrance has been/can be built or not.
+	 */
+	static bool BuildSubwayEntrance(TileIndex tile, TileIndex front, StationID station_id);
 
 	/**
 	 * Build a NewGRF rail station. This calls callback 18 to let a NewGRF

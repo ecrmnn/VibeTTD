@@ -324,6 +324,7 @@ static uint GetTileCatchmentRadius(TileIndex tile, const Station *st)
 			case StationType::Truck:   return CA_TRUCK;
 			case StationType::Bus:     return CA_BUS;
 			case StationType::Dock:    return CA_DOCK;
+			case StationType::SubwayEntrance: return CA_TRAIN;
 
 			default: NOT_REACHED();
 			case StationType::Buoy:
@@ -476,18 +477,18 @@ void Station::RecomputeCatchment(bool no_clear_nearby_lists)
 	this->catchment_tiles.Initialize(TileArea{this->spread}.Expand(this->GetCatchmentRadius()));
 
 	/* Loop finding all station tiles */
-	for (TileIndex surface_tile : this->spread) {
-		/* Underground platforms cover the same tiles as platforms directly above them would. */
-		for (TileIndex tile : {surface_tile, UndergroundTile(surface_tile)}) {
-			if (!IsTileType(tile, TileType::Station) || GetStationIndex(tile) != this->index) continue;
+	for (TileIndex tile : this->spread) {
+		if (!IsTileType(tile, TileType::Station) || GetStationIndex(tile) != this->index) continue;
 
-			uint r = GetTileCatchmentRadius(tile, this);
-			if (r == CA_NONE) continue;
+		/* Underground platforms can only be reached through the entrances, and these are of no use without platforms. */
+		if (IsSubwayEntrance(tile) && this->underground_station.IsEmpty()) continue;
 
-			/* This tile sub-loop doesn't need to test any tiles, they are simply added to the catchment set. */
-			TileArea ta2 = TileArea(surface_tile, 1, 1).Expand(r);
-			for (TileIndex tile2 : ta2) this->catchment_tiles.Add(tile2);
-		}
+		uint r = GetTileCatchmentRadius(tile, this);
+		if (r == CA_NONE) continue;
+
+		/* This tile sub-loop doesn't need to test any tiles, they are simply added to the catchment set. */
+		TileArea ta2 = TileArea(tile, 1, 1).Expand(r);
+		for (TileIndex tile2 : ta2) this->catchment_tiles.Add(tile2);
 	}
 
 	/* Search catchment tiles for towns and industries */

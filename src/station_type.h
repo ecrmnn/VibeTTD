@@ -36,6 +36,7 @@ enum class StationType : uint8_t {
 	Buoy, ///< Waypoint for ships.
 	RailWaypoint, ///< Waypoint for trains.
 	RoadWaypoint, ///< Waypoint for trucks and busses.
+	SubwayEntrance, ///< Entrance on the surface to underground platforms. Only used in savegames that are marked with VibeTTDFeature::Underground.
 	End, ///< End marker.
 };
 
@@ -61,6 +62,9 @@ using StationFacilities = EnumBitSet<StationFacility, uint8_t>;
 
 /** Fake 'facility' to allow toggling display of recently-removed station signs. */
 static constexpr StationFacility STATION_FACILITY_GHOST{6};
+
+/** Fake 'facility' to show the symbol for underground platforms after the name of a station. */
+static constexpr StationFacility STATION_FACILITY_SUBWAY{5};
 
 /** The vehicles that may have visited a station */
 enum class StationVehicleType : uint8_t {

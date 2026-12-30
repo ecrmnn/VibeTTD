@@ -61,6 +61,7 @@ struct BaseStation : StationPool::PoolItem<&_station_pool> {
 
 	TileArea train_station{INVALID_TILE, 0, 0}; ///< Tile area the train 'station' part covers
 	TileArea underground_station{INVALID_TILE, 0, 0}; ///< NOSAVE: Tile area the train 'station' part covers below the surface, as underground tiles.
+	TileArea subway_entrances{INVALID_TILE, 0, 0}; ///< NOSAVE: Tile area the entrances to the underground platforms cover on the surface.
 	TileArea spread{}; ///< NOSAVE: Station spread tile area. For underground tiles it contains the tiles above them.
 
 	std::vector<RoadStopTileData> custom_roadstop_tile_data{}; ///< List of custom road stop tile data
@@ -175,7 +176,21 @@ struct BaseStation : StationPool::PoolItem<&_station_pool> {
 	 */
 	inline bool IsInUse() const
 	{
-		return this->facilities.Any({StationFacility::Train, StationFacility::TruckStop, StationFacility::BusStop, StationFacility::Airport, StationFacility::Dock});
+		return this->facilities.Any({StationFacility::Train, StationFacility::TruckStop, StationFacility::BusStop, StationFacility::Airport, StationFacility::Dock}) || !this->subway_entrances.IsEmpty();
+	}
+
+	/**
+	 * Get the facilities of which the symbols are shown after the name of the station.
+	 * @return The facilities, with #STATION_FACILITY_SUBWAY for underground platforms, and StationFacility::Train only for platforms on the surface.
+	 */
+	inline StationFacilities GetFacilitiesForName() const
+	{
+		StationFacilities result = this->facilities;
+		if (!this->underground_station.IsEmpty()) {
+			result.Set(STATION_FACILITY_SUBWAY);
+			if (this->train_station.IsEmpty()) result.Reset(StationFacility::Train);
+		}
+		return result;
 	}
 
 	inline uint8_t GetRoadStopRandomBits(TileIndex tile) const

@@ -63,7 +63,7 @@
   Connected: true
   City station is at surface 54,72, Ketford
   City station tiles: 8
-  City station covers 120 tiles, the first is surface 61,77
+  City station covers 0 tiles, the first is invalid
   Rail pieces: 124, signals: 4, stations: 16
 
 --Joining--
@@ -73,6 +73,28 @@
   Too far away: failed, ERR_STATION_TOO_SPREAD_OUT
   Remove surface platform: ok
   Underground platforms are still there: true, tiles: 8
+
+--Entrances--
+  Tiles covered without entrance: 0 0
+  Not built by a test: true
+  City entrance at surface 55,68: ok
+  Is an entrance: true, of the city station: true, a rail station: false
+  Infrastructure: 1
+  Tiles covered by one entrance: 81, accepts passengers: true
+  Second entrance at surface 60,75 for the closest station: ok
+  Of the city station: true, tiles covered: 154
+  On top of an entrance: failed, ERR_AREA_NOT_CLEAR
+  Rail over an entrance: failed, ERR_AREA_NOT_CLEAR
+  Underground: failed, ERR_PRECONDITION_FAILED
+  Front is not adjacent: failed, ERR_PRECONDITION_FAILED
+  Front is the tile itself: failed, ERR_PRECONDITION_FAILED
+  As a new station: failed, ERR_PRECONDITION_FAILED
+  Too far from the city station: failed, ERR_STATION_TOO_SPREAD_OUT
+  No station nearby: failed, ERR_NO_UNDERGROUND_STATION_NEARBY
+  For a station without underground platforms: failed, ERR_NO_UNDERGROUND_STATION_NEARBY
+  Remove the second entrance: ok
+  Is gone: true, tiles covered: 81
+  Town entrance at surface 22,47: ok
 
 --Trains--
   Metro in the depot at underground 48,73: ok
@@ -120,7 +142,11 @@
   Convert rail: ok
   Converted: true, only underground: true
   Town station: ok
-  Station is gone: true
+  Platforms are gone: true
+  The entrance remains: true, tiles covered: 0
+  Second entrance without platforms: failed, ERR_NO_UNDERGROUND_STATION_NEARBY
+  Entrance: ok
+  Is gone: true
 
 --Ordinary tunnels--
   Ridge: ok

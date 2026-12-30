@@ -235,7 +235,7 @@ The features are defined in `src/saveload/vibettd_sl.cpp`:
 
 | Name          | Version | Used when                        | Data |
 |---------------|---------|----------------------------------|------|
-| `underground` | 1       | anything is built underground    | Chunk `UGMP`, and references to underground tiles in all other chunks |
+| `underground` | 2       | anything is built underground    | Chunk `UGMP`, and references to underground tiles in all other chunks |
 
 ### Underground tiles
 
@@ -249,3 +249,10 @@ The height is not stored, as it is always zero.
 
 The two ends of a subway ramp have bit 0 of `m2` set.
 In savegames without the feature `underground` this bit has no meaning, and it is cleared for all tunnels.
+
+### Subway entrances
+
+Since version 2 of the feature `underground`, stations can have entrances on the surface.
+These are station tiles with station type 9, which OpenTTD does not have.
+A station with an entrance also counts as something that is built underground, because its entrances remain when its platforms are removed.
+Savegames with version 1 of the feature can be loaded, but their underground stations do not serve anything until entrances are built.

@@ -173,6 +173,23 @@
 	return ScriptObject::Command<Commands::BuildRailStation>::Do(tile, (::RailType)GetCurrentRailType(), direction == RAILTRACK_NW_SE ? Axis::Y : Axis::X, num_platforms, platform_length, STAT_CLASS_DFLT, 0, ScriptStation::IsValidStation(station_id) ? station_id : StationID::Invalid(), adjacent, false, false);
 }
 
+/* static */ bool ScriptRail::IsSubwayEntranceTile(TileIndex tile)
+{
+	if (!::IsValidTile(tile)) return false;
+	return ::IsSubwayEntranceTile(tile);
+}
+
+/* static */ bool ScriptRail::BuildSubwayEntrance(TileIndex tile, TileIndex front, StationID station_id)
+{
+	EnforceCompanyModeValid(false);
+	EnforcePrecondition(false, ::IsValidTile(tile) && !::IsUndergroundTile(tile));
+	EnforcePrecondition(false, ::IsValidTile(front) && !::IsUndergroundTile(front));
+	EnforcePrecondition(false, ::DistanceManhattan(tile, front) == 1);
+	EnforcePrecondition(false, station_id == ScriptStation::STATION_JOIN_ADJACENT || ScriptStation::IsValidStation(station_id));
+
+	return ScriptObject::Command<Commands::BuildSubwayEntrance>::Do(tile, ::DiagdirBetweenTiles(tile, front), station_id == ScriptStation::STATION_JOIN_ADJACENT ? ::StationID::Invalid() : station_id);
+}
+
 /* static */ bool ScriptRail::BuildNewGRFRailStation(TileIndex tile, RailTrack direction, SQInteger num_platforms, SQInteger platform_length, StationID station_id, CargoType cargo_type, IndustryType source_industry, IndustryType goal_industry, SQInteger distance, bool source_station)
 {
 	EnforceCompanyModeValid(false);

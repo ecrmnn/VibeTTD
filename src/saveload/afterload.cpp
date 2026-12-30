@@ -948,6 +948,10 @@ bool AfterLoadGame()
 				Station *st = Station::From(bst);
 
 				switch (GetStationType(t)) {
+					case StationType::SubwayEntrance:
+						st->subway_entrances.Add(t);
+						break;
+
 					case StationType::Truck:
 					case StationType::Bus:
 						if (IsSavegameVersionBefore(SaveLoadVersion::MultipleRoadStops)) {

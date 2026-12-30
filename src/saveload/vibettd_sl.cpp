@@ -19,6 +19,7 @@
 #include "saveload_error.hpp"
 #include "saveload_internal.h"
 
+#include "../station_base.h"
 #include "../tile_map.h"
 #include "../tunnel_map.h"
 
@@ -34,11 +35,16 @@ struct FeatureInfo {
 };
 
 /**
- * Check whether anything has been built underground.
- * @return \c true iff there is at least one underground tile that is not solid rock.
+ * Check whether anything has been built underground, or for it on the surface.
+ * @return \c true iff there is at least one subway entrance, or one underground tile that is not solid rock.
  */
 static bool IsUndergroundUsed()
 {
+	/* The entrances of a station remain when its platforms are removed. */
+	for (const Station *st : Station::Iterate()) {
+		if (!st->subway_entrances.IsEmpty()) return true;
+	}
+
 	for (Tile t : Map::IterateUnderground()) {
 		if (!IsTileType(t, TileType::Clear) && !IsTileType(t, TileType::Void)) return true;
 	}
@@ -47,7 +53,7 @@ static bool IsUndergroundUsed()
 
 /** All features. */
 static constexpr EnumIndexArray<FeatureInfo, VibeTTDFeature, VibeTTDFeature::End> _features{{{
-	{"underground", 1, IsUndergroundUsed}, // VibeTTDFeature::Underground
+	{"underground", 2, IsUndergroundUsed}, // VibeTTDFeature::Underground. Since version 2 there are subway entrances (StationType::SubwayEntrance).
 }}};
 
 static VibeTTDFeatures _features_to_save; ///< The features that are used by the game that is being saved.

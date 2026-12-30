@@ -196,6 +196,10 @@ static void LoadSpriteTables()
 		);
 	}
 
+	/* Load the sprites that are not in any base graphics. */
+	[[maybe_unused]] uint vibettd_sprites = LoadGrfFile("vibettd.grf", SPR_VIBETTD_BASE, false);
+	assert(vibettd_sprites == VIBETTD_SPRITE_COUNT);
+
 	/* Initialize the unicode to sprite mapping table */
 	InitializeUnicodeGlyphMap();
 
@@ -214,9 +218,9 @@ static void LoadSpriteTables()
 
 	LoadNewGRF(SPR_NEWGRFS_BASE, 2);
 
-	uint total_extra_graphics = SPR_NEWGRFS_BASE - SPR_OPENTTD_BASE;
+	uint total_extra_graphics = SPR_VIBETTD_BASE - SPR_OPENTTD_BASE;
 	Debug(Facility::Sprite, Severity::Info, "Checking sprites from fallback grf");
-	_missing_extra_graphics = GetSpriteCountForFile(default_filename, SPR_OPENTTD_BASE, SPR_NEWGRFS_BASE);
+	_missing_extra_graphics = GetSpriteCountForFile(default_filename, SPR_OPENTTD_BASE, SPR_VIBETTD_BASE);
 	Debug(Facility::Sprite, Severity::Error, "{} extra sprites, {} from baseset, {} from fallback", total_extra_graphics, total_extra_graphics - _missing_extra_graphics, _missing_extra_graphics);
 
 	/* The original baseset extra graphics intentionally make use of the fallback graphics.

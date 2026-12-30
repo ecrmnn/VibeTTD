@@ -3127,7 +3127,7 @@ STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_SIGNALS                 :{BLACK}Build si
 STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_BRIDGE                  :{BLACK}Build railway bridge. Also press Shift to show cost estimate only
 STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_TUNNEL                  :{BLACK}Build railway tunnel. Also press Shift to show cost estimate only
 STR_RAIL_TOOLBAR_TOOLTIP_BUILD_SUBWAY_RAMP                      :{BLACK}Build a subway ramp, which leads a railway track on a slope down to the underground. Also press Shift to show cost estimate only
-STR_RAIL_TOOLBAR_TOOLTIP_BUILD_SUBWAY_ENTRANCE                  :{BLACK}Build an entrance with escalators to the closest underground station. It must face a road. Only the area around the entrances of an underground station is served. Ctrl+Click to select another station. Also press Shift to show cost estimate only
+STR_RAIL_TOOLBAR_TOOLTIP_BUILD_SUBWAY_ENTRANCE                  :{BLACK}Build an entrance with escalators to the closest underground station. It must face a road, and enough buildings nearby must accept passengers. Only the area around the entrances of an underground station is served. Ctrl+Click to select another station. Also press Shift to show cost estimate only
 STR_RAIL_TOOLBAR_TOOLTIP_TOGGLE_BUILD_REMOVE_FOR                :{BLACK}Toggle build/remove for railway track, signals, waypoints and stations. Ctrl+Click to also remove the rail of waypoints and stations
 STR_RAIL_TOOLBAR_TOOLTIP_CONVERT_RAIL                           :{BLACK}Convert/Upgrade the type of rail. Also press Shift to show cost estimate only
 
@@ -5561,6 +5561,7 @@ STR_ERROR_MUST_DEMOLISH_DOCK_FIRST                              :must demolish d
 STR_ERROR_MUST_DEMOLISH_SUBWAY_ENTRANCE_FIRST                   :must demolish subway entrance first
 STR_ERROR_NO_UNDERGROUND_STATION_NEARBY                         :no underground station of yours is close enough
 STR_ERROR_SUBWAY_ENTRANCE_MUST_FACE_ROAD                        :entrance must face a road at the same height
+STR_ERROR_SUBWAY_ENTRANCE_NEEDS_PASSENGERS                      :not enough buildings nearby that accept passengers
 STR_ERROR_MUST_DEMOLISH_AIRPORT_FIRST                           :must demolish airport first
 
 # Waypoint related errors

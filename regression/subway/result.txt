@@ -119,9 +119,9 @@
   Metro was underground: true, on the surface: false
   Suburban was underground: true, on the surface: true
   Metro made at least 3 stops: true
-    surface 54,72 (underground platform)
     surface 22,47 (underground platform)
     surface 54,72 (underground platform)
+    surface 22,47 (underground platform)
     Carries passengers: true
   Suburban made at least 3 stops: true
     surface 79,72 (surface platform)
@@ -129,9 +129,15 @@
     surface 79,72 (surface platform)
     Carries passengers: true
   Paid for passengers: true
-  Passengers are served at Ketford: true
-  Passengers are served at Sardingham: true
-  Passengers are served at Ketford Woods: false
+  Passengers are served at Ketford: true, mail: false, waiting mail: false
+    Accepts: PASS
+  Passengers are served at Sardingham: true, mail: false, waiting mail: false
+    Accepts: PASS
+  Passengers are served at Ketford Woods: false, mail: false, waiting mail: false
+    Accepts:
+  Add a surface platform: ok
+    Accepts: GOOD MAIL PASS
+  Remove it: ok
 
 --Reversing in the ramp--
   Reversed in the ramp: 12
@@ -181,7 +187,8 @@
   Lock without the track: ok
 
 --Entrances on a hill--
-  Land is flat: true
+  Without houses nearby: failed, ERR_SUBWAY_ENTRANCE_NEEDS_PASSENGERS
+  Found flat land in a town: true
   Hill: ok
   Road over the hill: ok
   Road next to the hill: ok

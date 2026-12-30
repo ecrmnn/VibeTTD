@@ -45,6 +45,9 @@ public:
 
 		/** There is no road in front of the subway entrance, or it is higher or lower */
 		ERR_SUBWAY_ENTRANCE_MUST_FACE_ROAD, // [STR_ERROR_SUBWAY_ENTRANCE_MUST_FACE_ROAD]
+
+		/** The buildings around the subway entrance do not accept enough passengers */
+		ERR_SUBWAY_ENTRANCE_NEEDS_PASSENGERS, // [STR_ERROR_SUBWAY_ENTRANCE_NEEDS_PASSENGERS]
 	};
 
 	/**
@@ -298,7 +301,8 @@ public:
 	 * Build an entrance on the surface to a station with underground platforms.
 	 *  Underground platforms do not serve the houses and industries above them.
 	 *  Instead, the station serves the area around each of its entrances, with
-	 *  the same radius as for platforms on the surface.
+	 *  the same radius as for platforms on the surface. The buildings in that
+	 *  area must accept passengers when the entrance is built.
 	 * Use ScriptTile::DemolishTile to remove an entrance.
 	 * @param tile The tile to build the entrance on, on the surface.
 	 * @param front The tile next to it where people walk in. It must have a road, at the same height as the entrance.
@@ -315,6 +319,7 @@ public:
 	 * @exception ScriptError::ERR_STATION_TOO_SPREAD_OUT
 	 * @exception ScriptRail::ERR_NO_UNDERGROUND_STATION_NEARBY
 	 * @exception ScriptRail::ERR_SUBWAY_ENTRANCE_MUST_FACE_ROAD
+	 * @exception ScriptRail::ERR_SUBWAY_ENTRANCE_NEEDS_PASSENGERS
 	 * @return Whether the entrance has been/can be built or not.
 	 */
 	static bool BuildSubwayEntrance(TileIndex tile, TileIndex front, StationID station_id);

@@ -29,6 +29,7 @@
  * \li GSRail::BuildSubwayEntrance
  * \li GSRail::ERR_NO_UNDERGROUND_STATION_NEARBY
  * \li GSRail::ERR_SUBWAY_ENTRANCE_MUST_FACE_ROAD
+ * \li GSRail::ERR_SUBWAY_ENTRANCE_NEEDS_PASSENGERS
  *
  * \b 16.0
  *

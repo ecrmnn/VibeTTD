@@ -3,12 +3,14 @@ class SubwayTest extends AIController {
 	/* Everything is built around these places of test.sav. */
 	static CITY_X = 55; ///< Ketford, the biggest town of the map.
 	static CITY_Y = 72;
+	static MAIL = 2; ///< Cargo type of mail.
 	static TOWN_X = 22; ///< Sardingham.
 	static TOWN_Y = 48;
 
 	trains = null; ///< The trains that are running.
 	visits = null; ///< Per train, the stations it visited.
 	town_entrance = null; ///< The entrance of the station at Sardingham.
+	engines = null; ///< The locomotive, passenger wagon and mail wagon for the trains.
 
 	function Start();
 };
@@ -92,39 +94,82 @@ function SubwayTest::TestWaterAbove()
 	Report("Lock without the track", AIMarine.BuildLock(S(96, 100)));
 }
 
-/** The road in front of a subway entrance must be at the same height. */
+/** Find empty land where passengers are accepted, in a deterministic order, and make it flat. */
+function SubwayTest::FindFlatLandInTown(width, height)
+{
+	local radius = AIStation.GetCoverageRadius(AIStation.STATION_TRAIN);
+	local towns = AITownList();
+	towns.Valuate(AITown.GetPopulation);
+	towns.Sort(AIList.SORT_BY_VALUE, AIList.SORT_DESCENDING);
+	foreach (town, _ in towns) {
+		local centre = AITown.GetLocation(town);
+		for (local r = 2; r < 14; r++) {
+			for (local dx = -r; dx <= r; dx++) for (local dy = -r; dy <= r; dy++) {
+				if (abs(dx) != r && abs(dy) != r) continue;
+				local x = AIMap.GetTileX(centre) + dx;
+				local y = AIMap.GetTileY(centre) + dy;
+				if (x < 2 || y < 2 || !AITile.IsBuildableRectangle(S(x, y), width, height) || !AITile.IsBuildableRectangle(U(x, y), width, height)) continue;
+				local good = true;
+				for (local i = 0; i < width && good; i++) for (local j = 0; j < height && good; j++) {
+					good = !AIRoad.IsRoadTile(S(x + i, y + j)) && !AITile.IsCoastTile(S(x + i, y + j));
+				}
+				foreach (tile in [S(x + 1, y + 1), S(x + 1, y + 3), S(x + 5, y + 3)]) good = good && AITile.GetCargoAcceptance(tile, 0, 1, 1, radius) >= 8;
+				if (!good) continue;
+				for (local i = 0; i < width; i++) for (local j = 0; j < height; j++) if (AITile.HasTreeOnTile(S(x + i, y + j))) AITile.DemolishTile(S(x + i, y + j));
+				/* Trees elsewhere make up for it, or the town refuses the station. */
+				for (local i = -12; i < 0; i++) for (local j = -12; j <= 12; j++) {
+					if (AITown.GetRating(town, AICompany.COMPANY_SELF) >= AITown.TOWN_RATING_MEDIOCRE) break;
+					local tile = S(x + i, y + j);
+					if (AIMap.IsValidTile(tile) && AITile.GetClosestTown(tile) == town && AITile.IsBuildable(tile)) AITile.PlantTree(tile);
+				}
+				if (AITile.LevelTiles(S(x, y), S(x + width, y + height)) || AIError.GetLastError() == AIError.ERR_ALREADY_BUILT || AITile.GetSlope(S(x + 2, y + 3)) == AITile.SLOPE_FLAT) return [x, y];
+			}
+		}
+	}
+	return null;
+}
+
+/** The road in front of a subway entrance must be at the same height, and near houses. */
 function SubwayTest::TestEntrancesOnHill()
 {
 	print("");
 	print("--Entrances on a hill--");
-	for (local x = 95; x <= 100; x++) for (local y = 105; y <= 111; y++) if (AITile.HasTreeOnTile(S(x, y))) AITile.DemolishTile(S(x, y));
-	print("  Land is flat: " + (AITile.IsBuildableRectangle(S(95, 105), 6, 7) && AITile.GetSlope(S(97, 108)) == AITile.SLOPE_FLAT));
-	Report("Hill", AITile.RaiseTile(S(97, 108), AITile.SLOPE_ELEVATED));
-	Report("Road over the hill", AIRoad.BuildRoad(S(97, 106), S(97, 110)));
-	Report("Road next to the hill", AIRoad.BuildRoad(S(99, 107), S(99, 109)));
-	Report("Station", AIRail.BuildRailStation(U(97, 108), AIRail.RAILTRACK_NW_SE, 1, 1, AIStation.STATION_NEW));
-	local station = AIStation.GetStationID(U(97, 108));
-	Report("At the foot of the hill", AIRail.BuildSubwayEntrance(S(96, 106), S(97, 106), station));
-	Report("Next to a road going up", AIRail.BuildSubwayEntrance(S(96, 107), S(97, 107), station));
-	Report("At the top of the hill", AIRail.BuildSubwayEntrance(S(96, 108), S(97, 108), station));
-	Report("Above a road", AIRail.BuildSubwayEntrance(S(98, 108), S(99, 108), station));
+	/* Far away from any houses. */
+	AIRoad.BuildRoad(S(97, 106), S(97, 107));
+	AIRail.BuildRailStation(U(97, 108), AIRail.RAILTRACK_NW_SE, 1, 1, AIStation.STATION_NEW);
+	Report("Without houses nearby", AIRail.BuildSubwayEntrance(S(96, 106), S(97, 106), AIStation.GetStationID(U(97, 108))));
+
+	local place = this.FindFlatLandInTown(6, 7);
+	print("  Found flat land in a town: " + (place != null));
+	if (place == null) return;
+	local x = place[0];
+	local y = place[1];
+	Report("Hill", AITile.RaiseTile(S(x + 2, y + 3), AITile.SLOPE_ELEVATED));
+	Report("Road over the hill", AIRoad.BuildRoad(S(x + 2, y + 1), S(x + 2, y + 5)));
+	Report("Road next to the hill", AIRoad.BuildRoad(S(x + 4, y + 2), S(x + 4, y + 4)));
+	Report("Station", AIRail.BuildRailStation(U(x + 2, y + 3), AIRail.RAILTRACK_NW_SE, 1, 1, AIStation.STATION_NEW));
+	local station = AIStation.GetStationID(U(x + 2, y + 3));
+	Report("At the foot of the hill", AIRail.BuildSubwayEntrance(S(x + 1, y + 1), S(x + 2, y + 1), station));
+	Report("Next to a road going up", AIRail.BuildSubwayEntrance(S(x + 1, y + 2), S(x + 2, y + 2), station));
+	Report("At the top of the hill", AIRail.BuildSubwayEntrance(S(x + 1, y + 3), S(x + 2, y + 3), station));
+	Report("Above a road", AIRail.BuildSubwayEntrance(S(x + 3, y + 3), S(x + 4, y + 3), station));
 
 	/* The road cannot be removed while an entrance needs it. */
-	Report("Demolish the road at the top", AITile.DemolishTile(S(97, 108)));
-	Report("Remove the whole road", AIRoad.RemoveRoad(S(97, 106), S(97, 110)));
-	print("  What remains: " + AIRoad.IsRoadTile(S(97, 106)) + " " + AIRoad.IsRoadTile(S(97, 107)) + " " + AIRoad.IsRoadTile(S(97, 108)) + " " + AIRoad.IsRoadTile(S(97, 109)) + " " + AIRoad.IsRoadTile(S(97, 110)));
-	Report("Bus stop at the top", AIRoad.BuildDriveThroughRoadStation(S(97, 108), S(97, 107), AIRoad.ROADVEHTYPE_BUS, AIStation.STATION_NEW));
-	Report("Demolish the bus stop with the road", AITile.DemolishTile(S(97, 108)));
-	Report("Remove the bus stop only", AIRoad.RemoveRoadStation(S(97, 108)));
-	print("  The road is still there: " + AIRoad.IsRoadTile(S(97, 108)));
-	Report("Demolish the entrance", AITile.DemolishTile(S(96, 108)));
-	Report("Demolish the road at the top", AITile.DemolishTile(S(97, 108)));
+	Report("Demolish the road at the top", AITile.DemolishTile(S(x + 2, y + 3)));
+	Report("Remove the whole road", AIRoad.RemoveRoad(S(x + 2, y + 1), S(x + 2, y + 5)));
+	print("  What remains: " + AIRoad.IsRoadTile(S(x + 2, y + 1)) + " " + AIRoad.IsRoadTile(S(x + 2, y + 2)) + " " + AIRoad.IsRoadTile(S(x + 2, y + 3)) + " " + AIRoad.IsRoadTile(S(x + 2, y + 4)) + " " + AIRoad.IsRoadTile(S(x + 2, y + 5)));
+	Report("Bus stop at the top", AIRoad.BuildDriveThroughRoadStation(S(x + 2, y + 3), S(x + 2, y + 2), AIRoad.ROADVEHTYPE_BUS, AIStation.STATION_NEW));
+	Report("Demolish the bus stop with the road", AITile.DemolishTile(S(x + 2, y + 3)));
+	Report("Remove the bus stop only", AIRoad.RemoveRoadStation(S(x + 2, y + 3)));
+	print("  The road is still there: " + AIRoad.IsRoadTile(S(x + 2, y + 3)));
+	Report("Demolish the entrance", AITile.DemolishTile(S(x + 1, y + 3)));
+	Report("Demolish the road at the top", AITile.DemolishTile(S(x + 2, y + 3)));
 
-	Report("Entrance at the other road", AIRail.BuildSubwayEntrance(S(100, 108), S(99, 108), station));
-	Report("Level crossing in front of it", AIRail.BuildRailTrack(S(99, 108), AIRail.RAILTRACK_NE_SW));
-	Report("Demolish the crossing", AITile.DemolishTile(S(99, 108)));
-	Report("Remove the rails", AIRail.RemoveRailTrack(S(99, 108), AIRail.RAILTRACK_NE_SW));
-	print("  The road is still there: " + AIRoad.IsRoadTile(S(99, 108)));
+	Report("Entrance at the other road", AIRail.BuildSubwayEntrance(S(x + 5, y + 3), S(x + 4, y + 3), station));
+	Report("Level crossing in front of it", AIRail.BuildRailTrack(S(x + 4, y + 3), AIRail.RAILTRACK_NE_SW));
+	Report("Demolish the crossing", AITile.DemolishTile(S(x + 4, y + 3)));
+	Report("Remove the rails", AIRail.RemoveRailTrack(S(x + 4, y + 3), AIRail.RAILTRACK_NE_SW));
+	print("  The road is still there: " + AIRoad.IsRoadTile(S(x + 4, y + 3)));
 }
 
 /** Everything except rail construction must be refused underground. */
@@ -289,7 +334,7 @@ function SubwayTest::TestEntrances()
 	this.town_entrance = other;
 }
 
-/** Find the best locomotive and the first passenger wagon. */
+/** Find the best locomotive, the first passenger wagon, and the first mail wagon. */
 function SubwayTest::ChooseEngines()
 {
 	local locos = AIEngineList(AIVehicle.VT_RAIL);
@@ -303,17 +348,22 @@ function SubwayTest::ChooseEngines()
 	wagons.Valuate(AIEngine.IsWagon);
 	wagons.KeepValue(1);
 	wagons.Valuate(AIEngine.GetCargoType);
+	local mail_wagons = AIEngineList(AIVehicle.VT_RAIL);
+	mail_wagons.Valuate(AIEngine.IsWagon);
+	mail_wagons.KeepValue(1);
+	mail_wagons.Valuate(AIEngine.GetCargoType);
+	mail_wagons.KeepValue(MAIL);
 	wagons.KeepValue(0);
-	return [locos.Begin(), wagons.Begin()];
+	return [locos.Begin(), wagons.Begin(), mail_wagons.Begin()];
 }
 
 function SubwayTest::BuildTrain(name, depot, length, from, to)
 {
-	local engines = this.ChooseEngines();
+	local engines = this.engines;
 	local train = AIVehicle.BuildVehicle(depot, engines[0]);
 	if (!Report(name + " in the depot at " + Name(depot), AIVehicle.IsValidVehicle(train))) return;
 	for (local i = 0; i < length; i++) {
-		local wagon = AIVehicle.BuildVehicle(depot, engines[1]);
+		local wagon = AIVehicle.BuildVehicle(depot, engines[i == 0 ? 2 : 1]);
 		if (AIVehicle.IsValidVehicle(wagon)) AIVehicle.MoveWagon(wagon, 0, train, 0);
 	}
 	print("  Length: " + AIVehicle.GetLength(train) + ", wagons: " + (AIVehicle.GetNumWagons(train) - 1));
@@ -331,6 +381,7 @@ function SubwayTest::BuildTrains()
 	print("--Trains--");
 	this.trains = [];
 	this.visits = {};
+	this.engines = this.ChooseEngines();
 	this.BuildTrain("Metro", U(48, 73), 5, U(54, 72), U(22, 48));
 	this.BuildTrain("Suburban", S(77, 73), 7, S(80, 72), U(54, 72));
 }
@@ -372,6 +423,14 @@ function SubwayTest::PrintVisits(count)
 	}
 }
 
+/** Print the cargoes that a station accepts. */
+function SubwayTest::PrintAccepted(station)
+{
+	local accepted = "";
+	foreach (cargo, _ in AICargoList_StationAccepting(station)) accepted += " " + AICargo.GetCargoLabel(cargo);
+	print("    Accepts:" + accepted);
+}
+
 function SubwayTest::Start()
 {
 	AICompany.SetLoanAmount(AICompany.GetMaxLoanAmount());
@@ -392,8 +451,15 @@ function SubwayTest::Start()
 	print("  Paid for passengers: " + (AICompany.GetQuarterlyIncome(AICompany.COMPANY_SELF, AICompany.CURRENT_QUARTER) + AICompany.GetQuarterlyIncome(AICompany.COMPANY_SELF, AICompany.CURRENT_QUARTER + 1) > 0));
 	foreach (tile in [U(54, 72), U(22, 48), S(80, 72)]) {
 		local station = AIStation.GetStationID(tile);
-		print("  Passengers are served at " + AIStation.GetName(station) + ": " + AIStation.HasCargoRating(station, 0));
+		print("  Passengers are served at " + AIStation.GetName(station) + ": " + AIStation.HasCargoRating(station, 0) + ", mail: " + AIStation.HasCargoRating(station, MAIL) + ", waiting mail: " + (AIStation.GetCargoWaiting(station, MAIL) > 0));
+		this.PrintAccepted(station);
 	}
+
+	/* Only the part on the surface handles other cargo. */
+	local city = AIStation.GetStationID(U(54, 72));
+	Report("Add a surface platform", AIRail.BuildRailStation(S(60, 76), AIRail.RAILTRACK_NW_SE, 1, 2, city));
+	this.PrintAccepted(city);
+	Report("Remove it", AITile.DemolishTile(S(60, 76)));
 
 	print("");
 	print("--Reversing in the ramp--");

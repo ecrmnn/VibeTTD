@@ -2993,6 +2993,20 @@ CommandCost CheckRoadNeededBySubwayEntrance(TileIndex tile)
 }
 
 /**
+ * Check whether a subway entrance would accept passengers.
+ * @param tile The tile for the entrance.
+ * @return \c true iff the buildings in the catchment area of the entrance accept enough of any kind of passengers.
+ */
+static bool ArePassengersAcceptedAround(TileIndex tile)
+{
+	const CargoArray acceptance = GetAcceptanceAroundTiles(tile, 1, 1, _settings_game.station.modified_catchment ? CA_TRAIN : CA_UNMODIFIED).first;
+	for (CargoType cargo : EnumRange(NUM_CARGO)) {
+		if (acceptance[cargo] >= 8 && IsCargoInClass(cargo, CargoClass::Passengers)) return true;
+	}
+	return false;
+}
+
+/**
  * Build an entrance on the surface to an underground station. There must be a road in front of it.
  * @param flags Operation to perform.
  * @param tile The tile to build the entrance on.
@@ -3029,6 +3043,7 @@ CommandCost CmdBuildSubwayEntrance(DoCommandFlags flags, TileIndex tile, DiagDir
 	cost.AddCost(ret.GetCost());
 
 	if (!IsSubwayEntranceReachable(tile, direction, allowed_z)) return CommandCost(STR_ERROR_SUBWAY_ENTRANCE_MUST_FACE_ROAD);
+	if (!ArePassengersAcceptedAround(tile)) return CommandCost(STR_ERROR_SUBWAY_ENTRANCE_NEEDS_PASSENGERS);
 
 	if (IsBridgeAbove(tile)) {
 		ret = IsStationBridgeAboveOk(tile, GetStationBridgeableTileInfo(StationType::SubwayEntrance), StationType::SubwayEntrance, to_underlying(direction), GetBridgeHeight(GetSouthernBridgeEnd(tile)));

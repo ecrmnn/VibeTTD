@@ -168,6 +168,18 @@
   Tunnel ending on a ramp: failed, ERR_TUNNEL_END_SITE_UNSUITABLE
   Other ends: surface 99,96 / underground 97,97 / surface 99,98
 
+--Water above a subway--
+  Track: ok
+  Canal above the track: failed, ERR_AREA_NOT_CLEAR
+  Canal next to it: ok
+  Track below the canal: failed, ERR_SITE_UNSUITABLE
+  Remove the track: ok
+  Canal without the track: ok
+  Track below the upper end of a lock: ok
+  Lock above the track: failed, ERR_AREA_NOT_CLEAR
+  Remove the track: ok
+  Lock without the track: ok
+
 --Entrances on a hill--
   Land is flat: true
   Hill: ok

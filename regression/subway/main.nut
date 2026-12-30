@@ -73,6 +73,25 @@ function SubwayTest::TestTunnels()
 	print("  Other ends: " + Name(AITunnel.GetOtherTunnelEnd(S(96, 96))) + " / " + Name(AITunnel.GetOtherTunnelEnd(S(96, 97))) + " / " + Name(AITunnel.GetOtherTunnelEnd(S(96, 98))));
 }
 
+/** Water cannot be built above a subway. Uses the ridge and the tunnels of TestTunnels. */
+function SubwayTest::TestWaterAbove()
+{
+	print("");
+	print("--Water above a subway--");
+	Report("Track", AIRail.BuildRailTrack(U(95, 103), AIRail.RAILTRACK_NE_SW));
+	Report("Canal above the track", AIMarine.BuildCanal(S(95, 103)));
+	Report("Canal next to it", AIMarine.BuildCanal(S(95, 104)));
+	Report("Track below the canal", AIRail.BuildRailTrack(U(95, 104), AIRail.RAILTRACK_NE_SW));
+	Report("Remove the track", AITile.DemolishTile(U(95, 103)));
+	Report("Canal without the track", AIMarine.BuildCanal(S(95, 103)));
+
+	/* A lock on the slope at x = 96, with its lower end at x = 95 and its upper end at x = 97. */
+	Report("Track below the upper end of a lock", AIRail.BuildRailTrack(U(97, 100), AIRail.RAILTRACK_NW_SE));
+	Report("Lock above the track", AIMarine.BuildLock(S(96, 100)));
+	Report("Remove the track", AITile.DemolishTile(U(97, 100)));
+	Report("Lock without the track", AIMarine.BuildLock(S(96, 100)));
+}
+
 /** The road in front of a subway entrance must be at the same height. */
 function SubwayTest::TestEntrancesOnHill()
 {
@@ -414,6 +433,7 @@ function SubwayTest::Start()
 	print("  Is gone: " + !AIRail.IsSubwayEntranceTile(this.town_entrance));
 
 	this.TestTunnels();
+	this.TestWaterAbove();
 	this.TestEntrancesOnHill();
 	print("END");
 }

@@ -332,6 +332,18 @@ static uint8_t GetLockPartMinimalBridgeHeight(LockPart lock_part)
 }
 
 /**
+ * Check whether there is nothing underground that prevents building water on a tile.
+ * @param tile The tile on the surface.
+ * @return An error when anything has been built underground below the tile.
+ */
+static CommandCost CheckNoSubwayBelow(TileIndex tile)
+{
+	const TileIndex below = UndergroundTile(tile);
+	if (IsTileType(below, TileType::Clear) || IsTileType(below, TileType::Void)) return CommandCost();
+	return CommandCost(STR_ERROR_SUBWAY_BELOW);
+}
+
+/**
  * Builds a lock.
  * @param tile Central tile of the lock.
  * @param dir Uphill direction.
@@ -347,6 +359,13 @@ static CommandCost DoBuildLock(TileIndex tile, DiagDirection dir, DoCommandFlags
 	if (ret.Succeeded()) ret = EnsureNoVehicleOnGround(tile + delta);
 	if (ret.Succeeded()) ret = EnsureNoVehicleOnGround(tile - delta);
 	if (ret.Failed()) return ret;
+
+	/* Do not turn land above a subway into water. */
+	for (TileIndex t : {tile, tile - delta, tile + delta}) {
+		if (HasTileWaterGround(t)) continue;
+		ret = CheckNoSubwayBelow(t);
+		if (ret.Failed()) return ret;
+	}
 
 	/* middle tile */
 	WaterClass wc_middle = HasTileWaterGround(tile) ? GetWaterClass(tile) : WaterClass::Canal;
@@ -525,6 +544,11 @@ CommandCost CmdBuildCanal(DoCommandFlags flags, TileIndex tile, TileIndex start_
 
 		/* Outside the editor, prevent building canals over your own or OWNER_NONE owned canals */
 		if (water && IsCanal(current_tile) && _game_mode != GameMode::Editor && (IsTileOwner(current_tile, _current_company) || IsTileOwner(current_tile, OWNER_NONE))) continue;
+
+		if (!water) {
+			ret = CheckNoSubwayBelow(current_tile);
+			if (ret.Failed()) return ret;
+		}
 
 		ret = Command<Commands::LandscapeClear>::Do(flags, current_tile);
 		if (ret.Failed()) return ret;

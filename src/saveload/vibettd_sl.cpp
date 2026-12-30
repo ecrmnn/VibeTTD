@@ -228,5 +228,5 @@ static const ChunkHandlerRef underground_chunk_handlers[] = {
 	UGMP,
 };
 
-extern const ChunkHandlerTable _vibettd_chunk_handlers(vibettd_chunk_handlers); ///< Table with #vibettd_chunk_handlers.
-extern const ChunkHandlerTable _underground_chunk_handlers(underground_chunk_handlers); ///< Table with #underground_chunk_handlers.
+extern const ChunkHandlerTable _vibettd_chunk_handlers = vibettd_chunk_handlers; ///< Table with #vibettd_chunk_handlers.
+extern const ChunkHandlerTable _underground_chunk_handlers = underground_chunk_handlers; ///< Table with #underground_chunk_handlers.

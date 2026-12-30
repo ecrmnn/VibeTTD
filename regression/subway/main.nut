@@ -10,6 +10,7 @@ class SubwayTest extends AIController {
 	trains = null; ///< The trains that are running.
 	visits = null; ///< Per train, the stations it visited.
 	town_entrance = null; ///< The entrance of the station at Sardingham.
+	freight_train = null; ///< The train that waits for mail at the city station.
 	engines = null; ///< The locomotive, passenger wagon and mail wagon for the trains.
 
 	function Start();
@@ -431,27 +432,41 @@ function SubwayTest::PrintAccepted(station)
 	print("    Accepts:" + accepted);
 }
 
-/** Build a train for one cargo, wait until it stops at a station, and return where that is. Afterwards the train is sold. */
-function SubwayTest::FirstStop(depot, wagon_type, station)
+/** Build a train for one cargo, wait until it stops at a station, and return where that is. Afterwards the train is sold, unless it is still needed. */
+function SubwayTest::FirstStop(depot, wagon_type, station, flags, sell)
 {
 	local train = AIVehicle.BuildVehicle(depot, this.engines[0]);
 	local wagon = AIVehicle.BuildVehicle(depot, wagon_type);
 	if (!AIVehicle.IsValidVehicle(train) || !AIVehicle.IsValidVehicle(wagon)) return "nowhere, not built";
 	AIVehicle.MoveWagon(wagon, 0, train, 0);
-	AIOrder.AppendOrder(train, station, AIOrder.OF_NONE);
+	AIOrder.AppendOrder(train, station, flags);
 	AIVehicle.StartStopVehicle(train);
 	for (local i = 0; i < 1500 && AIVehicle.GetState(train) != AIVehicle.VS_AT_STATION; i++) this.Sleep(1);
 	local stop = AIVehicle.GetState(train) == AIVehicle.VS_AT_STATION ? (AIMap.IsUndergroundTile(AIVehicle.GetLocation(train)) ? "underground" : "on the surface") : "nowhere";
+	if (!sell) {
+		this.freight_train = train;
+		return stop;
+	}
 	AIVehicle.SendVehicleToDepot(train);
 	for (local i = 0; i < 1500 && !AIVehicle.IsStoppedInDepot(train); i++) this.Sleep(1);
 	return stop + (AIVehicle.SellVehicle(train) ? "" : ", not sold");
 }
 
-/** Stations with platforms on both levels handle other cargo than passengers only on the surface, so freight trains should go there. */
+/** Stations with platforms on both levels handle other cargo than passengers only on the surface. */
 function SubwayTest::TestFreight()
 {
 	print("");
 	print("--Freight at stations with both levels--");
+
+	/* The entrance of the city station is near houses with mail, but the new platform on the surface is not. */
+	local city = AIStation.GetStationID(U(54, 72));
+	local radius = AIStation.GetCoverageRadius(AIStation.STATION_TRAIN);
+	Report("Surface platform outside the city", AIRail.BuildRailStation(S(63, 64), AIRail.RAILTRACK_NE_SW, 1, 2, city));
+	Report("Depot next to it", AIRail.BuildRailDepot(S(65, 64), S(64, 64)));
+	print("  Mail around the platform: " + AITile.GetCargoProduction(S(63, 64), MAIL, 2, 1, radius) + " " + AITile.GetCargoAcceptance(S(63, 64), MAIL, 2, 1, radius));
+	print("  Mail around the entrance: " + (AITile.GetCargoProduction(S(55, 68), MAIL, 1, 1, radius) > 0) + " " + (AITile.GetCargoAcceptance(S(55, 68), MAIL, 1, 1, radius) >= 8));
+	this.PrintAccepted(city);
+	print("  Mail train stops " + this.FirstStop(S(65, 64), this.engines[2], S(63, 64), AIOrder.OF_FULL_LOAD_ANY, false));
 
 	/* The train needs the rail type that was there before the conversion. */
 	Report("Convert the line back", AIRail.ConvertRailType(U(70, 72), U(74, 72), AIRail.GetCurrentRailType()));
@@ -461,10 +476,13 @@ function SubwayTest::TestFreight()
 	Report("Line to an underground platform", AIRail.BuildRail(U(71, 72), U(72, 72), U(72, 71)) && AIRail.BuildRail(U(72, 72), U(72, 71), U(73, 71)) && AIRail.BuildRail(U(72, 71), U(73, 71), U(75, 71)));
 	Report("Underground platform", AIRail.BuildRailStation(U(75, 71), AIRail.RAILTRACK_NE_SW, 1, 4, AIStation.GetStationID(S(79, 72))));
 	Report("Depot underground", AIRail.BuildRailDepot(U(70, 73), U(70, 72)) && AIRail.BuildRail(U(70, 73), U(70, 72), U(71, 72)));
-	print("  Passenger train stops " + this.FirstStop(U(70, 73), this.engines[1], S(79, 72)));
-	print("  Mail train stops " + this.FirstStop(U(70, 73), this.engines[2], S(79, 72)));
+	print("  Passenger train stops " + this.FirstStop(U(70, 73), this.engines[1], S(79, 72), AIOrder.OF_NONE, true));
+	print("  Mail train stops " + this.FirstStop(U(70, 73), this.engines[2], S(79, 72), AIOrder.OF_NONE, true));
 	Report("Disconnect the surface platform", AITile.DemolishTile(S(78, 72)));
-	print("  Mail train stops " + this.FirstStop(U(70, 73), this.engines[2], S(79, 72)));
+	print("  Mail train stops " + this.FirstStop(U(70, 73), this.engines[2], S(79, 72), AIOrder.OF_NONE, true));
+
+	/* Meanwhile the other train waited for mail. */
+	print("  Mail is served in the city: " + AIStation.HasCargoRating(city, MAIL) + ", mail from around the entrance: " + (AIStation.GetCargoWaiting(city, MAIL) + AIVehicle.GetCargoLoad(this.freight_train, MAIL)));
 }
 
 function SubwayTest::Start()

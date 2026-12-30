@@ -634,8 +634,22 @@ static std::pair<CargoArray, CargoTypes> GetAcceptanceAroundStation(const Statio
 	CargoArray acceptance{};
 	CargoTypes always_accepted{};
 
+	/* Acceptance around the subway entrances, which only counts for passengers. */
+	CargoArray entrance_acceptance{};
+	CargoTypes entrance_always_accepted{};
+
 	for (TileIndex tile : st->catchment_tiles) {
-		AddAcceptedCargo(tile, acceptance, always_accepted);
+		if (st->passengers_only_tiles.Contains(tile)) {
+			AddAcceptedCargo(tile, entrance_acceptance, entrance_always_accepted);
+		} else {
+			AddAcceptedCargo(tile, acceptance, always_accepted);
+		}
+	}
+
+	for (CargoType cargo : EnumRange(NUM_CARGO)) {
+		if (entrance_acceptance[cargo] == 0 || !IsCargoInClass(cargo, CargoClass::Passengers)) continue;
+		acceptance[cargo] += entrance_acceptance[cargo];
+		if (entrance_always_accepted.Test(cargo)) always_accepted.Set(cargo);
 	}
 
 	return {acceptance, always_accepted};
@@ -4435,10 +4449,17 @@ void TriggerWatchedCargoCallbacks(Station *st)
 	/* Anything to do? */
 	if (cargoes.None()) return;
 
+	/* Houses that are only near a subway entrance do not get any other cargo than passengers. */
+	CargoTypes passenger_cargoes{};
+	for (CargoType cargo_type : cargoes) {
+		if (IsCargoInClass(cargo_type, CargoClass::Passengers)) passenger_cargoes.Set(cargo_type);
+	}
+
 	/* Loop over all houses in the catchment. */
 	for (TileIndex tile : st->catchment_tiles) {
 		if (IsTileType(tile, TileType::House)) {
-			TriggerHouseAnimation_WatchedCargoAccepted(tile, cargoes);
+			CargoTypes tile_cargoes = st->passengers_only_tiles.Contains(tile) ? passenger_cargoes : cargoes;
+			if (tile_cargoes.Any()) TriggerHouseAnimation_WatchedCargoAccepted(tile, tile_cargoes);
 		}
 	}
 }
@@ -5139,33 +5160,34 @@ void CcMoveStationName(Commands, const CommandCost &result, StationID station_id
 		SetViewportStationRect(st, false);
 	}
 
-static void AddNearbyStationsByCatchment(TileIndex tile, StationList &stations, StationList &nearby)
-{
-	for (Station *st : nearby) {
-		if (st->TileIsInCatchment(tile)) stations.insert(st);
-	}
-}
-
 /**
  * Run a tile loop to find stations around a tile, on demand. Cache the result for further requests
+ * @param cargo The cargo that the stations have to handle at the tile.
  * @return pointer to a StationList containing all stations found
  */
-const StationList &StationFinder::GetStations()
+const StationList &StationFinder::GetStations(CargoType cargo)
 {
 	if (this->tile != INVALID_TILE) {
 		if (IsTileType(this->tile, TileType::House)) {
 			/* Town nearby stations need to be filtered per tile. */
 			assert(this->w == 1 && this->h == 1);
-			AddNearbyStationsByCatchment(this->tile, this->stations, Town::GetByTile(this->tile)->stations_near);
+			for (Station *st : Town::GetByTile(this->tile)->stations_near) {
+				if (!st->TileIsInCatchment(this->tile)) continue;
+				this->passenger_stations.insert(st);
+				if (!st->passengers_only_tiles.Contains(this->tile)) this->freight_stations.insert(st);
+			}
 		} else {
-			ForAllStationsAroundTiles(*this, [this](Station *st, TileIndex) {
-				this->stations.insert(st);
+			ForAllStationsAroundTiles(*this, [this](Station *st, TileIndex tile) {
+				this->passenger_stations.insert(st);
+				/* Another tile can still be covered for all cargoes. */
+				if (st->passengers_only_tiles.Contains(tile)) return false;
+				this->freight_stations.insert(st);
 				return true;
 			});
 		}
 		this->tile = INVALID_TILE;
 	}
-	return this->stations;
+	return IsCargoInClass(cargo, CargoClass::Passengers) ? this->passenger_stations : this->freight_stations;
 }
 
 
@@ -5205,6 +5227,7 @@ uint MoveGoodsToStation(CargoType cargo, uint amount, Source source, const Stati
 	for (Station *st : all_stations) {
 		if (exclusivity != INVALID_OWNER && exclusivity != st->owner) continue;
 		if (!CanMoveGoodsToStation(st, cargo)) continue;
+		if (source.type == SourceType::Industry && !st->CatchmentCoversIndustry(Industry::Get(source.ToIndustryID()), cargo)) continue;
 
 		/* Avoid allocating a vector if there is only one station to significantly
 		 * improve performance in this common case. */

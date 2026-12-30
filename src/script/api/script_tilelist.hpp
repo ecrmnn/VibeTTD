@@ -122,6 +122,7 @@ public:
 
 /**
  * Creates a list of tiles in the catchment area of the StationID.
+ * This includes the tiles around subway entrances, where only passengers are handled.
  * @api ai game
  * @ingroup ScriptList
  */

@@ -213,6 +213,12 @@
   The road is still there: true
 
 --Freight at stations with both levels--
+  Surface platform outside the city: ok
+  Depot next to it: ok
+  Mail around the platform: 0 0
+  Mail around the entrance: true true
+    Accepts: PASS
+  Mail train stops on the surface
   Convert the line back: ok
   Ramp: ok
   Line to an underground platform: ok
@@ -222,5 +228,6 @@
   Mail train stops on the surface
   Disconnect the surface platform: ok
   Mail train stops underground
+  Mail is served in the city: false, mail from around the entrance: 0
 END
 ERROR: The script died unexpectedly.

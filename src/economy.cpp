@@ -1037,6 +1037,9 @@ static uint DeliverGoodsToIndustry(const Station *st, CargoType cargo_type, uint
 		/* Check if matching cargo has been found */
 		if (it == std::end(ind->accepted)) continue;
 
+		/* Around subway entrances only passengers are delivered */
+		if (!st->CatchmentCoversIndustry(ind, cargo_type)) continue;
+
 		/* Check if industry temporarily refuses acceptance */
 		if (IndustryTemporarilyRefusesCargo(ind, cargo_type)) continue;
 

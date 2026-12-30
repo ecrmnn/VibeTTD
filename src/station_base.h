@@ -606,6 +606,7 @@ public:
 	IndustryType indtype = IT_INVALID; ///< Industry type to get the name from
 
 	BitmapTileArea catchment_tiles{}; ///< NOSAVE: Set of individual tiles covered by catchment area
+	BitmapTileArea passengers_only_tiles{}; ///< NOSAVE: Subset of the tiles in #catchment_tiles that are only covered by subway entrances, where only passengers are handled
 
 	StationVehicleTypes had_vehicle_of_type{};
 
@@ -644,6 +645,7 @@ public:
 
 	uint GetCatchmentRadius() const;
 	bool CatchmentCoversTown(TownID t) const;
+	bool CatchmentCoversIndustry(const Industry *ind, CargoType cargo) const;
 	void AddIndustryToDeliver(Industry *ind, TileIndex tile);
 	void RemoveIndustryToDeliver(Industry *ind);
 	void RemoveFromAllNearbyLists();
@@ -652,6 +654,8 @@ public:
 	{
 		return this->catchment_tiles.Contains(tile);
 	}
+
+	bool TileIsInCatchment(TileIndex tile, CargoType cargo) const;
 
 	inline bool TileBelongsToRailStation(TileIndex tile) const override
 	{

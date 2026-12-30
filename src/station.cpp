@@ -442,6 +442,36 @@ bool Station::CatchmentCoversTown(TownID t) const
 }
 
 /**
+ * Test whether a tile is covered by our catchment area for a cargo.
+ * The area around subway entrances is only covered for passengers.
+ * @param tile Tile to test.
+ * @param cargo Cargo that is picked up at or delivered to the tile.
+ * @return \c true iff the station handles that cargo at the tile.
+ */
+bool Station::TileIsInCatchment(TileIndex tile, CargoType cargo) const
+{
+	if (!this->TileIsInCatchment(tile)) return false;
+	return !this->passengers_only_tiles.Contains(tile) || IsCargoInClass(cargo, CargoClass::Passengers);
+}
+
+/**
+ * Test whether a nearby industry is covered by our catchment area for a cargo.
+ * @param ind Industry to test. This station must be in its list of nearby stations.
+ * @param cargo Cargo that is picked up at or delivered to the industry.
+ * @return \c true iff the station handles that cargo at the industry.
+ */
+bool Station::CatchmentCoversIndustry(const Industry *ind, CargoType cargo) const
+{
+	/* Without subway entrances there is no difference between cargoes. */
+	if (this->subway_entrances.IsEmpty()) return true;
+
+	for (TileIndex tile : ind->location) {
+		if (ind->TileBelongsToIndustry(tile) && this->TileIsInCatchment(tile, cargo)) return true;
+	}
+	return false;
+}
+
+/**
  * Check whether this station serves nothing, because its underground platforms have no entrance.
  * @return \c true iff there are underground platforms, but no entrance and no other part of the station on the surface.
  */
@@ -470,6 +500,7 @@ void Station::RecomputeCatchment(bool no_clear_nearby_lists)
 {
 	this->industries_near.clear();
 	if (!no_clear_nearby_lists) this->RemoveFromAllNearbyLists();
+	this->passengers_only_tiles.Clear();
 
 	if (this->spread.IsEmpty()) {
 		this->catchment_tiles.Clear();
@@ -494,7 +525,13 @@ void Station::RecomputeCatchment(bool no_clear_nearby_lists)
 		return;
 	}
 
-	this->catchment_tiles.Initialize(TileArea{this->spread}.Expand(this->GetCatchmentRadius()));
+	const TileArea max_catchment = TileArea{this->spread}.Expand(this->GetCatchmentRadius());
+	this->catchment_tiles.Initialize(max_catchment);
+
+	/* Tiles covered by anything else than entrances. This is only needed when there are entrances. */
+	const bool has_entrances = !this->subway_entrances.IsEmpty();
+	BitmapTileArea all_cargo_tiles;
+	if (has_entrances) all_cargo_tiles.Initialize(max_catchment);
 
 	/* Loop finding all station tiles */
 	for (TileIndex tile : this->spread) {
@@ -509,6 +546,16 @@ void Station::RecomputeCatchment(bool no_clear_nearby_lists)
 		/* This tile sub-loop doesn't need to test any tiles, they are simply added to the catchment set. */
 		TileArea ta2 = TileArea(tile, 1, 1).Expand(r);
 		for (TileIndex tile2 : ta2) this->catchment_tiles.Add(tile2);
+		if (has_entrances && !IsSubwayEntrance(tile)) {
+			for (TileIndex tile2 : ta2) all_cargo_tiles.Add(tile2);
+		}
+	}
+
+	if (has_entrances) {
+		this->passengers_only_tiles.Initialize(max_catchment);
+		for (TileIndex tile : this->catchment_tiles) {
+			if (!all_cargo_tiles.Contains(tile)) this->passengers_only_tiles.Add(tile);
+		}
 	}
 
 	/* Search catchment tiles for towns and industries */

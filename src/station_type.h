@@ -11,6 +11,7 @@
 #define STATION_TYPE_H
 
 #include "core/pool_type.hpp"
+#include "cargo_type.h"
 #include "tilearea_orthogonal.h"
 
 using StationID = PoolID<uint16_t, struct StationIDTag, 64000, 0xFFFF>;
@@ -152,18 +153,19 @@ struct StationCompare {
 typedef std::set<Station *, StationCompare> StationList;
 
 /**
- * Structure contains cached list of stations nearby. The list
- * is created upon first call to GetStations()
+ * Structure contains cached lists of stations nearby. The lists
+ * are created upon first call to GetStations()
  */
 class StationFinder : TileArea {
-	StationList stations; ///< List of stations nearby
+	StationList passenger_stations; ///< List of stations nearby that handle passengers from the area.
+	StationList freight_stations; ///< List of stations nearby that handle other cargo from the area, so not those that only have a subway entrance nearby.
 public:
 	/**
 	 * Constructs StationFinder
 	 * @param area the area to search from
 	 */
 	StationFinder(const TileArea &area) : TileArea(area) {}
-	const StationList &GetStations();
+	const StationList &GetStations(CargoType cargo);
 };
 
 #endif /* STATION_TYPE_H */

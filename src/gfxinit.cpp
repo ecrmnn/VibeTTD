@@ -571,6 +571,9 @@ template <>
 	auto IsBetter = [&best] (const GraphicsSet *current) {
 		/* Nothing chosen yet. */
 		if (best == nullptr) return true;
+		/* The upscaled graphics of VibeTTD are the default, when they are installed. */
+		auto is_upscaled = [](const GraphicsSet *set) { return set->shortname == DecodeShortName("VGFU") && set->GetNumInvalid() == 0; };
+		if (is_upscaled(best) != is_upscaled(current)) return is_upscaled(current);
 		/* Not being a fallback is better. */
 		if (best->fallback && !current->fallback) return true;
 		/* Having more valid files is better. */

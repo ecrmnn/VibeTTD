@@ -622,6 +622,48 @@ void ReadGRFSpriteOffsets(SpriteFile &file)
 
 
 /**
+ * Read the sprites of one file from another file from now on. Both files must have the same data section,
+ * so they only differ in the images of their sprites.
+ * @param old_filename Name of the file to stop reading from; nothing happens when it is not loaded.
+ * @param new_filename Name of the file to read from instead.
+ * @param subdir The sub directory to search the new file in.
+ */
+void ReplaceSpriteFile(const std::string &old_filename, const std::string &new_filename, Subdirectory subdir)
+{
+	SpriteFile *old_file = GetCachedSpriteFileByName(old_filename);
+	if (old_file == nullptr) return;
+	SpriteFile &new_file = OpenCachedSpriteFile(new_filename, subdir, old_file->NeedsPaletteRemap());
+	if (&new_file == old_file) return;
+
+	/* Find out which sprite of the sprite section is at which position in the old file. */
+	old_file->SeekToBegin();
+	ReadGRFSpriteOffsets(*old_file);
+	std::map<size_t, uint32_t> old_ids;
+	for (const auto &[id, offset] : _grf_sprite_offsets) old_ids[offset.file_pos] = id;
+
+	new_file.SeekToBegin();
+	ReadGRFSpriteOffsets(new_file);
+
+	for (SpriteCache &sc : _spritecache) {
+		if (sc.file != old_file) continue;
+
+		sc.ClearSpriteData();
+		sc.file = &new_file;
+		if (sc.file_pos == SIZE_MAX) continue;
+
+		auto it = old_ids.find(sc.file_pos);
+		if (it != old_ids.end()) {
+			const GrfSpriteOffset &offset = _grf_sprite_offsets[it->second];
+			sc.file_pos = offset.file_pos;
+			sc.control_flags = offset.control_flags;
+		} else {
+			/* Recolour sprites are in the data section, which only moves when a file is inside a tar. */
+			sc.file_pos = sc.file_pos - old_file->GetStartPos() + new_file.GetStartPos();
+		}
+	}
+}
+
+/**
  * Load a real or recolour sprite.
  * @param load_index Global sprite index.
  * @param file GRF to load from.

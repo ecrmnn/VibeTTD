@@ -66,6 +66,8 @@ public:
 	OrthogonalTileArea &Expand(int rad);
 	void ClampToMap();
 
+	OrthogonalTileArea ToSurface() const;
+
 	/**
 	 * Get the centre tile.
 	 * @return The tile at the centre, or just north of it.

@@ -125,6 +125,22 @@ static void _DoCommandReturnBuildTunnel1(class ScriptInstance &instance)
 	return ScriptObject::Command<Commands::BuildRoad>::Do(end + ::TileOffsByDiagDir(dir_2), ::DiagDirToRoadBits(dir_1), ScriptRoad::GetRoadType(), {}, TownID::Invalid());
 }
 
+/* static */ bool ScriptTunnel::IsSubwayRampTile(TileIndex tile)
+{
+	if (!::IsValidTile(tile)) return false;
+	return ::IsSubwayRampTile(tile);
+}
+
+/* static */ bool ScriptTunnel::BuildSubwayRamp(TileIndex tile)
+{
+	EnforceCompanyModeValid(false);
+	EnforcePrecondition(false, ::IsValidTile(tile));
+	EnforcePrecondition(false, !::IsUndergroundTile(tile));
+	EnforcePrecondition(false, ScriptRail::IsRailTypeAvailable(ScriptRail::GetCurrentRailType()));
+
+	return ScriptObject::Command<Commands::BuildSubwayRamp>::Do(tile, static_cast<::RailType>(ScriptRail::GetCurrentRailType()));
+}
+
 /* static */ bool ScriptTunnel::RemoveTunnel(TileIndex tile)
 {
 	EnforceCompanyModeValid(false);

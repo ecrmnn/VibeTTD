@@ -58,6 +58,7 @@
 static RailType _cur_railtype;               ///< Rail type of the current build-rail toolbar.
 static bool _remove_button_clicked;          ///< Flag whether 'remove' toggle-button is currently enabled
 static DiagDirection _build_depot_direction; ///< Currently selected depot direction, as seen on the screen
+static DiagDirection _subway_entrance_direction = DiagDirection::SW; ///< Currently selected front of subway entrances, as seen on the screen.
 static bool _convert_signal_button;          ///< convert signal button in the signal GUI pressed
 static SignalVariant _cur_signal_variant;    ///< set the signal variant (for signal GUI)
 static SignalType _cur_signal_type;          ///< set the signal type (for signal GUI)
@@ -78,6 +79,7 @@ static StationPickerSelection _station_gui; ///< Settings of the station picker.
 
 static void HandleStationPlacement(TileIndex start, TileIndex end);
 static void ShowBuildTrainDepotPicker(Window *parent);
+static void ShowSubwayEntrancePicker(Window *parent);
 static void ShowBuildWaypointPicker(Window *parent);
 static Window *ShowStationBuilder(Window *parent);
 static void ShowSignalBuilder(Window *parent);
@@ -345,6 +347,19 @@ void CcBuildRailTunnel(Commands, const CommandCost &result, TileIndex tile)
 }
 
 /**
+ * Command callback for building a subway ramp.
+ * @param result The result of the command.
+ * @param tile The tile where the command was executed on.
+ */
+void CcBuildSubwayRamp(Commands, const CommandCost &result, TileIndex tile)
+{
+	if (result.Failed()) return;
+
+	if (_settings_client.sound.confirm) SndPlayTileFx(SND_20_CONSTRUCTION_RAIL, tile);
+	if (!_settings_client.gui.persistent_buildingtools) ResetObjectToPlace();
+}
+
+/**
  * Toggles state of the Remove button of Build rail toolbar
  * @param w window the button belongs to
  */
@@ -465,6 +480,25 @@ static void HandleAutoSignalPlacement()
 }
 
 
+/**
+ * Build a subway entrance, or let the player select its station first when Ctrl is pressed.
+ * @param tile The tile to build the entrance on.
+ */
+static void PlaceRail_SubwayEntrance(TileIndex tile)
+{
+	DiagDirection direction = DiagDirToWorld(_subway_entrance_direction);
+
+	auto proc = [=](bool test, StationID to_join) -> bool {
+		if (test) {
+			return Command<Commands::BuildSubwayEntrance>::Do(CommandFlagsToDCFlags(GetCommandFlags<Commands::BuildSubwayEntrance>()), tile, direction, StationID::Invalid()).Succeeded();
+		} else {
+			return Command<Commands::BuildSubwayEntrance>::Post(STR_ERROR_CAN_T_BUILD_SUBWAY_ENTRANCE_HERE, CcStation, tile, direction, to_join);
+		}
+	};
+
+	ShowSelectSubwayStationIfNeeded(TileArea(tile, 1, 1), proc);
+}
+
 /** Rail toolbar management class. */
 struct BuildRailToolbarWindow : Window {
 	RailType railtype = INVALID_RAILTYPE; ///< Rail type to build.
@@ -482,7 +516,7 @@ struct BuildRailToolbarWindow : Window {
 
 	void Close([[maybe_unused]] int data = 0) override
 	{
-		if (this->IsWidgetLowered(WID_RAT_BUILD_STATION)) SetViewportCatchmentStation(nullptr, true);
+		if (this->IsWidgetLowered(WID_RAT_BUILD_STATION) || this->IsWidgetLowered(WID_RAT_BUILD_SUBWAY_ENTRANCE)) SetViewportCatchmentStation(nullptr, true);
 		if (this->IsWidgetLowered(WID_RAT_BUILD_WAYPOINT)) SetViewportCatchmentWaypoint(nullptr, true);
 		if (_settings_client.gui.link_terraform_toolbar) CloseWindowById(WindowClass::ScenarioGenerateLandscape, 0, false);
 		CloseWindowById(WindowClass::JoinStation, 0);
@@ -493,7 +527,12 @@ struct BuildRailToolbarWindow : Window {
 	static inline const std::initializer_list<WidgetID> can_build_widgets = {
 		WID_RAT_BUILD_NS, WID_RAT_BUILD_X, WID_RAT_BUILD_EW, WID_RAT_BUILD_Y, WID_RAT_AUTORAIL,
 		WID_RAT_BUILD_DEPOT, WID_RAT_BUILD_WAYPOINT, WID_RAT_BUILD_STATION, WID_RAT_BUILD_SIGNALS,
-		WID_RAT_BUILD_BRIDGE, WID_RAT_BUILD_TUNNEL, WID_RAT_CONVERT_RAIL,
+		WID_RAT_BUILD_BRIDGE, WID_RAT_BUILD_TUNNEL, WID_RAT_BUILD_SUBWAY_RAMP, WID_RAT_BUILD_SUBWAY_ENTRANCE, WID_RAT_CONVERT_RAIL,
+	};
+
+	/** List of widgets to be disabled in the underground view, as they only work on the surface. */
+	static inline const std::initializer_list<WidgetID> surface_only_widgets = {
+		WID_RAT_BUILD_WAYPOINT, WID_RAT_BUILD_BRIDGE, WID_RAT_BUILD_TUNNEL, WID_RAT_BUILD_SUBWAY_RAMP, WID_RAT_BUILD_SUBWAY_ENTRANCE,
 	};
 
 	void OnInvalidateData([[maybe_unused]] int data = 0, [[maybe_unused]] bool gui_scope = true) override
@@ -518,6 +557,17 @@ struct BuildRailToolbarWindow : Window {
 
 		bool can_build = CanBuildVehicleInfrastructure(VehicleType::Train);
 		for (const WidgetID widget : can_build_widgets) this->SetWidgetDisabledState(widget, !can_build);
+
+		bool underground = GetMainWindow()->viewport->underground;
+		this->SetWidgetLoweredState(WID_RAT_UNDERGROUND_VIEW, underground);
+		if (underground) {
+			for (const WidgetID widget : surface_only_widgets) {
+				if (this->IsWidgetLowered(widget)) ResetObjectToPlace();
+				this->DisableWidget(widget);
+			}
+		}
+		this->SetDirty();
+
 		if (!can_build) {
 			CloseWindowById(WindowClass::BuildSignal, TransportType::Rail);
 			CloseWindowById(WindowClass::BuildStation, TransportType::Rail);
@@ -530,7 +580,12 @@ struct BuildRailToolbarWindow : Window {
 	bool OnTooltip([[maybe_unused]] Point pt, WidgetID widget, TooltipCloseCondition close_cond) override
 	{
 		bool can_build = CanBuildVehicleInfrastructure(VehicleType::Train);
-		if (can_build) return false;
+		if (can_build) {
+			if (!GetMainWindow()->viewport->underground || std::ranges::find(surface_only_widgets, widget) == std::end(surface_only_widgets)) return false;
+
+			GuiShowTooltips(this, GetEncodedString(STR_RAIL_TOOLBAR_DISABLED_UNDERGROUND), close_cond);
+			return true;
+		}
 
 		if (std::ranges::find(can_build_widgets, widget) == std::end(can_build_widgets)) return false;
 
@@ -550,6 +605,17 @@ struct BuildRailToolbarWindow : Window {
 		this->GetWidget<NWidgetCore>(WID_RAT_BUILD_DEPOT)->SetSprite(rti->gui_sprites.build_depot);
 		this->GetWidget<NWidgetCore>(WID_RAT_CONVERT_RAIL)->SetSprite(rti->gui_sprites.convert_rail);
 		this->GetWidget<NWidgetCore>(WID_RAT_BUILD_TUNNEL)->SetSprite(rti->gui_sprites.build_tunnel);
+		this->GetWidget<NWidgetCore>(WID_RAT_BUILD_SUBWAY_RAMP)->SetSprite(rti->gui_sprites.build_tunnel);
+	}
+
+	void DrawWidget(const Rect &r, WidgetID widget) const override
+	{
+		if (widget != WID_RAT_BUILD_SUBWAY_RAMP && widget != WID_RAT_UNDERGROUND_VIEW) return;
+
+		/* An arrow in the corner tells that these are about what is below. */
+		Dimension d = GetSpriteSize(SPR_OSK_CAPS);
+		Rect ir = r.Shrink(WidgetDimensions::scaled.imgbtn);
+		DrawSprite(SPR_OSK_CAPS, PAL_NONE, ir.right - d.width + 1, ir.bottom - d.height + 1);
 	}
 
 	/**
@@ -624,7 +690,10 @@ struct BuildRailToolbarWindow : Window {
 			case WID_RAT_BUILD_STATION: return SPR_CURSOR_RAIL_STATION;
 			case WID_RAT_BUILD_SIGNALS: return ANIMCURSOR_BUILDSIGNALS;
 			case WID_RAT_BUILD_BRIDGE: return SPR_CURSOR_BRIDGE;
-			case WID_RAT_BUILD_TUNNEL: return GetRailTypeInfo(_cur_railtype)->cursor.tunnel;
+			case WID_RAT_BUILD_TUNNEL:
+			case WID_RAT_BUILD_SUBWAY_RAMP:
+				return GetRailTypeInfo(_cur_railtype)->cursor.tunnel;
+			case WID_RAT_BUILD_SUBWAY_ENTRANCE: return SPR_CURSOR_SUBWAY_ENTRANCE;
 			case WID_RAT_CONVERT_RAIL: return GetRailTypeInfo(_cur_railtype)->cursor.convert;
 			default: NOT_REACHED();
 		}
@@ -669,6 +738,8 @@ struct BuildRailToolbarWindow : Window {
 			case WID_RAT_BUILD_SIGNALS: return HT_RECT;
 			case WID_RAT_BUILD_BRIDGE: return HT_RECT;
 			case WID_RAT_BUILD_TUNNEL: return HT_SPECIAL;
+			case WID_RAT_BUILD_SUBWAY_RAMP: return HT_RECT;
+			case WID_RAT_BUILD_SUBWAY_ENTRANCE: return HT_RECT;
 			case WID_RAT_CONVERT_RAIL: return HT_RECT | HT_DIAGONAL;
 			default: NOT_REACHED();
 		}
@@ -678,6 +749,11 @@ struct BuildRailToolbarWindow : Window {
 	void OnClick([[maybe_unused]] Point pt, WidgetID widget, [[maybe_unused]] int click_count) override
 	{
 		if (widget < WID_RAT_BUILD_NS) return;
+
+		if (widget == WID_RAT_UNDERGROUND_VIEW) {
+			ToggleUndergroundView();
+			return;
+		}
 
 		_remove_button_clicked = false;
 
@@ -706,6 +782,12 @@ struct BuildRailToolbarWindow : Window {
 			case WID_RAT_BUILD_STATION:
 				if (started) {
 					ShowStationBuilder(this);
+				}
+				break;
+
+			case WID_RAT_BUILD_SUBWAY_ENTRANCE:
+				if (started) {
+					ShowSubwayEntrancePicker(this);
 				}
 				break;
 
@@ -777,6 +859,14 @@ struct BuildRailToolbarWindow : Window {
 
 			case WID_RAT_BUILD_TUNNEL:
 				Command<Commands::BuildTunnel>::Post(STR_ERROR_CAN_T_BUILD_TUNNEL_HERE, CcBuildRailTunnel, tile, TransportType::Rail, _cur_railtype, INVALID_ROADTYPE);
+				break;
+
+			case WID_RAT_BUILD_SUBWAY_RAMP:
+				Command<Commands::BuildSubwayRamp>::Post(STR_ERROR_CAN_T_BUILD_SUBWAY_RAMP_HERE, CcBuildSubwayRamp, tile, _cur_railtype);
+				break;
+
+			case WID_RAT_BUILD_SUBWAY_ENTRANCE:
+				PlaceRail_SubwayEntrance(tile);
 				break;
 
 			case WID_RAT_CONVERT_RAIL:
@@ -864,10 +954,11 @@ struct BuildRailToolbarWindow : Window {
 
 	void OnPlaceObjectAbort() override
 	{
-		if (this->IsWidgetLowered(WID_RAT_BUILD_STATION)) SetViewportCatchmentStation(nullptr, true);
+		if (this->IsWidgetLowered(WID_RAT_BUILD_STATION) || this->IsWidgetLowered(WID_RAT_BUILD_SUBWAY_ENTRANCE)) SetViewportCatchmentStation(nullptr, true);
 		if (this->IsWidgetLowered(WID_RAT_BUILD_WAYPOINT)) SetViewportCatchmentWaypoint(nullptr, true);
 
 		this->RaiseButtons();
+		this->SetWidgetLoweredState(WID_RAT_UNDERGROUND_VIEW, GetMainWindow()->viewport->underground);
 		this->DisableWidget(WID_RAT_REMOVE);
 		this->SetWidgetDirty(WID_RAT_REMOVE);
 
@@ -948,6 +1039,8 @@ struct BuildRailToolbarWindow : Window {
 		Hotkey('S', "signal", STR_HOTKEY_BUILD_SIGNALS, WID_RAT_BUILD_SIGNALS),
 		Hotkey('B', "bridge", STR_HOTKEY_BUILD_BRIDGE, WID_RAT_BUILD_BRIDGE),
 		Hotkey('T', "tunnel", STR_HOTKEY_BUILD_TUNNEL, WID_RAT_BUILD_TUNNEL),
+		Hotkey('N', "subway_ramp", STR_HOTKEY_BUILD_SUBWAY_RAMP, WID_RAT_BUILD_SUBWAY_RAMP),
+		Hotkey('E', "subway_entrance", STR_HOTKEY_BUILD_SUBWAY_ENTRANCE, WID_RAT_BUILD_SUBWAY_ENTRANCE),
 		Hotkey('R', "remove", STR_HOTKEY_TOGGLE_REMOVE, WID_RAT_REMOVE),
 		Hotkey('C', "convert", STR_HOTKEY_CONVERT_RAIL, WID_RAT_CONVERT_RAIL),
 		Hotkey(WKC_L_BRACKET, "prev_railtype", STR_HOTKEY_PREVIOUS_RAILTYPE, to_underlying(SpecialListHotkeys::PreviousItem)),
@@ -991,10 +1084,19 @@ static constexpr std::initializer_list<NWidgetPart> _nested_build_rail_widgets =
 						SetFill(0, 1), SetToolbarMinimalSize(2), SetSpriteTip(SPR_IMG_BRIDGE, STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_BRIDGE),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_BUILD_TUNNEL),
 						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_TUNNEL_RAIL, STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_TUNNEL),
+		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_BUILD_SUBWAY_RAMP),
+						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_TUNNEL_RAIL, STR_RAIL_TOOLBAR_TOOLTIP_BUILD_SUBWAY_RAMP),
+		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_BUILD_SUBWAY_ENTRANCE),
+						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_SUBWAY_ENTRANCE, STR_RAIL_TOOLBAR_TOOLTIP_BUILD_SUBWAY_ENTRANCE),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_REMOVE),
 						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_REMOVE, STR_RAIL_TOOLBAR_TOOLTIP_TOGGLE_BUILD_REMOVE_FOR),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_CONVERT_RAIL),
 						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_CONVERT_RAIL, STR_RAIL_TOOLBAR_TOOLTIP_CONVERT_RAIL),
+
+		NWidget(WWT_PANEL, Colours::DarkGreen), SetToolbarSpacerMinimalSize(), EndContainer(),
+
+		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_UNDERGROUND_VIEW),
+						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_VIEW_LOCATION, STR_RAIL_TOOLBAR_TOOLTIP_UNDERGROUND_VIEW),
 	EndContainer(),
 };
 
@@ -1069,8 +1171,10 @@ static void HandleStationPlacement(TileIndex start, TileIndex end)
  */
 static bool StationUsesDefaultType(const BaseStation *bst)
 {
-	for (TileIndex t : bst->train_station) {
-		if (bst->TileBelongsToRailStation(t) && HasStationRail(t) && GetCustomStationSpecIndex(t) == 0) return true;
+	for (const TileArea &ta : {bst->train_station, bst->underground_station}) {
+		for (TileIndex t : ta) {
+			if (bst->TileBelongsToRailStation(t) && HasStationRail(t) && GetCustomStationSpecIndex(t) == 0) return true;
+		}
 	}
 	return false;
 }
@@ -1201,6 +1305,7 @@ public:
 	{
 		this->coverage_height = 2 * GetCharacterHeight(FontSize::Normal) + WidgetDimensions::scaled.vsep_normal;
 		this->ConstructWindow();
+		MarkWholeScreenDirty(); // The underground view now shows the city.
 	}
 
 	void OnInit() override
@@ -1222,6 +1327,7 @@ public:
 	{
 		CloseWindowById(WindowClass::JoinStation, 0);
 		this->PickerWindow::Close();
+		MarkWholeScreenDirty(); // The underground view no longer shows the city.
 	}
 
 	void OnInvalidateData([[maybe_unused]] int data = 0, [[maybe_unused]] bool gui_scope = true) override
@@ -1251,7 +1357,9 @@ public:
 
 		int rad = (_settings_game.station.modified_catchment) ? CA_TRAIN : CA_UNMODIFIED;
 
-		if (_settings_client.gui.station_show_coverage) SetTileSelectBigSize(-rad, -rad, 2 * rad, 2 * rad);
+		/* Underground platforms do not serve anything themselves, only their entrances do. */
+		const bool underground = GetMainWindow()->viewport->underground;
+		if (_settings_client.gui.station_show_coverage && !underground) SetTileSelectBigSize(-rad, -rad, 2 * rad, 2 * rad);
 
 		for (uint bits = 0; bits < 7; bits++) {
 			bool disable = bits >= _settings_game.station.station_spread;
@@ -1272,8 +1380,13 @@ public:
 		const int bottom = r.bottom;
 		r.bottom = INT_MAX; // Allow overflow as we want to know the required height.
 		if (statspec != nullptr) r.top = DrawBadgeNameList(r, statspec->badges, GrfSpecFeature::Stations);
-		r.top = DrawStationCoverageAreaText(r, SCT_ALL, rad, false) + WidgetDimensions::scaled.vsep_normal;
-		r.top = DrawStationCoverageAreaText(r, SCT_ALL, rad, true);
+		if (underground) {
+			r.top = DrawStringMultiLine(r, STR_STATION_BUILD_UNDERGROUND_PASSENGERS_ONLY) + WidgetDimensions::scaled.vsep_normal;
+			r.top = DrawStringMultiLine(r, STR_STATION_BUILD_NEEDS_SUBWAY_ENTRANCE);
+		} else {
+			r.top = DrawStationCoverageAreaText(r, SCT_ALL, rad, false) + WidgetDimensions::scaled.vsep_normal;
+			r.top = DrawStationCoverageAreaText(r, SCT_ALL, rad, true);
+		}
 		/* Resize background if the window is too small.
 		 * Never make the window smaller to avoid oscillating if the size change affects the acceptance.
 		 * (This is the case, if making the window bigger moves the mouse into the window.) */
@@ -1823,6 +1936,155 @@ static WindowDesc _signal_builder_desc(
 static void ShowSignalBuilder(Window *parent)
 {
 	new BuildSignalWindow(_signal_builder_desc, parent);
+}
+
+/** Window to choose the direction of a subway entrance. */
+struct BuildSubwayEntranceWindow : public PickerWindowBase {
+	/**
+	 * Create the window.
+	 * @param desc The description of the window.
+	 * @param parent The railway toolbar.
+	 */
+	BuildSubwayEntranceWindow(WindowDesc &desc, Window *parent) : PickerWindowBase(desc, parent)
+	{
+		this->InitNested(TransportType::Rail);
+		this->LowerWidget(WID_BSE_DIRECTION_NE + to_underlying(_subway_entrance_direction));
+		this->LowerWidget(_settings_client.gui.station_show_coverage ? WID_BSE_HIGHLIGHT_ON : WID_BSE_HIGHLIGHT_OFF);
+	}
+
+	void Close([[maybe_unused]] int data = 0) override
+	{
+		CloseWindowById(WindowClass::JoinStation, 0);
+		this->PickerWindowBase::Close();
+	}
+
+	void UpdateWidgetSize(WidgetID widget, Dimension &size, [[maybe_unused]] const Dimension &padding, [[maybe_unused]] Dimension &fill, [[maybe_unused]] Dimension &resize) override
+	{
+		if (!IsInsideMM(widget, WID_BSE_DIRECTION_NE, WID_BSE_DIRECTION_NW + 1)) return;
+
+		size.width = ScaleGUITrad(64) + WidgetDimensions::scaled.fullbevel.Horizontal();
+		size.height = ScaleGUITrad(50) + WidgetDimensions::scaled.fullbevel.Vertical();
+	}
+
+	void DrawWidget(const Rect &r, WidgetID widget) const override
+	{
+		if (!IsInsideMM(widget, WID_BSE_DIRECTION_NE, WID_BSE_DIRECTION_NW + 1)) return;
+
+		DrawPixelInfo tmp_dpi;
+		Rect ir = r.Shrink(WidgetDimensions::scaled.bevel);
+		if (FillDrawPixelInfo(&tmp_dpi, ir)) {
+			AutoRestoreBackup dpi_backup(_cur_dpi, &tmp_dpi);
+			int x = (ir.Width() - ScaleSpriteTrad(64)) / 2 + ScaleSpriteTrad(31);
+			int y = (ir.Height() + ScaleSpriteTrad(50)) / 2 - ScaleSpriteTrad(32);
+			StationPickerDrawSprite(x, y, StationType::SubwayEntrance, INVALID_RAILTYPE, INVALID_ROADTYPE, widget - WID_BSE_DIRECTION_NE);
+		}
+	}
+
+	void OnPaint() override
+	{
+		const int rad = _settings_game.station.modified_catchment ? CA_TRAIN : CA_UNMODIFIED;
+		SetTileSelectSize(1, 1);
+		if (_settings_client.gui.station_show_coverage) SetTileSelectBigSize(-rad, -rad, 2 * rad, 2 * rad);
+
+		this->DrawWidgets();
+		if (this->IsShaded()) return;
+
+		/* Allow overflow, as the required height is needed to resize the window. */
+		Rect r = this->GetWidget<NWidgetBase>(WID_BSE_INFO)->GetCurrentRect();
+		const int bottom = r.bottom;
+		r.bottom = INT_MAX;
+		r.top = DrawStationCoverageAreaText(r, SCT_PASSENGERS_ONLY, rad, false) + WidgetDimensions::scaled.vsep_normal;
+		r.top = DrawStationCoverageAreaText(r, SCT_PASSENGERS_ONLY, rad, true) + WidgetDimensions::scaled.vsep_normal;
+		r.top = DrawStringMultiLine(r, this->station == StationID::Invalid() ? GetString(STR_BUILD_SUBWAY_ENTRANCE_NO_STATION) : GetString(STR_BUILD_SUBWAY_ENTRANCE_STATION, this->station));
+		if (r.top > bottom) ResizeWindow(this, 0, r.top - bottom, false);
+	}
+
+	void OnClick([[maybe_unused]] Point pt, WidgetID widget, [[maybe_unused]] int click_count) override
+	{
+		switch (widget) {
+			case WID_BSE_DIRECTION_NE:
+			case WID_BSE_DIRECTION_SE:
+			case WID_BSE_DIRECTION_SW:
+			case WID_BSE_DIRECTION_NW:
+				this->RaiseWidget(WID_BSE_DIRECTION_NE + to_underlying(_subway_entrance_direction));
+				_subway_entrance_direction = static_cast<DiagDirection>(widget - WID_BSE_DIRECTION_NE);
+				this->LowerWidget(widget);
+				SndClickBeep();
+				this->SetDirty();
+				break;
+
+			case WID_BSE_HIGHLIGHT_OFF:
+			case WID_BSE_HIGHLIGHT_ON:
+				_settings_client.gui.station_show_coverage = widget == WID_BSE_HIGHLIGHT_ON;
+				this->SetWidgetLoweredState(WID_BSE_HIGHLIGHT_OFF, !_settings_client.gui.station_show_coverage);
+				this->SetWidgetLoweredState(WID_BSE_HIGHLIGHT_ON, _settings_client.gui.station_show_coverage);
+				SndClickBeep();
+				this->SetDirty();
+				SetViewportCatchmentStation(nullptr, true);
+				break;
+		}
+	}
+
+	void OnRealtimeTick([[maybe_unused]] uint delta_ms) override
+	{
+		if ((_thd.dirty & 1) == 0) return;
+		_thd.dirty &= ~1;
+
+		/* Show the station that the entrance would lead to. */
+		TileIndex tile = TileVirtXY(_thd.pos.x, _thd.pos.y);
+		const Station *st = _thd.drawstyle == HT_RECT && tile < Map::Size() ? GetClosestSubwayStation(tile, _local_company) : nullptr;
+		this->station = st == nullptr ? StationID::Invalid() : st->index;
+		if (_settings_client.gui.station_show_coverage) SetViewportCatchmentStation(st, true);
+		this->SetDirty();
+	}
+
+private:
+	StationID station = StationID::Invalid(); ///< The station that an entrance at the position of the mouse would lead to.
+};
+
+/** Nested widget definition of the window to choose the direction of a subway entrance. */
+static constexpr std::initializer_list<NWidgetPart> _nested_build_subway_entrance_widgets = {
+	NWidget(NWID_HORIZONTAL),
+		NWidget(WWT_CLOSEBOX, Colours::DarkGreen),
+		NWidget(WWT_CAPTION, Colours::DarkGreen), SetStringTip(STR_BUILD_SUBWAY_ENTRANCE_CAPTION, STR_TOOLTIP_WINDOW_TITLE_DRAG_THIS),
+	EndContainer(),
+	NWidget(WWT_PANEL, Colours::DarkGreen),
+		NWidget(NWID_VERTICAL), SetPIP(0, WidgetDimensions::unscaled.vsep_picker, 0), SetPadding(WidgetDimensions::unscaled.picker),
+			NWidget(NWID_HORIZONTAL_LTR), SetPIP(0, WidgetDimensions::unscaled.hsep_normal, 0), SetPIPRatio(1, 0, 1),
+				NWidget(NWID_VERTICAL), SetPIP(0, WidgetDimensions::unscaled.vsep_normal, 0),
+					NWidget(WWT_TEXTBTN, Colours::Grey, WID_BSE_DIRECTION_NW), SetToolTip(STR_BUILD_SUBWAY_ENTRANCE_ORIENTATION_TOOLTIP),
+					NWidget(WWT_TEXTBTN, Colours::Grey, WID_BSE_DIRECTION_SW), SetToolTip(STR_BUILD_SUBWAY_ENTRANCE_ORIENTATION_TOOLTIP),
+				EndContainer(),
+				NWidget(NWID_VERTICAL), SetPIP(0, WidgetDimensions::unscaled.vsep_normal, 0),
+					NWidget(WWT_TEXTBTN, Colours::Grey, WID_BSE_DIRECTION_NE), SetToolTip(STR_BUILD_SUBWAY_ENTRANCE_ORIENTATION_TOOLTIP),
+					NWidget(WWT_TEXTBTN, Colours::Grey, WID_BSE_DIRECTION_SE), SetToolTip(STR_BUILD_SUBWAY_ENTRANCE_ORIENTATION_TOOLTIP),
+				EndContainer(),
+			EndContainer(),
+			NWidget(WWT_LABEL, Colours::Invalid), SetStringTip(STR_STATION_BUILD_COVERAGE_AREA_TITLE), SetFill(1, 0),
+			NWidget(NWID_HORIZONTAL, NWidContainerFlag::EqualSize), SetPIP(14, 0, 14),
+				NWidget(WWT_TEXTBTN, Colours::Grey, WID_BSE_HIGHLIGHT_OFF), SetMinimalSize(60, 12), SetFill(1, 0), SetStringTip(STR_STATION_BUILD_COVERAGE_OFF, STR_STATION_BUILD_COVERAGE_AREA_OFF_TOOLTIP),
+				NWidget(WWT_TEXTBTN, Colours::Grey, WID_BSE_HIGHLIGHT_ON), SetMinimalSize(60, 12), SetFill(1, 0), SetStringTip(STR_STATION_BUILD_COVERAGE_ON, STR_STATION_BUILD_COVERAGE_AREA_ON_TOOLTIP),
+			EndContainer(),
+			NWidget(WWT_EMPTY, Colours::Invalid, WID_BSE_INFO), SetFill(1, 0), SetResize(0, 1), SetMinimalTextLines(4, 2 * WidgetDimensions::unscaled.vsep_normal),
+		EndContainer(),
+	EndContainer(),
+};
+
+/** Window definition for the window to choose the direction of a subway entrance. */
+static WindowDesc _build_subway_entrance_desc(
+	WindowPosition::Automatic, {}, 0, 0,
+	WindowClass::BuildStation, WindowClass::BuildToolbar,
+	WindowDefaultFlag::Construction,
+	_nested_build_subway_entrance_widgets
+);
+
+/**
+ * Open the window to choose the direction of a subway entrance.
+ * @param parent The railway toolbar.
+ */
+static void ShowSubwayEntrancePicker(Window *parent)
+{
+	new BuildSubwayEntranceWindow(_build_subway_entrance_desc, parent);
 }
 
 struct BuildRailDepotWindow : public PickerWindowBase {

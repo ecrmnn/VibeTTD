@@ -408,7 +408,7 @@ static bool ConScrollToTile(std::span<std::string_view> argv)
 		case 1: {
 			auto result = ParseInteger(argv[arg_index], 0);
 			if (result.has_value()) {
-				if (*result >= Map::Size()) {
+				if (*result >= Map::TotalSize()) {
 					IConsolePrint(CC_ERROR, "Tile does not exist.");
 					return true;
 				}

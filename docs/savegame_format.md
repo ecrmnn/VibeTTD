@@ -15,6 +15,7 @@ In ASCII, these values are possible:
 - `OTTX` - Compressed with LZMA.
 
 `[4..5]` - The next two bytes indicate which savegame version used.
+In VibeTTD, the highest bit is a mark; see [Savegames of VibeTTD](#savegames-of-vibettd).
 
 `[6..7]` - The next two bytes can be ignored, and were only used in really old savegames.
 
@@ -212,3 +213,46 @@ When saving, each `script-data-type` starts with the type marker saved as `uint8
   - (no data follows)
 
 The first data type is always a `SQSL_TABLE`.
+
+## Savegames of VibeTTD
+
+VibeTTD does not define its own savegame versions, because OpenTTD would use the same numbers for something else.
+The version is always the version of OpenTTD whose data the savegame contains.
+
+A savegame only differs from those of OpenTTD when the game uses a feature that stores data OpenTTD does not know.
+All other savegames can be exchanged freely between the two.
+When such a feature is used:
+
+- The highest bit (`0x8000`) of the savegame version is set.
+  OpenTTD then reports that the savegame is too new, instead of loading something it does not understand.
+- The first chunk is `VIBE`, a `ChunkType::Table` with the features that are needed to load the savegame.
+  Each record has the `name` (`str`) of a feature, and the `version` (`uint16`) of its data.
+  Loading fails with an error message when a feature is unknown, or when its version is higher than supported.
+  Savegames of other modified versions of OpenTTD can have the mark too, and are recognised by not starting with this chunk.
+
+Each feature is only listed when the current game uses it.
+The features are defined in `src/saveload/vibettd_sl.cpp`:
+
+| Name          | Version | Used when                        | Data |
+|---------------|---------|----------------------------------|------|
+| `underground` | 2       | anything is built underground    | Chunk `UGMP`, and references to underground tiles in all other chunks |
+
+### Underground tiles
+
+Below each tile of the map there is an underground tile.
+The index of an underground tile is the index of the tile above it plus the number of tiles of the map, so it is higher than any index in savegames of OpenTTD.
+The Y coordinate of vehicles that are underground is increased in the same way, by the length of the map.
+
+The chunk `UGMP` is a `ChunkType::SparseTable` with all underground tiles that are not solid rock.
+The index of a record is the index of the tile above it, and the fields are the same as those of the map (`type` and `m1` to `m8`).
+The height is not stored, as it is always zero.
+
+The two ends of a subway ramp have bit 0 of `m2` set.
+In savegames without the feature `underground` this bit has no meaning, and it is cleared for all tunnels.
+
+### Subway entrances
+
+Since version 2 of the feature `underground`, stations can have entrances on the surface.
+These are station tiles with station type 9, which OpenTTD does not have.
+A station with an entrance also counts as something that is built underground, because its entrances remain when its platforms are removed.
+Savegames with version 1 of the feature can be loaded, but their underground stations do not serve anything until entrances are built.

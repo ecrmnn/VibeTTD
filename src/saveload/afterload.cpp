@@ -558,6 +558,8 @@ bool AfterLoadGame()
 {
 	SetSignalHandlers();
 
+	AfterLoadSubwayRamps();
+
 	extern TileIndex _cur_tileloop_tile; // From landscape.cpp.
 	/* The LFSR used in RunTileLoop iteration cannot have a zeroed state, make it non-zeroed. */
 	if (_cur_tileloop_tile == 0) _cur_tileloop_tile = TileIndex{1};
@@ -929,7 +931,7 @@ bool AfterLoadGame()
 		}
 	}
 
-	for (const auto t : Map::Iterate()) {
+	for (const auto t : Map::IterateAll()) {
 		switch (GetTileType(t)) {
 			case TileType::Station: {
 				BaseStation *bst = BaseStation::GetByTile(t);
@@ -938,13 +940,18 @@ bool AfterLoadGame()
 				if (!IsBuoy(t) && bst->owner != GetTileOwner(t)) SlErrorCorrupt("Wrong owner for station tile");
 
 				/* Set up station spread */
-				bst->spread.Add(t);
+				bst->spread.Add(SurfaceTile(t));
+				if (IsUndergroundTile(t)) bst->underground_station.Add(t);
 
 				/* Waypoints don't have road stops/oil rigs in the old format */
 				if (!Station::IsExpected(bst)) break;
 				Station *st = Station::From(bst);
 
 				switch (GetStationType(t)) {
+					case StationType::SubwayEntrance:
+						st->subway_entrances.Add(t);
+						break;
+
 					case StationType::Truck:
 					case StationType::Bus:
 						if (IsSavegameVersionBefore(SaveLoadVersion::MultipleRoadStops)) {

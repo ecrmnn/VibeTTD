@@ -436,6 +436,7 @@ enum class MapMenuEntries : uint8_t {
 	ShowSignList, ///< Open sign list window.
 	ShowTownDirectory, ///< Open window with list of towns.
 	ShowIndustryDirectory, ///< Open window with list of industries.
+	ToggleUnderground, ///< Switch the main view between the surface and the underground.
 };
 
 static CallBackFunction ToolbarMapClick(Window *w)
@@ -445,6 +446,8 @@ static CallBackFunction ToolbarMapClick(Window *w)
 	list.push_back(MakeDropDownListStringItem(STR_MAP_MENU_EXTRA_VIEWPORT, MapMenuEntries::ShowExtraViewport));
 	list.push_back(MakeDropDownListStringItem(STR_MAP_MENU_LINGRAPH_LEGEND, MapMenuEntries::ShowLinkGraph));
 	list.push_back(MakeDropDownListStringItem(STR_MAP_MENU_SIGN_LIST, MapMenuEntries::ShowSignList));
+	list.push_back(MakeDropDownListDividerItem());
+	list.push_back(MakeDropDownListCheckedItem(GetMainWindow()->viewport->underground, STR_MAP_MENU_UNDERGROUND_VIEW, MapMenuEntries::ToggleUnderground));
 	PopupMainToolbarMenu(w, WID_TN_SMALL_MAP, std::move(list), 0);
 	return CallBackFunction::None;
 }
@@ -476,6 +479,7 @@ static CallBackFunction MenuClickMap(int index)
 		case MapMenuEntries::ShowSignList: ShowSignList(); break;
 		case MapMenuEntries::ShowTownDirectory: ShowTownDirectory(); break;
 		case MapMenuEntries::ShowIndustryDirectory: ShowIndustryDirectory(); break;
+		case MapMenuEntries::ToggleUnderground: ToggleUndergroundView(); break;
 	}
 	return CallBackFunction::None;
 }

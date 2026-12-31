@@ -3318,7 +3318,7 @@ public:
 					} else {
 						if (mainwindow->viewport->follow_vehicle == v->index) mainwindow->viewport->follow_vehicle = VehicleID::Invalid();
 						const Vehicle *moving_front = v->GetMovingFront();
-						ScrollMainWindowTo(moving_front->x_pos, moving_front->y_pos, moving_front->z_pos);
+						ScrollMainWindowToVehicle(moving_front);
 					}
 				}
 				break;
@@ -3548,7 +3548,7 @@ void StopGlobalFollowVehicle(const Vehicle *v)
 	Window *w = GetMainWindow();
 	if (w->viewport->follow_vehicle == v->index) {
 		const Vehicle *moving_front = v->GetMovingFront();
-		ScrollMainWindowTo(moving_front->x_pos, moving_front->y_pos, moving_front->z_pos, true); // lock the main view on the vehicle's last position
+		ScrollMainWindowToVehicle(moving_front, true); // lock the main view on the vehicle's last position
 		w->viewport->CancelFollow(*w);
 	}
 }

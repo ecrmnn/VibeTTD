@@ -140,6 +140,7 @@ public:
 	/**
 	 * Check if this tile can be built on. A tile is considered buildable if it's clear,
 	 * has trees, is a coast tile or is a tile with a single road bit (half a road) owned either by a town or the current company.
+	 * An underground tile is not buildable when there is water above it.
 	 *
 	 * @param tile The tile to check on.
 	 * @pre ScriptMap::IsValidTile(tile).

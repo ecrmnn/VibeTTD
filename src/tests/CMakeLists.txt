@@ -17,6 +17,7 @@ add_test_files(
     string_func.cpp
     test_hotkeys.cpp
     test_main.cpp
+    test_map_layers.cpp
     test_network_crypto.cpp
     test_script_admin.cpp
     test_view_rotation.cpp

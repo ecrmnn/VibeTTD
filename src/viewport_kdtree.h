@@ -22,6 +22,8 @@ struct ViewportSignKdtreeItem {
 		VKI_WAYPOINT,
 		VKI_TOWN,
 		VKI_SIGN,
+		VKI_UNDERGROUND_STATION, ///< Sign of a station in the underground view.
+		VKI_UNDERGROUND_TOWN, ///< Sign of a town in the underground view.
 	};
 	ItemType type;
 	std::variant<StationID, TownID, SignID> id;
@@ -54,6 +56,8 @@ struct ViewportSignKdtreeItem {
 	static ViewportSignKdtreeItem MakeWaypoint(StationID id);
 	static ViewportSignKdtreeItem MakeTown(TownID id);
 	static ViewportSignKdtreeItem MakeSign(SignID id);
+	static ViewportSignKdtreeItem MakeUndergroundStation(StationID id);
+	static ViewportSignKdtreeItem MakeUndergroundTown(TownID id);
 };
 
 struct Kdtree_ViewportSignXYFunc {

@@ -430,3 +430,39 @@ TEST_CASE("ViewRotation - Upper corner of a tile")
 		}
 	}
 }
+
+TEST_CASE("ViewRotation - Underground")
+{
+	Map::Allocate(64, 128);
+
+	for (ViewRotation r : ROTATIONS) {
+		AutoRestoreBackup backup(_view_rotation, r);
+		for (int x : {1, 20, 62}) {
+			for (int y : {1, 50, 126}) {
+				const TileIndex surface = TileXY(x, y);
+				const TileIndex tile = UndergroundTile(surface);
+
+				/* The underground turns together with the surface, so they have the same neighbours on the screen. */
+				CHECK(TileAddXYInView(tile, 1, 0) == UndergroundTile(TileAddXYInView(surface, 1, 0)));
+				CHECK(TileAddXYInView(tile, 0, 1) == UndergroundTile(TileAddXYInView(surface, 0, 1)));
+
+				/* A position on the screen leads back to the same tile, which is within the map so it does not get clamped. */
+				const Point pt = RemapCoords2(TileX(tile) * TILE_SIZE + 5, TileY(tile) * TILE_SIZE + 9);
+				bool clamped;
+				const Point world = InverseRemapCoords2(pt.x, pt.y, true, &clamped, true);
+				CHECK(TileVirtXY(world.x, world.y) == tile);
+				CHECK_FALSE(clamped);
+			}
+		}
+
+		/* Positions outside of the map are moved to a tile underground, never to the surface next to it. */
+		for (int x : {-100000, 0, 100000}) {
+			for (int y : {-100000, 100000}) {
+				const Point world = InverseRemapCoords2(x, y, true, nullptr, true);
+				const TileIndex tile = TileVirtXY(world.x, world.y);
+				CHECK(IsUndergroundTile(tile));
+				CHECK(IsInnerTile(tile));
+			}
+		}
+	}
+}

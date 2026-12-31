@@ -61,7 +61,7 @@
 	if (!::IsValidTile(t2)) return false;
 
 	/* Tiles not neighbouring */
-	if (::DistanceManhattan(t1, t2) != 1) return false;
+	if (::DistanceManhattan(t1, t2) != 1 || !::AreOnSameLayer(t1, t2)) return false;
 
 	DiagDirection to_other_tile = ::DiagdirBetweenTiles(t2, t1);
 

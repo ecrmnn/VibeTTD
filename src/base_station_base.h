@@ -35,6 +35,7 @@ struct RoadStopTileData {
 struct BaseStation : StationPool::PoolItem<&_station_pool> {
 	TileIndex xy = INVALID_TILE; ///< Base tile of the station
 	TrackedViewportSign sign{}; ///< NOSAVE: Dimensions of sign
+	TrackedViewportSign underground_sign{}; ///< NOSAVE: Dimensions of the sign in the underground view, only valid for stations with underground platforms.
 	uint8_t delete_ctr = 0; ///< Delete counter. If greater than 0 then it is decremented until it reaches 0; the waypoint is then is deleted.
 
 	std::string name{}; ///< Custom name
@@ -59,7 +60,9 @@ struct BaseStation : StationPool::PoolItem<&_station_pool> {
 	CargoTypes cached_roadstop_cargo_triggers{}; ///< NOSAVE: Combined cargo trigger bitmask for road stops
 
 	TileArea train_station{INVALID_TILE, 0, 0}; ///< Tile area the train 'station' part covers
-	TileArea spread{}; ///< NOSAVE: Station spread tile area.
+	TileArea underground_station{INVALID_TILE, 0, 0}; ///< NOSAVE: Tile area the train 'station' part covers below the surface, as underground tiles.
+	TileArea subway_entrances{INVALID_TILE, 0, 0}; ///< NOSAVE: Tile area the entrances to the underground platforms cover on the surface.
+	TileArea spread{}; ///< NOSAVE: Station spread tile area. For underground tiles it contains the tiles above them.
 
 	std::vector<RoadStopTileData> custom_roadstop_tile_data{}; ///< List of custom road stop tile data
 
@@ -113,6 +116,25 @@ struct BaseStation : StationPool::PoolItem<&_station_pool> {
 	}
 
 	/**
+	 * Get the tile area of the train 'station' part on one of the layers of the map.
+	 * @param tile Any tile on the wanted layer.
+	 * @return The tile area, which is empty when there are no platforms on this layer.
+	 */
+	inline TileArea &GetTrainStationArea(TileIndex tile)
+	{
+		return IsUndergroundTile(tile) ? this->underground_station : this->train_station;
+	}
+
+	/**
+	 * Check whether there are platforms for trains, either on the surface or underground.
+	 * @return \c true iff there is at least one platform tile.
+	 */
+	inline bool HasTrainStation() const
+	{
+		return !this->train_station.IsEmpty() || !this->underground_station.IsEmpty();
+	}
+
+	/**
 	 * Get the tile area for a given station type.
 	 * @param type the type of the area
 	 * @return The tile area.
@@ -154,7 +176,21 @@ struct BaseStation : StationPool::PoolItem<&_station_pool> {
 	 */
 	inline bool IsInUse() const
 	{
-		return this->facilities.Any({StationFacility::Train, StationFacility::TruckStop, StationFacility::BusStop, StationFacility::Airport, StationFacility::Dock});
+		return this->facilities.Any({StationFacility::Train, StationFacility::TruckStop, StationFacility::BusStop, StationFacility::Airport, StationFacility::Dock}) || !this->subway_entrances.IsEmpty();
+	}
+
+	/**
+	 * Get the facilities of which the symbols are shown after the name of the station.
+	 * @return The facilities, with #STATION_FACILITY_SUBWAY for underground platforms, and StationFacility::Train only for platforms on the surface.
+	 */
+	inline StationFacilities GetFacilitiesForName() const
+	{
+		StationFacilities result = this->facilities;
+		if (!this->underground_station.IsEmpty()) {
+			result.Set(STATION_FACILITY_SUBWAY);
+			if (this->train_station.IsEmpty()) result.Reset(StationFacility::Train);
+		}
+		return result;
 	}
 
 	inline uint8_t GetRoadStopRandomBits(TileIndex tile) const

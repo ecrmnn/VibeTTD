@@ -316,7 +316,7 @@ WaterRegionPatchDesc GetWaterRegionPatchInfo(TileIndex tile)
  */
 void InvalidateWaterRegion(TileIndex tile)
 {
-	if (!IsValidTile(tile)) return;
+	if (!IsValidTile(tile) || IsUndergroundTile(tile)) return;
 
 	auto invalidate_region = [](TileIndex tile) {
 		const WaterRegionIndex water_region_index = GetWaterRegionIndex(tile);

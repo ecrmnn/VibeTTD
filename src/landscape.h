@@ -134,7 +134,7 @@ inline Point InverseRemapViewCoords(int x, int y)
 	return pt;
 }
 
-Point InverseRemapCoords2(int x, int y, bool clamp_to_map = false, bool *clamped = nullptr);
+Point InverseRemapCoords2(int x, int y, bool clamp_to_map = false, bool *clamped = nullptr, bool underground = false);
 
 uint ApplyFoundationToSlope(Foundation f, Slope &s);
 /**

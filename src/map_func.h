@@ -194,6 +194,11 @@ public:
 
 /**
  * Size related data of the map.
+ *
+ * The map consists of two layers of the same size: the surface, followed by the underground.
+ * The functions of this struct are about the surface, unless they say otherwise. The underground
+ * tile below a surface tile has the same X coordinate, and a Y coordinate that is Map::SizeY() higher.
+ * @see IsUndergroundTile, SurfaceTile, UndergroundTile
  */
 struct Map {
 private:
@@ -215,10 +220,13 @@ private:
 		TileIndex index;
 	};
 
-	/** Iterable ensemble of all %Tiles. */
+	/** Iterable ensemble of a range of %Tiles. */
 	struct IterateWrapper {
-		Iterator begin() { return Iterator(TileIndex{}); }
-		Iterator end() { return Iterator(TileIndex{Map::Size()}); }
+		uint first; ///< Index of the first tile.
+		uint last; ///< Index of the tile after the last one.
+
+		Iterator begin() { return Iterator(TileIndex{this->first}); }
+		Iterator end() { return Iterator(TileIndex{this->last}); }
 		bool empty() { return false; }
 	};
 
@@ -233,6 +241,7 @@ private:
 
 public:
 	static void Allocate(uint size_x, uint size_y);
+	static void ClearUnderground();
 	static void CountLandTiles();
 
 	/**
@@ -283,6 +292,15 @@ public:
 	}
 
 	/**
+	 * Get the size of the surface and the underground together.
+	 * @return The number of tiles of all layers of the map.
+	 */
+	[[debug_inline]] static inline uint TotalSize()
+	{
+		return Map::size * MAP_LAYERS;
+	}
+
+	/**
 	 * Gets the maximum X coordinate within the map, including TileType::Void
 	 * @return the maximum X coordinate
 	 */
@@ -312,7 +330,7 @@ public:
 	}
 
 	/**
-	 * 'Wraps' the given "tile" so it is within the map.
+	 * 'Wraps' the given "tile" so it is within the surface of the map.
 	 * It does this by masking the 'high' bits of.
 	 * @param tile the tile to 'wrap'.
 	 * @return The wrapped tile.
@@ -320,6 +338,17 @@ public:
 	static inline TileIndex WrapToMap(TileIndex tile)
 	{
 		return TileIndex{tile.base() & Map::tile_mask};
+	}
+
+	/**
+	 * Adds an offset to a tile, and 'wraps' the result so it is within the layer of that tile.
+	 * @param tile The tile to add the offset to.
+	 * @param offset The offset to add.
+	 * @return The wrapped tile.
+	 */
+	static inline TileIndex WrapToLayer(TileIndex tile, TileIndexDiff offset)
+	{
+		return TileIndex{(tile.base() & ~Map::tile_mask) | ((tile.base() + offset) & Map::tile_mask)};
 	}
 
 	/**
@@ -360,10 +389,22 @@ public:
 	}
 
 	/**
-	 * Returns an iterable ensemble of all Tiles
-	 * @return an iterable ensemble of all Tiles
+	 * Returns an iterable ensemble of all Tiles of the surface.
+	 * @return an iterable ensemble of all Tiles of the surface.
 	 */
-	static IterateWrapper Iterate() { return IterateWrapper(); }
+	static IterateWrapper Iterate() { return {0, Map::Size()}; }
+
+	/**
+	 * Returns an iterable ensemble of all Tiles of the underground.
+	 * @return An iterable ensemble of all Tiles of the underground.
+	 */
+	static IterateWrapper IterateUnderground() { return {Map::Size(), Map::TotalSize()}; }
+
+	/**
+	 * Returns an iterable ensemble of all Tiles of the surface and the underground.
+	 * @return An iterable ensemble of all Tiles.
+	 */
+	static IterateWrapper IterateAll() { return {0, Map::TotalSize()}; }
 };
 
 /**
@@ -429,6 +470,96 @@ TileIndex TileVirtXYClampedToMap(int x, int y);
 [[debug_inline]] static inline uint TileY(TileIndex tile)
 {
 	return tile.base() >> Map::LogX();
+}
+
+/**
+ * Check whether a tile is in the underground layer of the map.
+ * @param tile The tile to check.
+ * @return \c true iff the tile is underground. This is \c false for tiles outside the map.
+ */
+[[debug_inline]] inline bool IsUndergroundTile(TileIndex tile)
+{
+	return tile.base() >= Map::Size() && tile.base() < Map::TotalSize();
+}
+
+/**
+ * Get the tile on the surface that is above an underground tile.
+ * @param tile The tile, on either layer.
+ * @return The tile above it, or \a tile itself when it is on the surface.
+ */
+[[debug_inline]] inline TileIndex SurfaceTile(TileIndex tile)
+{
+	return Map::WrapToMap(tile);
+}
+
+/**
+ * Get the underground tile that is below a tile on the surface.
+ * @param tile The tile, on either layer.
+ * @return The tile below it, or \a tile itself when it is underground.
+ */
+[[debug_inline]] inline TileIndex UndergroundTile(TileIndex tile)
+{
+	return TileIndex{SurfaceTile(tile).base() + Map::Size()};
+}
+
+/**
+ * Get the distance between a position on the surface and the position directly below it, along the Y axis of the world.
+ * @return The distance in world coordinates.
+ */
+inline int UndergroundVirtOffset()
+{
+	return Map::SizeY() * TILE_SIZE;
+}
+
+/**
+ * Get the Y component a position in the world has on the surface.
+ * @param y The Y component of the position, in world coordinates.
+ * @return \a y when the position is on the surface, otherwise the Y component of the position directly above it.
+ */
+inline int SurfaceVirtY(int y)
+{
+	return y >= UndergroundVirtOffset() ? y - UndergroundVirtOffset() : y;
+}
+
+/**
+ * Check whether two tiles are on the same layer of the map.
+ * @param a The first tile.
+ * @param b The second tile.
+ * @return \c true iff both tiles are within the map, and either both on the surface or both underground.
+ */
+inline bool AreOnSameLayer(TileIndex a, TileIndex b)
+{
+	return a < Map::TotalSize() && b < Map::TotalSize() && IsUndergroundTile(a) == IsUndergroundTile(b);
+}
+
+/**
+ * Get the Y component a tile has on the surface, i.e. ignoring which layer it is on.
+ * @param tile The tile to get the Y component of.
+ * @return The Y component of the tile on the surface.
+ */
+[[debug_inline]] inline uint TileSurfaceY(TileIndex tile)
+{
+	return TileY(tile) & Map::MaxY();
+}
+
+/**
+ * Get the lowest Y component of the tiles that are on the same layer as the given Y component.
+ * @param y The Y component of a tile.
+ * @return The first Y component of the layer.
+ */
+[[debug_inline]] inline uint LayerMinY(uint y)
+{
+	return y & ~Map::MaxY();
+}
+
+/**
+ * Get the highest Y component of the tiles that are on the same layer as the given Y component.
+ * @param y The Y component of a tile.
+ * @return The last Y component of the layer, including TileType::Void.
+ */
+[[debug_inline]] inline uint LayerMaxY(uint y)
+{
+	return y | Map::MaxY();
 }
 
 /**
@@ -519,10 +650,10 @@ inline TileIndexDiffC TileIndexDiffCByDir(Direction dir)
 inline TileIndex AddTileIndexDiffCWrap(TileIndex tile, TileIndexDiffC diff)
 {
 	int x = TileX(tile) + diff.x;
-	int y = TileY(tile) + diff.y;
+	int y = TileSurfaceY(tile) + diff.y;
 	/* Negative value will become big positive value after cast */
 	if ((uint)x >= Map::SizeX() || (uint)y >= Map::SizeY()) return INVALID_TILE;
-	return TileXY(x, y);
+	return TileXY(x, LayerMinY(TileY(tile)) + y);
 }
 
 /**
@@ -542,7 +673,7 @@ inline TileIndexDiffC TileIndexToTileIndexDiffC(TileIndex tile_a, TileIndex tile
 	return difference;
 }
 
-/* Functions to calculate distances */
+/* Functions to calculate distances. These are horizontal distances: it does not matter whether tiles are on the surface or underground. */
 uint DistanceManhattan(TileIndex, TileIndex); ///< also known as L1-Norm. Is the shortest distance one could go over diagonal tracks (or roads)
 uint DistanceSquare(TileIndex, TileIndex); ///< Euclidean- or L2-Norm squared
 uint DistanceMax(TileIndex, TileIndex); ///< also known as L-Infinity-Norm
@@ -627,7 +758,7 @@ inline TileIndex TileAddByDiagDir(TileIndex tile, DiagDirection dir)
 inline DiagDirection DiagdirBetweenTiles(TileIndex tile_from, TileIndex tile_to)
 {
 	int dx = (int)TileX(tile_to) - (int)TileX(tile_from);
-	int dy = (int)TileY(tile_to) - (int)TileY(tile_from);
+	int dy = (int)TileSurfaceY(tile_to) - (int)TileSurfaceY(tile_from);
 	if (dx == 0) {
 		if (dy == 0) return DiagDirection::Invalid;
 		return (dy < 0 ? DiagDirection::NW : DiagDirection::SE);

@@ -82,6 +82,8 @@ FileToSaveLoad _file_to_saveload; ///< File to save or load in the openttd loop.
 uint32_t _ttdp_version;         ///< version of TTDP savegame (if applicable)
 SaveLoadVersion _sl_version;  ///< the major savegame version identifier
 uint8_t   _sl_minor_version;     ///< the minor savegame version, DO NOT USE!
+static bool _sl_save_marked;     ///< whether the savegame being saved has to be marked with #VIBETTD_SAVEGAME_MARK
+static bool _sl_load_marked;     ///< whether the savegame being loaded is marked with #VIBETTD_SAVEGAME_MARK
 std::string _savegame_format; ///< how to compress savegames
 bool _do_autosave;            ///< are we doing an autosave at the moment?
 
@@ -222,8 +224,10 @@ static SaveLoadParams _sl; ///< Parameters used for/at saveload.
 static const std::vector<ChunkHandlerRef> &ChunkHandlers()
 {
 	/* These define the chunks */
+	extern const ChunkHandlerTable _vibettd_chunk_handlers;
 	extern const ChunkHandlerTable _gamelog_chunk_handlers;
 	extern const ChunkHandlerTable _map_chunk_handlers;
+	extern const ChunkHandlerTable _underground_chunk_handlers;
 	extern const ChunkHandlerTable _misc_chunk_handlers;
 	extern const ChunkHandlerTable _name_chunk_handlers;
 	extern const ChunkHandlerTable _cheat_chunk_handlers;
@@ -261,8 +265,10 @@ static const std::vector<ChunkHandlerRef> &ChunkHandlers()
 
 	/** List of all chunks in a savegame. */
 	static const ChunkHandlerTable _chunk_handler_tables[] = {
+		_vibettd_chunk_handlers, // Must be the first, to stop loading in time when a feature is unknown.
 		_gamelog_chunk_handlers,
 		_map_chunk_handlers,
+		_underground_chunk_handlers,
 		_misc_chunk_handlers,
 		_name_chunk_handlers,
 		_cheat_chunk_handlers,
@@ -2300,7 +2306,7 @@ static void SlLoadCheckChunk(const ChunkHandler &ch)
  */
 static void SlSaveChunk(const ChunkHandler &ch)
 {
-	if (ch.type == ChunkType::ReadOnly) return;
+	if (ch.type == ChunkType::ReadOnly || !ch.IsNeeded()) return;
 
 	for (uint8_t b : ch.id) SlWriteByte(b);
 	Debug(Facility::Sl, Severity::Warning, "Saving chunk {}", ch.GetName());
@@ -2356,10 +2362,22 @@ static const ChunkHandler *SlFindChunkHandler(ChunkId id)
 	return nullptr;
 }
 
+/**
+ * Read the identifier of the first chunk, and check whether this is a savegame of VibeTTD when it is marked as such.
+ * @return The identifier.
+ */
+static ChunkId SlReadFirstChunkId()
+{
+	ChunkId id = SlReadChunkId();
+	/* Other modified versions of OpenTTD use the same mark, but they do not start with a list of our features. */
+	if (_sl_load_marked && id != ChunkId{"VIBE"}) SlError(STR_GAME_SAVELOAD_ERROR_PATCHPACK);
+	return id;
+}
+
 /** Load all chunks */
 static void SlLoadChunks()
 {
-	for (ChunkId id = SlReadChunkId(); !id.Empty(); id = SlReadChunkId()) {
+	for (ChunkId id = SlReadFirstChunkId(); !id.Empty(); id = SlReadChunkId()) {
 		Debug(Facility::Sl, Severity::Warning, "Loading chunk {}", id.AsString());
 
 		const ChunkHandler *ch = SlFindChunkHandler(id);
@@ -2371,7 +2389,7 @@ static void SlLoadChunks()
 /** Load all chunks for savegame checking */
 static void SlLoadCheckChunks()
 {
-	for (ChunkId id = SlReadChunkId(); !id.Empty(); id = SlReadChunkId()) {
+	for (ChunkId id = SlReadFirstChunkId(); !id.Empty(); id = SlReadChunkId()) {
 		Debug(Facility::Sl, Severity::Warning, "Loading chunk {}", id.AsString());
 
 		const ChunkHandler *ch = SlFindChunkHandler(id);
@@ -2967,6 +2985,7 @@ static void ResetSaveloadData()
 	ClearRoadTypeLabelList();
 	ResetOldWaypoints();
 	ResetSettings();
+	ResetLoadedVibeTTDFeatures();
 }
 
 /**
@@ -3050,7 +3069,7 @@ static SaveLoadResult SaveFileToDisk(bool threaded)
 		/* We have written our stuff to memory, now write it to file! */
 		_sl.sf->Write(fmt.tag.data(), fmt.tag.size());
 
-		uint32_t version = TO_BE32(to_underlying(SAVEGAME_VERSION) << 16);
+		uint32_t version = TO_BE32((to_underlying(SAVEGAME_VERSION) | (_sl_save_marked ? VIBETTD_SAVEGAME_MARK : 0)) << 16);
 		_sl.sf->Write(reinterpret_cast<uint8_t *>(&version), sizeof(version));
 
 		_sl.sf = fmt.init_write(_sl.sf, compression);
@@ -3109,6 +3128,8 @@ static SaveLoadResult DoSave(std::shared_ptr<SaveFilter> writer, bool threaded)
 
 	_sl_version = SAVEGAME_VERSION;
 
+	_sl_save_marked = DetermineVibeTTDFeaturesToSave();
+
 	SaveViewportBeforeSaveGame();
 	SlSaveChunks();
 
@@ -3156,7 +3177,9 @@ static const SaveLoadFormat *DetermineSaveLoadFormat(SaveLoadFormatTag tag, uint
 	auto fmt = std::ranges::find(_saveload_formats, tag, &SaveLoadFormat::tag);
 	if (fmt != std::end(_saveload_formats)) {
 		/* Check version number */
-		_sl_version = (SaveLoadVersion)(TO_BE32(raw_version) >> 16);
+		uint16_t version = TO_BE32(raw_version) >> 16;
+		_sl_load_marked = (version & VIBETTD_SAVEGAME_MARK) != 0;
+		_sl_version = (SaveLoadVersion)(version & ~VIBETTD_SAVEGAME_MARK);
 		/* Minor is not used anymore from version 18.0, but it is still needed
 		 * in versions before that (4 cases) which can't be removed easy.
 		 * Therefore it is loaded, but never saved (or, it saves a 0 in any scenario). */
@@ -3174,6 +3197,7 @@ static const SaveLoadFormat *DetermineSaveLoadFormat(SaveLoadFormatTag tag, uint
 	_sl.lf->Reset();
 	_sl_version = SaveLoadVersion::MinVersion;
 	_sl_minor_version = 0;
+	_sl_load_marked = false;
 
 	/* Try to find the LZO savegame format; it uses 'OTTD' as tag. */
 	fmt = std::ranges::find(_saveload_formats, SAVEGAME_TAG_LZO, &SaveLoadFormat::tag);

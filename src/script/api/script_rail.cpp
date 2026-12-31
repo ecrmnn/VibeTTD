@@ -140,6 +140,7 @@
 	EnforcePrecondition(false, tile != front);
 	EnforcePrecondition(false, ::IsValidTile(tile));
 	EnforcePrecondition(false, ::IsValidTile(front));
+	EnforcePrecondition(false, ::AreOnSameLayer(tile, front));
 	EnforcePrecondition(false, ::TileX(tile) == ::TileX(front) || ::TileY(tile) == ::TileY(front));
 	EnforcePrecondition(false, IsRailTypeAvailable(GetCurrentRailType()));
 
@@ -170,6 +171,23 @@
 
 	bool adjacent = station_id != ScriptStation::STATION_JOIN_ADJACENT;
 	return ScriptObject::Command<Commands::BuildRailStation>::Do(tile, (::RailType)GetCurrentRailType(), direction == RAILTRACK_NW_SE ? Axis::Y : Axis::X, num_platforms, platform_length, STAT_CLASS_DFLT, 0, ScriptStation::IsValidStation(station_id) ? station_id : StationID::Invalid(), adjacent, false, false);
+}
+
+/* static */ bool ScriptRail::IsSubwayEntranceTile(TileIndex tile)
+{
+	if (!::IsValidTile(tile)) return false;
+	return ::IsSubwayEntranceTile(tile);
+}
+
+/* static */ bool ScriptRail::BuildSubwayEntrance(TileIndex tile, TileIndex front, StationID station_id)
+{
+	EnforceCompanyModeValid(false);
+	EnforcePrecondition(false, ::IsValidTile(tile) && !::IsUndergroundTile(tile));
+	EnforcePrecondition(false, ::IsValidTile(front) && !::IsUndergroundTile(front));
+	EnforcePrecondition(false, ::DistanceManhattan(tile, front) == 1);
+	EnforcePrecondition(false, station_id == ScriptStation::STATION_JOIN_ADJACENT || ScriptStation::IsValidStation(station_id));
+
+	return ScriptObject::Command<Commands::BuildSubwayEntrance>::Do(tile, ::DiagdirBetweenTiles(tile, front), station_id == ScriptStation::STATION_JOIN_ADJACENT ? ::StationID::Invalid() : station_id);
 }
 
 /* static */ bool ScriptRail::BuildNewGRFRailStation(TileIndex tile, RailTrack direction, SQInteger num_platforms, SQInteger platform_length, StationID station_id, CargoType cargo_type, IndustryType source_industry, IndustryType goal_industry, SQInteger distance, bool source_station)
@@ -279,6 +297,7 @@
 {
 	if (!IsRailTile(tile)) return false;
 	if (from == to || ScriptMap::DistanceManhattan(from, tile) != 1 || ScriptMap::DistanceManhattan(tile, to) != 1) return false;
+	if (!::AreOnSameLayer(from, tile) || !::AreOnSameLayer(tile, to)) return false;
 
 	if (to < from) std::swap(from, to);
 
@@ -364,6 +383,7 @@ static Track SimulateDrag(TileIndex from, TileIndex tile, TileIndex *to)
 	EnforcePrecondition(false, ::IsValidTile(from));
 	EnforcePrecondition(false, ::IsValidTile(tile));
 	EnforcePrecondition(false, ::IsValidTile(to));
+	EnforcePrecondition(false, ::AreOnSameLayer(from, tile) && ::AreOnSameLayer(tile, to));
 	EnforcePrecondition(false, ::DistanceManhattan(from, tile) == 1);
 	EnforcePrecondition(false, ::DistanceManhattan(tile, to) >= 1);
 	EnforcePrecondition(false, IsRailTypeAvailable(GetCurrentRailType()));
@@ -382,6 +402,7 @@ static Track SimulateDrag(TileIndex from, TileIndex tile, TileIndex *to)
 	EnforcePrecondition(false, ::IsValidTile(from));
 	EnforcePrecondition(false, ::IsValidTile(tile));
 	EnforcePrecondition(false, ::IsValidTile(to));
+	EnforcePrecondition(false, ::AreOnSameLayer(from, tile) && ::AreOnSameLayer(tile, to));
 	EnforcePrecondition(false, ::DistanceManhattan(from, tile) == 1);
 	EnforcePrecondition(false, ::DistanceManhattan(tile, to) >= 1);
 	int diag_offset = abs(abs((int)::TileX(to) - (int)::TileX(tile)) - abs((int)::TileY(to) - (int)::TileY(tile)));
@@ -421,7 +442,7 @@ static const ScriptRailSignalData _possible_trackdirs[5][NUM_TRACK_DIRECTIONS] =
 
 /* static */ ScriptRail::SignalType ScriptRail::GetSignalType(TileIndex tile, TileIndex front)
 {
-	if (ScriptMap::DistanceManhattan(tile, front) != 1) return SIGNALTYPE_NONE;
+	if (ScriptMap::DistanceManhattan(tile, front) != 1 || !::AreOnSameLayer(tile, front)) return SIGNALTYPE_NONE;
 	if (!::IsTileType(tile, TileType::Railway) || !::HasSignals(tile)) return SIGNALTYPE_NONE;
 
 	int data_index = 2 + (::TileX(front) - ::TileX(tile)) + 2 * (::TileY(front) - ::TileY(tile));
@@ -453,6 +474,7 @@ static bool IsValidSignalType(int signal_type)
 {
 	EnforceCompanyModeValid(false);
 	EnforcePrecondition(false, ScriptMap::DistanceManhattan(tile, front) == 1)
+	EnforcePrecondition(false, ::AreOnSameLayer(tile, front));
 	EnforcePrecondition(false, ::IsPlainRailTile(tile));
 	EnforcePrecondition(false, ::IsValidSignalType(signal));
 
@@ -483,6 +505,7 @@ static bool IsValidSignalType(int signal_type)
 {
 	EnforceCompanyModeValid(false);
 	EnforcePrecondition(false, ScriptMap::DistanceManhattan(tile, front) == 1)
+	EnforcePrecondition(false, ::AreOnSameLayer(tile, front));
 	EnforcePrecondition(false, GetSignalType(tile, front) != SIGNALTYPE_NONE);
 
 	Track track = Track::Invalid;

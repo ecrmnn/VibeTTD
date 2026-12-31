@@ -19,8 +19,6 @@
 #include "../window_gui.h"
 #include "../window_func.h"
 #include "../viewport_func.h"
-#include "../landscape.h"
-#include "../core/backup_type.hpp"
 #include "../gfx_func.h"
 #include "../core/random_func.hpp"
 #include "../fios.h"
@@ -50,25 +48,21 @@ void SaveViewportBeforeSaveGame()
 		_saved_scrollpos_y = INT_MAX;
 		_saved_scrollpos_zoom = ZoomLevel::End;
 	} else {
-		_saved_scrollpos_x = w->viewport->scrollpos_x;
-		_saved_scrollpos_y = w->viewport->scrollpos_y;
-		if (_view_rotation != ViewRotation::None) {
-			/* The rotation is not saved, so save the position for when north is up. */
-			Point centre = InverseRemapCoords2(_saved_scrollpos_x + w->viewport->virtual_width / 2, _saved_scrollpos_y + w->viewport->virtual_height / 2, true);
-			AutoRestoreBackup rotation_backup(_view_rotation, ViewRotation::None);
-			centre = RemapCoords2(centre.x, centre.y);
-			_saved_scrollpos_x = centre.x - w->viewport->virtual_width / 2;
-			_saved_scrollpos_y = centre.y - w->viewport->virtual_height / 2;
-		}
+		Point pt = GetSurfaceScrollPosition(*w->viewport);
+		_saved_scrollpos_x = pt.x;
+		_saved_scrollpos_y = pt.y;
 		_saved_scrollpos_zoom = w->viewport->zoom;
 	}
 }
 
 void ResetViewportAfterLoadGame()
 {
-	if (_saved_scrollpos_x == INT_MAX && _saved_scrollpos_y == INT_MAX) return;
-
 	Window *w = GetMainWindow();
+
+	/* The saved position is always on the surface, and without one the map can still be different. */
+	w->viewport->underground = false;
+
+	if (_saved_scrollpos_x == INT_MAX && _saved_scrollpos_y == INT_MAX) return;
 
 	w->viewport->scrollpos_x = _saved_scrollpos_x;
 	w->viewport->scrollpos_y = _saved_scrollpos_y;

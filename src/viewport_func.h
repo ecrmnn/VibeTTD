@@ -20,6 +20,8 @@
 
 static const int TILE_HEIGHT_STEP = 50; ///< One Z unit tile height difference is displayed as 50m.
 
+struct ViewportData;
+
 void SetSelectionRed(bool);
 
 void InitializeWindowViewport(Window *w, int x, int y, int width, int height, std::variant<TileIndex, VehicleID> focus, ZoomLevel zoom);
@@ -79,6 +81,9 @@ void SetTileSelectBigSize(int ox, int oy, int sx, int sy);
 
 void ViewportDoDraw(const Viewport &vp, int left, int top, int right, int bottom);
 
+void SetViewportUnderground(Window *w, bool underground);
+void ToggleUndergroundView();
+Point GetSurfaceScrollPosition(const ViewportData &vp);
 bool ScrollWindowToTile(TileIndex tile, Window *w, bool instant = false);
 bool ScrollWindowTo(int x, int y, int z, Window *w, bool instant = false);
 
@@ -86,6 +91,7 @@ void RebuildViewportOverlay(Window *w);
 
 bool ScrollMainWindowToTile(TileIndex tile, bool instant = false);
 bool ScrollMainWindowTo(int x, int y, int z = -1, bool instant = false);
+bool ScrollMainWindowToVehicle(const Vehicle *v, bool instant = false);
 
 void UpdateAllVirtCoords();
 void ClearAllCachedNames();

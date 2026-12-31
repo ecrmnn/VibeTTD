@@ -58,6 +58,23 @@ struct StationTypeFilter
 	static constexpr bool IsWaypoint() { return false; }
 };
 
+/** Filter for stations that a subway entrance can lead to. */
+struct SubwayStationTypeFilter : StationTypeFilter {
+	/**
+	 * Check whether an entrance can lead to a station.
+	 * @param id The index of the station.
+	 * @return \c true iff the station exists and has underground platforms.
+	 */
+	static bool IsValidID(StationID id) { return StationTypeFilter::IsValidID(id) && !Station::Get(id)->underground_station.IsEmpty(); }
+
+	/**
+	 * Check whether an entrance can lead to a station.
+	 * @param st The station or waypoint.
+	 * @return \c true iff it is a station with underground platforms.
+	 */
+	static bool IsValidBaseStation(const BaseStation *st) { return StationTypeFilter::IsValidBaseStation(st) && !st->underground_station.IsEmpty(); }
+};
+
 template <bool ROAD, TileType TILE_TYPE>
 struct GenericWaypointTypeFilter
 {
@@ -72,6 +89,19 @@ using RailWaypointTypeFilter = GenericWaypointTypeFilter<false, TileType::Railwa
 using RoadWaypointTypeFilter = GenericWaypointTypeFilter<true, TileType::Road>;
 
 /**
+ * Get the tile to show when the player wants to see a station.
+ * @param st The station or waypoint.
+ * @return Its underground platforms when the player is looking at the underground, or when there is nothing on the surface. Otherwise the location of its sign.
+ */
+TileIndex GetStationViewTile(const BaseStation *st)
+{
+	if (st->underground_station.tile == INVALID_TILE) return st->xy;
+
+	bool only_underground = st->facilities == StationFacilities{StationFacility::Train} && st->train_station.tile == INVALID_TILE;
+	return only_underground || GetMainWindow()->viewport->underground ? st->underground_station.GetCentreTile() : st->xy;
+}
+
+/**
  * Calculates and draws the accepted or supplied cargo around the selected tile(s)
  * @param r Rect where the string is to be drawn.
  * @param sct which type of cargo is to be displayed (passengers/non-passengers)
@@ -81,7 +111,7 @@ using RoadWaypointTypeFilter = GenericWaypointTypeFilter<true, TileType::Road>;
  */
 int DrawStationCoverageAreaText(const Rect &r, StationCoverageType sct, int rad, bool supplies)
 {
-	TileIndex tile = TileVirtXY(_thd.pos.x, _thd.pos.y);
+	TileIndex tile = SurfaceTile(TileVirtXY(_thd.pos.x, _thd.pos.y));
 	CargoTypes cargo_mask{};
 	if (_thd.drawstyle == HT_RECT && tile < Map::Size()) {
 		CargoArray cargoes;
@@ -136,7 +166,7 @@ void FindStationsAroundSelection()
 
 	/* Waypoints can only be built on existing rail/road tiles, so don't extend area if not highlighting a rail tile. */
 	int max_c = T::IsWaypoint() && !T::IsAcceptableWaypointTile(location.tile) ? 0 : 1;
-	TileArea ta(TileXY(std::max<int>(0, x - max_c), std::max<int>(0, y - max_c)), TileXY(std::min<int>(Map::MaxX(), x + location.w + max_c), std::min<int>(Map::MaxY(), y + location.h + max_c)));
+	TileArea ta(TileXY(std::max<int>(0, x - max_c), std::max<int>(LayerMinY(y), y - max_c)), TileXY(std::min<int>(Map::MaxX(), x + location.w + max_c), std::min<int>(LayerMaxY(y), y + location.h + max_c)));
 
 	typename T::StationType *adjacent = nullptr;
 
@@ -533,7 +563,7 @@ public:
 					 * when the order had been removed and the station list hasn't been removed yet */
 					assert(st->owner == owner || st->owner == OWNER_NONE);
 
-					int x = DrawString(tr.left, tr.right, tr.top + (line_height - GetCharacterHeight(FontSize::Normal)) / 2, GetString(STR_STATION_LIST_STATION, st->index, st->facilities));
+					int x = DrawString(tr.left, tr.right, tr.top + (line_height - GetCharacterHeight(FontSize::Normal)) / 2, GetString(STR_STATION_LIST_STATION, st->index, st->GetFacilitiesForName()));
 					x += rtl ? -text_spacing : text_spacing;
 
 					/* show cargo waiting and station ratings */
@@ -631,9 +661,9 @@ public:
 				assert(st->owner == this->window_number || st->owner == OWNER_NONE);
 
 				if (IsCtrlPressed()) {
-					ShowExtraViewportWindow(st->xy);
+					ShowExtraViewportWindow(GetStationViewTile(st));
 				} else {
-					ScrollMainWindowToTile(st->xy);
+					ScrollMainWindowToTile(GetStationViewTile(st));
 				}
 				break;
 			}
@@ -1471,7 +1501,7 @@ struct StationViewWindow : public Window {
 		this->SetWidgetLoweredState(WID_SV_CLOSE_AIRPORT, st->facilities.Test(StationFacility::Airport) && st->airport.blocks.Test(AirportBlock::AirportClosed));
 
 		extern const Station *_viewport_highlight_station;
-		this->SetWidgetDisabledState(WID_SV_CATCHMENT, st->facilities.None());
+		this->SetWidgetDisabledState(WID_SV_CATCHMENT, !st->IsInUse());
 		this->SetWidgetLoweredState(WID_SV_CATCHMENT, _viewport_highlight_station == st);
 
 		this->DrawWidgets();
@@ -1517,7 +1547,7 @@ struct StationViewWindow : public Window {
 	{
 		if (widget == WID_SV_CAPTION) {
 			const Station *st = Station::Get(this->window_number);
-			return GetString(STR_STATION_VIEW_CAPTION, st->index, st->facilities);
+			return GetString(STR_STATION_VIEW_CAPTION, st->index, st->GetFacilitiesForName());
 		}
 
 		return this->Window::GetWidgetString(widget, stringid);
@@ -1866,7 +1896,7 @@ struct StationViewWindow : public Window {
 					if (grouping == GR_NEXT && str == STR_STATION_VIEW_VIA) str = this->SearchNonStop(cd, station, column);
 
 					if (pos == -this->scroll_to_row && Station::IsValidID(station)) {
-						ScrollMainWindowToTile(Station::Get(station)->xy);
+						ScrollMainWindowToTile(GetStationViewTile(Station::Get(station)));
 					}
 				}
 
@@ -1905,6 +1935,18 @@ struct StationViewWindow : public Window {
 	}
 
 	/**
+	 * Draw a warning when nobody can reach the underground platforms of a station.
+	 * @param st The station.
+	 * @param r Rectangle to draw the warning in.
+	 * @return The top of the space that remains below the warning.
+	 */
+	static int DrawMissingEntranceWarning(const Station *st, const Rect &r)
+	{
+		if (!st->IsMissingSubwayEntrance()) return r.top;
+		return DrawStringMultiLine(r.left, r.right, r.top, INT32_MAX, STR_STATION_VIEW_NO_SUBWAY_ENTRANCE);
+	}
+
+	/**
 	 * Draw accepted cargo in the #WID_SV_ACCEPT_RATING_LIST widget.
 	 * @param r Rectangle of the widget.
 	 * @return Number of lines needed for drawing the accepted cargo.
@@ -1914,6 +1956,7 @@ struct StationViewWindow : public Window {
 		const Station *st = Station::Get(this->window_number);
 		Rect tr = r.Shrink(WidgetDimensions::scaled.framerect);
 
+		tr.top = DrawMissingEntranceWarning(st, tr);
 		int bottom = DrawStringMultiLine(tr.left, tr.right, tr.top, INT32_MAX, GetString(STR_STATION_VIEW_ACCEPTS_CARGO, GetAcceptanceMask(st)));
 		return CeilDiv(bottom - r.top - WidgetDimensions::scaled.framerect.top, GetCharacterHeight(FontSize::Normal));
 	}
@@ -1928,6 +1971,8 @@ struct StationViewWindow : public Window {
 		const Station *st = Station::Get(this->window_number);
 		bool rtl = _current_text_dir == TD_RTL;
 		Rect tr = r.Shrink(WidgetDimensions::scaled.framerect);
+
+		tr.top = DrawMissingEntranceWarning(st, tr);
 
 		if (st->town->exclusive_counter > 0) {
 			tr.top = DrawStringMultiLine(tr, GetString(st->town->exclusivity == st->owner ? STR_STATION_VIEW_EXCLUSIVE_RIGHTS_SELF : STR_STATION_VIEW_EXCLUSIVE_RIGHTS_COMPANY, st->town->exclusivity));
@@ -2010,9 +2055,9 @@ struct StationViewWindow : public Window {
 
 			case WID_SV_LOCATION:
 				if (IsCtrlPressed()) {
-					ShowExtraViewportWindow(Station::Get(this->window_number)->xy);
+					ShowExtraViewportWindow(GetStationViewTile(Station::Get(this->window_number)));
 				} else {
-					ScrollMainWindowToTile(Station::Get(this->window_number)->xy);
+					ScrollMainWindowToTile(GetStationViewTile(Station::Get(this->window_number)));
 				}
 				break;
 
@@ -2243,7 +2288,7 @@ static void AddNearbyStation(TileIndex tile, TileArea *ctx)
 {
 	/* First check if there were deleted stations here */
 	for (auto it = _deleted_stations_nearby.begin(); it != _deleted_stations_nearby.end(); /* nothing */) {
-		if (it->tile == tile) {
+		if (it->tile == SurfaceTile(tile)) {
 			_stations_nearby_list.push_back(it->station);
 			it = _deleted_stations_nearby.erase(it);
 		} else {
@@ -2282,7 +2327,7 @@ static void FindStationsNearby(TileArea ta, bool distant_join)
 	TileArea ctx = ta;
 
 	_stations_nearby_list.clear();
-	_stations_nearby_list.push_back(NEW_STATION);
+	if constexpr (!std::is_same_v<T, SubwayStationTypeFilter>) _stations_nearby_list.push_back(NEW_STATION); // An entrance cannot be a station of its own.
 	_deleted_stations_nearby.clear();
 
 	/* Look for deleted stations */
@@ -2294,16 +2339,23 @@ static void FindStationsNearby(TileArea ta, bool distant_join)
 
 				/* Add the station when it's within where we're going to build */
 				if (IsInsideBS(TileX(st->xy), TileX(ctx.tile), ctx.w) &&
-						IsInsideBS(TileY(st->xy), TileY(ctx.tile), ctx.h)) {
+						IsInsideBS(TileY(st->xy), TileSurfaceY(ctx.tile), ctx.h)) {
 					AddNearbyStation<T>(st->xy, &ctx);
 				}
 			}
 		}
 	}
 
+	/* Stations on the other layer of the map are never adjacent, but they can be joined. */
+	const bool underground = IsUndergroundTile(ta.tile);
+	auto add_nearby = [&](TileIndex surface_tile) {
+		if (distant_join || !underground) AddNearbyStation<T>(surface_tile, &ctx);
+		if (distant_join || underground) AddNearbyStation<T>(UndergroundTile(surface_tile), &ctx);
+	};
+
 	/* Add stations that are within station tile area. Stations do not have to occupy all tiles */
-	for (auto t : ta) {
-		AddNearbyStation<T>(t, &ctx);
+	for (auto t : ta.ToSurface()) {
+		add_nearby(t);
 	}
 
 	/* Only search tiles where we have a chance to stay within the station spread.
@@ -2312,8 +2364,8 @@ static void FindStationsNearby(TileArea ta, bool distant_join)
 	if (distant_join && std::min(ta.w, ta.h) >= _settings_game.station.station_spread) return;
 	uint max_dist = distant_join ? _settings_game.station.station_spread - std::min(ta.w, ta.h) : 1;
 
-	for (auto tile : SpiralTileSequence(TileAddByDir(ctx.tile, Direction::N), max_dist, ta.w, ta.h)) {
-		AddNearbyStation<T>(tile, &ctx);
+	for (auto tile : SpiralTileSequence(TileAddByDir(SurfaceTile(ctx.tile), Direction::N), max_dist, ta.w, ta.h)) {
+		add_nearby(tile);
 	}
 }
 
@@ -2375,7 +2427,7 @@ struct SelectStationWindow : Window {
 			const BaseStation *st = BaseStation::Get(station);
 			d = maxdim(d, GetStringBoundingBox(T::IsWaypoint()
 				? GetString(STR_STATION_LIST_WAYPOINT, st->index)
-				: GetString(STR_STATION_LIST_STATION, st->index, st->facilities)));
+				: GetString(STR_STATION_LIST_STATION, st->index, st->GetFacilitiesForName())));
 		}
 
 		fill.height = resize.height = d.height;
@@ -2398,7 +2450,7 @@ struct SelectStationWindow : Window {
 				const BaseStation *st = BaseStation::Get(*it);
 				DrawString(tr, T::IsWaypoint()
 					? GetString(STR_STATION_LIST_WAYPOINT, st->index)
-					: GetString(STR_STATION_LIST_STATION, st->index, st->facilities));
+					: GetString(STR_STATION_LIST_STATION, st->index, st->GetFacilitiesForName()));
 			}
 		}
 
@@ -2519,6 +2571,16 @@ void ShowSelectBaseStationIfNeeded(TileArea ta, StationPickerCmdProc&& proc)
 void ShowSelectStationIfNeeded(TileArea ta, StationPickerCmdProc proc)
 {
 	ShowSelectBaseStationIfNeeded<StationTypeFilter>(ta, std::move(proc));
+}
+
+/**
+ * Show the station selection window for a subway entrance when needed. If not, build the entrance.
+ * @param ta Area to build the entrance in.
+ * @param proc Function called to execute the build command.
+ */
+void ShowSelectSubwayStationIfNeeded(TileArea ta, StationPickerCmdProc proc)
+{
+	ShowSelectBaseStationIfNeeded<SubwayStationTypeFilter>(ta, std::move(proc));
 }
 
 /**

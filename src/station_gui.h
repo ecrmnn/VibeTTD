@@ -23,6 +23,7 @@ enum StationCoverageType : uint8_t {
 	SCT_ALL,                 ///< Draw all cargoes.
 };
 
+TileIndex GetStationViewTile(const BaseStation *st);
 int DrawStationCoverageAreaText(const Rect &r, StationCoverageType sct, int rad, bool supplies);
 void CheckRedrawStationCoverage(const Window *w);
 void CheckRedrawRailWaypointCoverage(const Window *w);
@@ -31,6 +32,7 @@ void CheckRedrawRoadWaypointCoverage(const Window *w);
 using StationPickerCmdProc = std::function<bool(bool test, StationID to_join)>;
 
 void ShowSelectStationIfNeeded(TileArea ta, StationPickerCmdProc proc);
+void ShowSelectSubwayStationIfNeeded(TileArea ta, StationPickerCmdProc proc);
 void ShowSelectRailWaypointIfNeeded(TileArea ta, StationPickerCmdProc proc);
 void ShowSelectRoadWaypointIfNeeded(TileArea ta, StationPickerCmdProc proc);
 

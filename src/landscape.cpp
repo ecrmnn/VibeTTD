@@ -115,12 +115,13 @@ static std::unique_ptr<SnowLine> _snow_line;
  * @param y Y viewport 2D coordinate.
  * @param clamp_to_map Clamp the coordinate outside of the map to the closest, non-void tile within the map.
  * @param[out] clamped Whether coordinates were clamped.
+ * @param underground Whether the coordinates are of a viewport that shows the underground.
  * @return 3D world coordinate of point visible at the given screen coordinate (3D perspective).
  *
  * @note Inverse of #RemapCoords2 function. Smaller values may get rounded.
  * @see InverseRemapViewCoords
  */
-Point InverseRemapCoords2(int x, int y, bool clamp_to_map, bool *clamped)
+Point InverseRemapCoords2(int x, int y, bool clamp_to_map, bool *clamped, bool underground)
 {
 	if (clamped != nullptr) *clamped = false; // Not clamping yet.
 
@@ -128,13 +129,25 @@ Point InverseRemapCoords2(int x, int y, bool clamp_to_map, bool *clamped)
 	 * was completely flat on height 0. */
 	Point pt = InverseRemapViewCoords(x, y);
 
-	const int min_coord = _settings_game.construction.freeform_edges ? TILE_SIZE : 0;
+	const int min_coord = underground || _settings_game.construction.freeform_edges ? TILE_SIZE : 0;
+	const int min_world_y = underground ? UndergroundVirtOffset() : 0;
 
 	/* The part of the map without void tiles, as seen in the view. */
-	const Point corner_a = SubTileToView(min_coord, min_coord);
-	const Point corner_b = SubTileToView(Map::MaxX() * TILE_SIZE - 1, Map::MaxY() * TILE_SIZE - 1);
+	const Point corner_a = SubTileToView(min_coord, min_world_y + min_coord);
+	const Point corner_b = SubTileToView(Map::MaxX() * TILE_SIZE - 1, min_world_y + Map::MaxY() * TILE_SIZE - 1);
 	const auto [min_x, max_x] = std::minmax(corner_a.x, corner_b.x);
 	const auto [min_y, max_y] = std::minmax(corner_a.y, corner_b.y);
+
+	if (underground) {
+		/* Everything that is built underground is at height 0. */
+		if (clamp_to_map) {
+			Point old_pt = pt;
+			pt.x = Clamp(pt.x, min_x, max_x);
+			pt.y = Clamp(pt.y, min_y, max_y);
+			if (clamped != nullptr) *clamped = (pt.x != old_pt.x) || (pt.y != old_pt.y);
+		}
+		return SubTileToWorld(pt.x, pt.y);
+	}
 
 	if (clamp_to_map) {
 		/* Bring the coordinates near to a valid range. At the top we allow a number
@@ -781,7 +794,7 @@ CommandCost CmdLandscapeClear(DoCommandFlags flags, TileIndex tile)
  */
 std::tuple<CommandCost, Money> CmdClearArea(DoCommandFlags flags, TileIndex tile, TileIndex start_tile, bool diagonal)
 {
-	if (start_tile >= Map::Size()) return { CMD_ERROR, 0 };
+	if (!AreOnSameLayer(tile, start_tile)) return { CMD_ERROR, 0 };
 
 	Money money = GetAvailableMoneyForCommand();
 	CommandCost cost(ExpensesType::Construction);

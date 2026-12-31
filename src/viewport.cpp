@@ -81,6 +81,8 @@
 #include "waypoint_func.h"
 #include "window_func.h"
 #include "tilehighlight_func.h"
+#include "transparency.h"
+#include "underground.h"
 #include "window_gui.h"
 #include "linkgraph/linkgraph_gui.h"
 #include "viewport_kdtree.h"
@@ -90,6 +92,7 @@
 #include "viewport_sprite_sorter.h"
 #include "bridge_map.h"
 #include "command_func.h"
+#include "sound_func.h"
 #include "network/network_func.h"
 #include "framerate_type.h"
 #include "viewport_cmd.h"
@@ -246,12 +249,14 @@ void InitializeWindowViewport(Window *w, int x, int y,
 
 		vp->follow_vehicle = std::get<VehicleID>(focus);
 		veh = Vehicle::Get(vp->follow_vehicle)->GetMovingFront();
+		vp->underground = veh->IsUnderground();
 		pt = MapXYZToViewport(*vp, veh->x_pos, veh->y_pos, veh->z_pos);
 	} else {
 		TileIndex tile = std::get<TileIndex>(focus);
 		if (tile == INVALID_TILE) {
 			/* No tile? Use center of main viewport. */
 			const Window *mw = GetMainWindow();
+			vp->underground = mw->viewport->underground;
 
 			/* center on same place as main window (zoom is maximum, no adjustment needed) */
 			pt.x = mw->viewport->scrollpos_x + mw->viewport->virtual_width / 2;
@@ -259,6 +264,7 @@ void InitializeWindowViewport(Window *w, int x, int y,
 			pt.y = mw->viewport->scrollpos_y + mw->viewport->virtual_height / 2;
 			pt.y -= vp->virtual_height / 2;
 		} else {
+			vp->underground = IsUndergroundTile(tile);
 			x = TileX(tile) * TILE_SIZE;
 			y = TileY(tile) * TILE_SIZE;
 			pt = MapXYZToViewport(*vp, x, y, GetSlopePixelZ(x, y));
@@ -441,9 +447,16 @@ Point TranslateXYToTileCoord(const Viewport &vp, int x, int y, bool clamp_to_map
 		return pt;
 	}
 
-	return InverseRemapCoords2(
-			ScaleByZoom(x - vp.left, vp.zoom) + vp.virtual_left,
-			ScaleByZoom(y - vp.top, vp.zoom) + vp.virtual_top, clamp_to_map);
+	x = ScaleByZoom(x - vp.left, vp.zoom) + vp.virtual_left;
+	y = ScaleByZoom(y - vp.top, vp.zoom) + vp.virtual_top;
+
+	if (vp.underground) {
+		/* Solid earth is drawn higher than the rest, and hides a part of what is behind it. */
+		Point pt = InverseRemapCoords2(x, y + SOLID_EARTH_HEIGHT * ZOOM_BASE, clamp_to_map, nullptr, true);
+		if (IsInsideMM(pt.x, 0, Map::SizeX() * TILE_SIZE) && IsInsideMM(pt.y, UndergroundVirtOffset(), 2 * UndergroundVirtOffset()) && IsSolidEarth(TileVirtXY(pt.x, pt.y))) return pt;
+	}
+
+	return InverseRemapCoords2(x, y, clamp_to_map, nullptr, vp.underground);
 }
 
 /* When used for zooming, check area below current coordinates (x,y)
@@ -1102,14 +1115,22 @@ const Town *_viewport_highlight_town; ///< Currently selected town for coverage 
  */
 static TileHighlightType GetTileHighlightType(TileIndex t)
 {
+	/* The coverage area is about what is on the surface, also when showing the tiles below it. */
+	TileIndex surface_tile = SurfaceTile(t);
+
 	if (_viewport_highlight_station != nullptr) {
 		if (IsTileType(t, TileType::Station) && GetStationIndex(t) == _viewport_highlight_station->index) return TileHighlightType::White;
-		if (_viewport_highlight_station->TileIsInCatchment(t)) return TileHighlightType::Blue;
+		if (t == surface_tile) {
+			/* Also show on the surface where the underground platforms are. */
+			TileIndex below = UndergroundTile(t);
+			if (IsTileType(below, TileType::Station) && GetStationIndex(below) == _viewport_highlight_station->index) return TileHighlightType::White;
+		}
+		if (_viewport_highlight_station->TileIsInCatchment(surface_tile)) return TileHighlightType::Blue;
 	}
 
 	if (_viewport_highlight_station_rect != nullptr) {
 		if (IsTileType(t, TileType::Station) && GetStationIndex(t) == _viewport_highlight_station_rect->index) return TileHighlightType::White;
-		if (_viewport_highlight_station_rect->spread.Contains(t)) return TileHighlightType::Blue;
+		if (_viewport_highlight_station_rect->spread.Contains(surface_tile)) return TileHighlightType::Blue;
 	}
 
 	if (_viewport_highlight_waypoint != nullptr) {
@@ -1118,22 +1139,22 @@ static TileHighlightType GetTileHighlightType(TileIndex t)
 
 	if (_viewport_highlight_waypoint_rect != nullptr) {
 		if (IsTileType(t, TileType::Station) && GetStationIndex(t) == _viewport_highlight_waypoint_rect->index) return TileHighlightType::White;
-		if (_viewport_highlight_waypoint_rect->spread.Contains(t)) return TileHighlightType::Blue;
+		if (_viewport_highlight_waypoint_rect->spread.Contains(surface_tile)) return TileHighlightType::Blue;
 	}
 
 	if (_viewport_highlight_town != nullptr) {
-		if (IsTileType(t, TileType::House)) {
-			if (GetTownIndex(t) == _viewport_highlight_town->index) {
-				for (const Station *st : _viewport_highlight_town->stations_near) {
-					if (st->owner != _current_company) continue;
-					if (st->TileIsInCatchment(t)) return TileHighlightType::Blue;
-				}
-				return TileHighlightType::Red;
-			}
-		} else if (IsTileType(t, TileType::Station)) {
+		if (IsTileType(t, TileType::Station)) {
 			for (const Station *st : _viewport_highlight_town->stations_near) {
 				if (st->owner != _current_company) continue;
 				if (GetStationIndex(t) == st->index) return TileHighlightType::White;
+			}
+		} else if (IsTileType(surface_tile, TileType::House)) {
+			if (GetTownIndex(surface_tile) == _viewport_highlight_town->index) {
+				for (const Station *st : _viewport_highlight_town->stations_near) {
+					if (st->owner != _current_company) continue;
+					if (st->TileIsInCatchment(surface_tile)) return TileHighlightType::Blue;
+				}
+				return TileHighlightType::Red;
 			}
 		}
 	}
@@ -1167,23 +1188,25 @@ static void HighlightTownLocalAuthorityTiles(const TileInfo *ti)
 
 	if (_town_local_authority_kdtree.Count() == 0) return;
 
+	TileIndex tile = SurfaceTile(ti->tile);
+
 	/* Tile belongs to town regardless of distance from town. */
-	if (GetTileType(ti->tile) == TileType::House) {
-		if (!Town::GetByTile(ti->tile)->show_zone) return;
+	if (GetTileType(tile) == TileType::House) {
+		if (!Town::GetByTile(tile)->show_zone) return;
 
 		DrawTileSelectionRect(ti, PALETTE_CRASH);
 		return;
 	}
 
 	/* If the closest town in the highlighted list is far, we can stop searching. */
-	TownID tid = _town_local_authority_kdtree.FindNearest(TileX(ti->tile), TileY(ti->tile));
+	TownID tid = _town_local_authority_kdtree.FindNearest(TileX(tile), TileY(tile));
 	Town *closest_highlighted_town = Town::Get(tid);
 
-	if (DistanceManhattan(ti->tile, closest_highlighted_town->xy) >= _settings_game.economy.dist_local_authority) return;
+	if (DistanceManhattan(tile, closest_highlighted_town->xy) >= _settings_game.economy.dist_local_authority) return;
 
 	/* Tile is inside of the local autrhority distance of a highlighted town,
 	   but it is possible that a non-highlighted town is even closer. */
-	Town *closest_town = ClosestTownFromTile(ti->tile, _settings_game.economy.dist_local_authority);
+	Town *closest_town = ClosestTownFromTile(tile, _settings_game.economy.dist_local_authority);
 
 	if (closest_town->show_zone) {
 		DrawTileSelectionRect(ti, PALETTE_CRASH);
@@ -1305,12 +1328,14 @@ draw_inner:
  * Returns the y coordinate in the viewport coordinate system where the given
  * tile is painted.
  * @param tile Any tile, in view coordinates.
+ * @param underground Whether the underground is painted.
  * @return The viewport y coordinate where the tile is painted.
  */
-static int GetViewportY(Point tile)
+static int GetViewportY(Point tile, bool underground)
 {
 	/* Each increment in X or Y direction moves down by half a tile, i.e. TILE_PIXELS / 2. */
-	return (tile.y * (int)(TILE_PIXELS / 2) + tile.x * (int)(TILE_PIXELS / 2) - GetUpperCornerPixelZ(tile)) << ZOOM_BASE_SHIFT;
+	int height = underground ? 0 : GetUpperCornerPixelZ(tile);
+	return (tile.y * (int)(TILE_PIXELS / 2) + tile.x * (int)(TILE_PIXELS / 2) - height) << ZOOM_BASE_SHIFT;
 }
 
 /** Start a new tile, which has no foundation yet. */
@@ -1323,11 +1348,37 @@ static void ResetFoundation()
 	_vd.last_foundation_child[FoundationPart::Halftile] = LAST_CHILD_NONE;
 }
 
+static constexpr int EARTH_DARKNESS = 1; ///< How many steps the earth in the underground view is made darker.
+static constexpr int CITY_DARKNESS = 1; ///< How many steps the city is made darker when it is shown in the underground view.
+static_assert(CITY_DARKNESS <= EARTH_DARKNESS);
+
+/** Draw the building that is on the surface above the current underground tile, if there is any. */
+static void DrawCityTile()
+{
+	TileInfo ti = _cur_ti;
+	ti.tile = SurfaceTile(_cur_ti.tile);
+	TileType type = GetTileType(ti.tile);
+
+	/* The position remains underground, so the buildings are at the right place in this view. */
+	if (type == TileType::House || type == TileType::Industry) _tile_type_procs[type]->draw_tile_proc(&ti);
+}
+
+/** The parts of the landscape that can be drawn in a viewport. */
+enum class LandscapePart : uint8_t {
+	Surface, ///< Everything on the surface.
+	Earth, ///< The earth, as background for everything underground.
+	City, ///< The buildings of the surface, at the position they have when they are shown in the underground view.
+	Underground, ///< Everything that is built underground.
+};
+
 /**
  * Add the landscape to the viewport, i.e. all ground tiles and buildings.
+ * @param part What to add.
  */
-static void ViewportAddLandscape()
+static void ViewportAddLandscape(LandscapePart part)
 {
+	bool underground = part != LandscapePart::Surface;
+
 	assert(_vd.dpi.top <= _vd.dpi.top + _vd.dpi.height);
 	assert(_vd.dpi.left <= _vd.dpi.left + _vd.dpi.width);
 
@@ -1377,7 +1428,7 @@ static void ViewportAddLandscape()
 			_cur_ti.y = tilecoord.y * TILE_SIZE;
 
 			Point world = TileCoordToWorld(tilecoord.x, tilecoord.y);
-			if (IsInsideBS(world.x, 0, Map::SizeX()) && IsInsideBS(world.y, 0, Map::SizeY())) {
+			if (IsInsideBS(world.x, 0, Map::SizeX()) && IsInsideBS(world.y, underground ? Map::SizeY() : 0, Map::SizeY())) {
 				/* This includes the south border at Map::MaxX / Map::MaxY. When terraforming we still draw tile selections there. */
 				_cur_ti.tile = TileXY(world.x, world.y);
 				tile_type = GetTileType(_cur_ti.tile);
@@ -1386,7 +1437,12 @@ static void ViewportAddLandscape()
 				tile_type = TileType::Void;
 			}
 
-			if (tile_type != TileType::Void) {
+			if (underground) {
+				/* The underground has no slopes, also outside of the map. Only solid earth is higher than the rest. */
+				_cur_ti.tileh = SLOPE_FLAT;
+				/* The buildings of the city are all at the same height, also when something is built below them. */
+				_cur_ti.z = part == LandscapePart::City || tile_type == TileType::Clear ? SOLID_EARTH_HEIGHT : 0;
+			} else if (tile_type != TileType::Void) {
 				/* We are inside the map => paint landscape. */
 				std::tie(_cur_ti.tileh, _cur_ti.z) = GetTilePixelSlope(_cur_ti.tile);
 			} else {
@@ -1395,7 +1451,7 @@ static void ViewportAddLandscape()
 			}
 			_cur_ti.tileh = SlopeToView(_cur_ti.tileh);
 
-			int viewport_y = GetViewportY(tilecoord);
+			int viewport_y = GetViewportY(tilecoord, underground);
 
 			if (viewport_y + MAX_TILE_EXTENT_BOTTOM < _vd.dpi.top) {
 				/* The tile in this column is not visible yet.
@@ -1431,7 +1487,23 @@ static void ViewportAddLandscape()
 				last_row = false;
 				ResetFoundation();
 
-				_tile_type_procs[tile_type]->draw_tile_proc(&_cur_ti);
+				if (part == LandscapePart::Earth || part == LandscapePart::City) {
+					if (tile_type == TileType::Void) continue;
+					if (part == LandscapePart::Earth) {
+						DrawUndergroundEarth(&_cur_ti);
+					} else {
+						DrawCityTile();
+						SetSpriteMirroring(false);
+					}
+					continue;
+				}
+
+				if (underground && tile_type == TileType::Void) {
+					/* There never is any water at the edges of the underground. */
+					DrawGroundSprite(SPR_FLAT_BARE_LAND, PALETTE_ALL_BLACK);
+				} else if (!underground || tile_type != TileType::Clear) {
+					_tile_type_procs[tile_type]->draw_tile_proc(&_cur_ti);
+				}
 				SetSpriteMirroring(false);
 				if (_cur_ti.tile != INVALID_TILE) DrawTileSelection(&_cur_ti);
 			}
@@ -1488,8 +1560,9 @@ static Rect ExpandRectWithViewportSignMargins(Rect r, ZoomLevel zoom)
  * @param dpi Current viewport area.
  * @param towns List of towns to add.
  * @param small Add small versions of strings.
+ * @param underground Whether to add the signs of the underground view.
  */
-static void ViewportAddTownStrings(DrawPixelInfo *dpi, const std::vector<const Town *> &towns, bool small)
+static void ViewportAddTownStrings(DrawPixelInfo *dpi, const std::vector<const Town *> &towns, bool small, bool underground)
 {
 	ViewportStringFlags flags{};
 	if (small) flags.Set({ViewportStringFlag::Small, ViewportStringFlag::Shadow});
@@ -1501,7 +1574,7 @@ static void ViewportAddTownStrings(DrawPixelInfo *dpi, const std::vector<const T
 	}
 
 	for (const Town *t : towns) {
-		std::string *str = ViewportAddString(dpi, &t->cache.sign, flags, Colours::Invalid);
+		std::string *str = ViewportAddString(dpi, underground ? &t->cache.underground_sign : &t->cache.sign, flags, Colours::Invalid);
 		if (str == nullptr) continue;
 
 		if (t->larger_town) {
@@ -1547,26 +1620,44 @@ static void ViewportAddSignStrings(DrawPixelInfo *dpi, const std::vector<const S
  * @param dpi Current viewport area.
  * @param stations List of stations to add.
  * @param small Add small versions of strings.
+ * @param underground Whether to add the signs of the underground view.
  */
-static void ViewportAddStationStrings(DrawPixelInfo *dpi, const std::vector<const BaseStation *> &stations, bool small)
+static void ViewportAddStationStrings(DrawPixelInfo *dpi, const std::vector<const BaseStation *> &stations, bool small, bool underground)
 {
 	/* Transparent station signs have colour text instead of a colour panel. */
 	ViewportStringFlags flags{IsTransparencySet(TransparencyOption::Signs) ? ViewportStringFlag::TextColour : ViewportStringFlag::ColourRect};
 	if (small) flags.Set(ViewportStringFlag::Small);
 
 	for (const BaseStation *st : stations) {
-		std::string *str = ViewportAddString(dpi, &st->sign, flags, (st->owner == OWNER_NONE || !st->IsInUse()) ? Colours::Grey : _company_colours[st->owner]);
+		std::string *str = ViewportAddString(dpi, underground ? &st->underground_sign : &st->sign, flags, (st->owner == OWNER_NONE || !st->IsInUse()) ? Colours::Grey : _company_colours[st->owner]);
 		if (str == nullptr) continue;
 
 		if (Station::IsExpected(st)) { /* Station */
-			*str = GetString(small ? STR_STATION_NAME : STR_VIEWPORT_STATION, st->index, st->facilities);
+			*str = GetString(small ? STR_STATION_NAME : STR_VIEWPORT_STATION, st->index, st->GetFacilitiesForName());
 		} else { /* Waypoint */
 			*str = GetString(STR_WAYPOINT_NAME, st->index);
 		}
 	}
 }
 
-static void ViewportAddKdtreeSigns(DrawPixelInfo *dpi)
+/**
+ * Check whether a sign belongs to the part of the world that a viewport shows.
+ * This cannot be seen from the position, as signs can stick out over the edge of the map.
+ * @param item The sign.
+ * @param underground Whether the viewport shows the underground.
+ * @return \c true iff the sign has to be shown.
+ */
+static bool IsSignInLayer(const ViewportSignKdtreeItem &item, bool underground)
+{
+	return underground == (item.type == ViewportSignKdtreeItem::VKI_UNDERGROUND_STATION || item.type == ViewportSignKdtreeItem::VKI_UNDERGROUND_TOWN);
+}
+
+/**
+ * Add all visible signs to a viewport.
+ * @param dpi Current viewport area.
+ * @param underground Whether to add the signs of the underground view.
+ */
+static void ViewportAddKdtreeSigns(DrawPixelInfo *dpi, bool underground)
 {
 	Rect search_rect{ dpi->left, dpi->top, dpi->left + dpi->width, dpi->top + dpi->height };
 	search_rect = ExpandRectWithViewportSignMargins(search_rect, dpi->zoom);
@@ -1583,7 +1674,10 @@ static void ViewportAddKdtreeSigns(DrawPixelInfo *dpi)
 	std::vector<const Sign *> signs;
 
 	_viewport_sign_kdtree.FindContained(search_rect.left, search_rect.top, search_rect.right, search_rect.bottom, [&](const ViewportSignKdtreeItem & item) {
+		if (!IsSignInLayer(item, underground)) return;
+
 		switch (item.type) {
+			case ViewportSignKdtreeItem::VKI_UNDERGROUND_STATION:
 			case ViewportSignKdtreeItem::VKI_STATION: {
 				if (!show_stations) break;
 				const BaseStation *st = BaseStation::Get(std::get<StationID>(item.id));
@@ -1612,6 +1706,7 @@ static void ViewportAddKdtreeSigns(DrawPixelInfo *dpi)
 				break;
 			}
 
+			case ViewportSignKdtreeItem::VKI_UNDERGROUND_TOWN:
 			case ViewportSignKdtreeItem::VKI_TOWN:
 				if (!show_towns) break;
 				towns.push_back(Town::Get(std::get<TownID>(item.id)));
@@ -1639,13 +1734,13 @@ static void ViewportAddKdtreeSigns(DrawPixelInfo *dpi)
 	bool small = dpi->zoom >= ZoomLevel::Out4x;
 
 	/* Layering order (bottom to top): Town names, signs, stations */
-	ViewportAddTownStrings(dpi, towns, small);
+	ViewportAddTownStrings(dpi, towns, small, underground);
 
 	/* Do not draw signs nor station names if they are set invisible */
 	if (IsInvisibilitySet(TransparencyOption::Signs)) return;
 
 	ViewportAddSignStrings(dpi, signs, small);
-	ViewportAddStationStrings(dpi, stations, small);
+	ViewportAddStationStrings(dpi, stations, small, underground);
 }
 
 
@@ -2043,6 +2138,29 @@ static void ViewportDrawStrings(ZoomLevel zoom, const StringSpriteToDrawVector *
 	}
 }
 
+/**
+ * Draw a part of the background of the underground view, and make all that is drawn so far darker.
+ * @param part The part to draw.
+ * @param darkness How many steps to make it darker.
+ */
+static void ViewportDrawUndergroundBackground(LandscapePart part, int darkness)
+{
+	{
+		/* The buildings are the reason to draw the city, so also show them when they are transparent on the surface. */
+		AutoRestoreBackup transparency_backup(_transparency_opt, TransparencyOptions{});
+		ViewportAddLandscape(part);
+	}
+	ViewportDrawAllSprites();
+	ClearViewportDrawer();
+	_vd.last_child = LAST_CHILD_NONE;
+
+	int width = UnScaleByZoom(_vd.dpi.width, _vd.dpi.zoom);
+	int height = UnScaleByZoom(_vd.dpi.height, _vd.dpi.zoom);
+	for (int i = 0; i < darkness; i++) {
+		BlitterFactory::GetCurrentBlitter()->DrawColourMappingRect(_vd.dpi.dst_ptr, width, height, PALETTE_TO_TRANSPARENT);
+	}
+}
+
 void ViewportDoDraw(const Viewport &vp, int left, int top, int right, int bottom)
 {
 	_vd.dpi.zoom = vp.zoom;
@@ -2063,12 +2181,20 @@ void ViewportDoDraw(const Viewport &vp, int left, int top, int right, int bottom
 	_vd.dpi.dst_ptr = BlitterFactory::GetCurrentBlitter()->MoveTo(_cur_dpi->dst_ptr, x - _cur_dpi->left, y - _cur_dpi->top);
 	AutoRestoreBackup dpi_backup(_cur_dpi, &_vd.dpi);
 
-	ViewportAddLandscape();
-	ViewportAddVehicles(&_vd.dpi);
+	if (!vp.underground) {
+		ViewportAddLandscape(LandscapePart::Surface);
+	} else {
+		/* Show the city while choosing a place for a station. */
+		bool city = FindWindowById(WindowClass::BuildStation, TransportType::Rail) != nullptr;
+		ViewportDrawUndergroundBackground(LandscapePart::Earth, city ? EARTH_DARKNESS - CITY_DARKNESS : EARTH_DARKNESS);
+		if (city) ViewportDrawUndergroundBackground(LandscapePart::City, CITY_DARKNESS);
+		ViewportAddLandscape(LandscapePart::Underground);
+	}
+	ViewportAddVehicles(&_vd.dpi, vp.underground);
 
-	ViewportAddKdtreeSigns(&_vd.dpi);
+	ViewportAddKdtreeSigns(&_vd.dpi, vp.underground);
 
-	DrawTextEffects(&_vd.dpi);
+	DrawTextEffects(&_vd.dpi, vp.underground);
 
 	ViewportDrawAllSprites();
 
@@ -2159,7 +2285,7 @@ static inline void ClampViewportToMap(const Viewport &vp, int *scroll_x, int *sc
 
 	/* Find nearest tile that is within borders of the map. */
 	bool clamped;
-	pt = InverseRemapCoords2(pt.x, pt.y, true, &clamped);
+	pt = InverseRemapCoords2(pt.x, pt.y, true, &clamped, vp.underground);
 
 	if (clamped) {
 		/* Convert back to viewport coordinates and remove centering. */
@@ -2205,6 +2331,79 @@ static void ClampSmoothScroll(uint32_t delta_ms, int64_t delta_hi, int64_t delta
 }
 
 /**
+ * Let a viewport show the underground or the surface, and redraw everything that depends on that.
+ * The caller has to set the position, as every tile has different coordinates on the surface and underground.
+ * @param w Window with the viewport.
+ * @param underground Whether to show the underground.
+ */
+static void SetViewportLayer(Window *w, bool underground)
+{
+	if (w->viewport->underground == underground) return;
+
+	w->viewport->underground = underground;
+	RebuildViewportOverlay(w);
+	w->SetDirty();
+	if (w->window_class == WindowClass::MainWindow) InvalidateWindowClassesData(WindowClass::BuildToolbar);
+}
+
+/**
+ * Get the position for a viewport to show the same part of the map, but underground instead of the surface or the other way around.
+ * @param vp The viewport.
+ * @return The position.
+ */
+static Point GetScrollPositionInOtherLayer(const ViewportData &vp)
+{
+	Point pt = InverseRemapCoords2(vp.scrollpos_x + vp.virtual_width / 2, vp.scrollpos_y + vp.virtual_height / 2, true, nullptr, vp.underground);
+	pt.y += vp.underground ? -UndergroundVirtOffset() : UndergroundVirtOffset();
+	pt = RemapCoords2(pt.x, pt.y);
+	return {pt.x - vp.virtual_width / 2, pt.y - vp.virtual_height / 2};
+}
+
+/**
+ * Get the position for a viewport to show the same part of the map, but on the surface and with north up.
+ * @param vp The viewport.
+ * @return The position, which is the current one when the viewport already shows the surface with north up.
+ */
+Point GetSurfaceScrollPosition(const ViewportData &vp)
+{
+	if (!vp.underground && _view_rotation == ViewRotation::None) return {vp.scrollpos_x, vp.scrollpos_y};
+
+	Point pt = InverseRemapCoords2(vp.scrollpos_x + vp.virtual_width / 2, vp.scrollpos_y + vp.virtual_height / 2, true, nullptr, vp.underground);
+	if (vp.underground) pt.y -= UndergroundVirtOffset();
+
+	AutoRestoreBackup rotation_backup(_view_rotation, ViewRotation::None);
+	pt = RemapCoords2(pt.x, pt.y);
+	return {pt.x - vp.virtual_width / 2, pt.y - vp.virtual_height / 2};
+}
+
+/**
+ * Switch a viewport between the surface and the underground, while showing the same part of the map.
+ * @param w Window with the viewport.
+ * @param underground Whether to show the underground.
+ */
+void SetViewportUnderground(Window *w, bool underground)
+{
+	ViewportData &vp = *w->viewport;
+	if (vp.underground == underground) return;
+
+	vp.CancelFollow(*w);
+
+	Point pt = GetScrollPositionInOtherLayer(vp);
+
+	SetViewportLayer(w, underground);
+	vp.virtual_left = vp.scrollpos_x = vp.dest_scrollpos_x = pt.x;
+	vp.virtual_top = vp.scrollpos_y = vp.dest_scrollpos_y = pt.y;
+}
+
+/** Switch the main view between the surface and the underground. */
+void ToggleUndergroundView()
+{
+	Window *w = GetMainWindow();
+	SetViewportUnderground(w, !w->viewport->underground);
+	SndClickBeep();
+}
+
+/**
  * Update the viewport position being displayed.
  * @param w %Window owning the viewport.
  * @param delta_ms Milliseconds since the last update.
@@ -2217,6 +2416,7 @@ void UpdateViewportPosition(Window *w, uint32_t delta_ms)
 		const Vehicle *veh = Vehicle::Get(vp.follow_vehicle)->GetMovingFront();
 		Point pt = MapXYZToViewport(vp, veh->x_pos, veh->y_pos, veh->z_pos);
 
+		SetViewportLayer(w, veh->IsUnderground());
 		vp.scrollpos_x = pt.x;
 		vp.scrollpos_y = pt.y;
 		SetViewportPosition(w, pt.x, pt.y);
@@ -2367,26 +2567,32 @@ static TileIndex GetTileWithGraphicsInView(TileIndex tile)
  */
 void MarkTileDirtyByTile(TileIndex tile, int bridge_level_offset, int tile_height_override)
 {
-	Point view = TileCoordToView(TileX(tile), TileY(tile));
-	Point pt = RemapViewCoords(view.x * TILE_SIZE, view.y * TILE_SIZE, tile_height_override * TILE_HEIGHT);
 	/* The height is the one of the northern corner. If that is not the upper one, the upper one may be higher. */
 	int extra_top = _view_rotation == ViewRotation::None ? 0 : ZOOM_BASE * 2 * TILE_HEIGHT;
-	MarkAllViewportsDirty(
-			pt.x - MAX_TILE_EXTENT_LEFT,
-			pt.y - MAX_TILE_EXTENT_TOP - extra_top - ZOOM_BASE * TILE_HEIGHT * bridge_level_offset,
-			pt.x + MAX_TILE_EXTENT_RIGHT,
-			pt.y + MAX_TILE_EXTENT_BOTTOM);
+
+	auto mark_dirty = [](TileIndex tile, int height, int extra_top) {
+		Point view = TileCoordToView(TileX(tile), TileY(tile));
+		Point pt = RemapViewCoords(view.x * TILE_SIZE, view.y * TILE_SIZE, height * TILE_HEIGHT);
+		/* The underground view faintly shows what is on the surface. */
+		view = TileCoordToView(TileX(tile), TileSurfaceY(tile) + Map::SizeY());
+		Point underground_pt = RemapViewCoords(view.x * TILE_SIZE, view.y * TILE_SIZE, 0);
+
+		for (const Window *w : Window::Iterate()) {
+			if (w->viewport == nullptr) continue;
+
+			const Point &p = w->viewport->underground ? underground_pt : pt;
+			MarkViewportDirty(*w->viewport,
+					p.x - MAX_TILE_EXTENT_LEFT,
+					p.y - MAX_TILE_EXTENT_TOP - extra_top,
+					p.x + MAX_TILE_EXTENT_RIGHT,
+					p.y + MAX_TILE_EXTENT_BOTTOM);
+		}
+	};
+
+	mark_dirty(tile, tile_height_override, extra_top + ZOOM_BASE * TILE_HEIGHT * bridge_level_offset);
 
 	TileIndex other = GetTileWithGraphicsInView(tile);
-	if (other != tile) {
-		view = TileCoordToView(TileX(other), TileY(other));
-		pt = RemapViewCoords(view.x * TILE_SIZE, view.y * TILE_SIZE, TileHeight(other) * TILE_HEIGHT);
-		MarkAllViewportsDirty(
-				pt.x - MAX_TILE_EXTENT_LEFT,
-				pt.y - MAX_TILE_EXTENT_TOP - extra_top,
-				pt.x + MAX_TILE_EXTENT_RIGHT,
-				pt.y + MAX_TILE_EXTENT_BOTTOM);
-	}
+	if (other != tile) mark_dirty(other, TileHeight(other), extra_top);
 }
 
 /**
@@ -2419,10 +2625,12 @@ static void SetSelectionTilesDirty()
 		assert(y_size >= 0);
 
 		int x_end = Clamp(x_start + x_size, 0, Map::SizeX() * TILE_SIZE - TILE_SIZE);
-		int y_end = Clamp(y_start + y_size, 0, Map::SizeY() * TILE_SIZE - TILE_SIZE);
+		int y_min = _thd.pos.y >= UndergroundVirtOffset() ? UndergroundVirtOffset() : 0;
+		int y_max = y_min + Map::SizeY() * TILE_SIZE - TILE_SIZE;
+		int y_end = Clamp(y_start + y_size, y_min, y_max);
 
 		x_start = Clamp(x_start, 0, Map::SizeX() * TILE_SIZE - TILE_SIZE);
-		y_start = Clamp(y_start, 0, Map::SizeY() * TILE_SIZE - TILE_SIZE);
+		y_start = Clamp(y_start, y_min, y_max);
 
 		/* make sure everything is multiple of TILE_SIZE */
 		assert((x_end | y_end | x_start | y_start) % TILE_SIZE == 0);
@@ -2511,7 +2719,7 @@ static void SetSelectionTilesDirty()
 				uint x = (_thd.pos.x + (a + b) / 2) / TILE_SIZE;
 				uint y = (_thd.pos.y + (a - b) / 2) / TILE_SIZE;
 
-				if (x < Map::MaxX() && y < Map::MaxY()) {
+				if (x < Map::MaxX() && y < Map::TotalSize() / Map::SizeX() && y != Map::MaxY()) {
 					MarkTileDirtyByTile(TileXY(x, y));
 				}
 			}
@@ -2575,7 +2783,10 @@ static bool CheckClickOnViewportSign(const Viewport &vp, int x, int y)
 
 	/* See ViewportAddKdtreeSigns() for details on the search logic */
 	_viewport_sign_kdtree.FindContained(search_rect.left, search_rect.top, search_rect.right, search_rect.bottom, [&](const ViewportSignKdtreeItem & item) {
+		if (!IsSignInLayer(item, vp.underground)) return;
+
 		switch (item.type) {
+			case ViewportSignKdtreeItem::VKI_UNDERGROUND_STATION:
 			case ViewportSignKdtreeItem::VKI_STATION: {
 				if (!show_stations) break;
 				st = BaseStation::Get(std::get<StationID>(item.id));
@@ -2585,7 +2796,7 @@ static bool CheckClickOnViewportSign(const Viewport &vp, int x, int y)
 				if (facilities.None()) facilities = STATION_FACILITY_GHOST;
 				if (!facilities.Any(_facility_display_opt)) break;
 
-				if (CheckClickOnViewportSign(vp, x, y, &st->sign)) last_st = st;
+				if (CheckClickOnViewportSign(vp, x, y, vp.underground ? &st->underground_sign : &st->sign)) last_st = st;
 				break;
 			}
 
@@ -2596,10 +2807,11 @@ static bool CheckClickOnViewportSign(const Viewport &vp, int x, int y)
 				if (CheckClickOnViewportSign(vp, x, y, &st->sign)) last_st = st;
 				break;
 
+			case ViewportSignKdtreeItem::VKI_UNDERGROUND_TOWN:
 			case ViewportSignKdtreeItem::VKI_TOWN:
 				if (!show_towns) break;
 				t = Town::Get(std::get<TownID>(item.id));
-				if (CheckClickOnViewportSign(vp, x, y, &t->cache.sign)) last_t = t;
+				if (CheckClickOnViewportSign(vp, x, y, vp.underground ? &t->cache.underground_sign : &t->cache.sign)) last_t = t;
 				break;
 
 			case ViewportSignKdtreeItem::VKI_SIGN:
@@ -2702,6 +2914,38 @@ ViewportSignKdtreeItem ViewportSignKdtreeItem::MakeSign(SignID id)
 	return item;
 }
 
+/**
+ * Create the tree item for the sign of a station in the underground view.
+ * @param id The station, which must have underground platforms.
+ * @return The item.
+ */
+ViewportSignKdtreeItem ViewportSignKdtreeItem::MakeUndergroundStation(StationID id)
+{
+	const TrackedViewportSign &sign = Station::Get(id)->underground_sign;
+	assert(sign.kdtree_valid);
+
+	/* Assume the sign can be a candidate for drawing, so measure its width */
+	_viewport_sign_maxwidth = std::max<int>({_viewport_sign_maxwidth, sign.width_normal, sign.width_small});
+
+	return {VKI_UNDERGROUND_STATION, id, sign.center, sign.top};
+}
+
+/**
+ * Create the tree item for the sign of a town in the underground view.
+ * @param id The town.
+ * @return The item.
+ */
+ViewportSignKdtreeItem ViewportSignKdtreeItem::MakeUndergroundTown(TownID id)
+{
+	const TrackedViewportSign &sign = Town::Get(id)->cache.underground_sign;
+	assert(sign.kdtree_valid);
+
+	/* Assume the sign can be a candidate for drawing, so measure its width */
+	_viewport_sign_maxwidth = std::max<int>({_viewport_sign_maxwidth, sign.width_normal, sign.width_small});
+
+	return {VKI_UNDERGROUND_TOWN, id, sign.center, sign.top};
+}
+
 void RebuildViewportKdtree()
 {
 	/* Reset biggest size sign seen */
@@ -2712,6 +2956,7 @@ void RebuildViewportKdtree()
 
 	for (const Station *st : Station::Iterate()) {
 		if (st->sign.kdtree_valid) items.push_back(ViewportSignKdtreeItem::MakeStation(st->index));
+		if (st->underground_sign.kdtree_valid) items.push_back(ViewportSignKdtreeItem::MakeUndergroundStation(st->index));
 	}
 
 	for (const Waypoint *wp : Waypoint::Iterate()) {
@@ -2720,6 +2965,7 @@ void RebuildViewportKdtree()
 
 	for (const Town *town : Town::Iterate()) {
 		if (town->cache.sign.kdtree_valid) items.push_back(ViewportSignKdtreeItem::MakeTown(town->index));
+		if (town->cache.underground_sign.kdtree_valid) items.push_back(ViewportSignKdtreeItem::MakeUndergroundTown(town->index));
 	}
 
 	for (const Sign *sign : Sign::Iterate()) {
@@ -2746,8 +2992,10 @@ static bool CheckClickOnLandscape(const Viewport &vp, int x, int y)
  */
 static Point GetSelectionStart(Point pt)
 {
-	Point tile = GetNorthernTileOfArea(pt.x / TILE_SIZE, pt.y / TILE_SIZE, _thd.new_size.x / TILE_SIZE, _thd.new_size.y / TILE_SIZE);
-	return {static_cast<int>(tile.x * TILE_SIZE), static_cast<int>(tile.y * TILE_SIZE)};
+	/* The area must stay within the layer of the cursor. */
+	const int min_y = pt.y >= UndergroundVirtOffset() ? UndergroundVirtOffset() : 0;
+	Point tile = GetNorthernTileOfArea(pt.x / TILE_SIZE, (pt.y - min_y) / TILE_SIZE, _thd.new_size.x / TILE_SIZE, _thd.new_size.y / TILE_SIZE);
+	return {static_cast<int>(tile.x * TILE_SIZE), static_cast<int>(min_y + tile.y * TILE_SIZE)};
 }
 
 static void PlaceObject()
@@ -2825,13 +3073,17 @@ void RebuildViewportOverlay(Window *w)
  * @param w       %Window containing the viewport.
  * @param instant Jump to the location instead of slowly moving to it.
  * @return Destination of the viewport was changed (to activate other actions when the viewport is already at the desired position).
+ * @note Locations from #UndergroundVirtOffset on are underground, so surface locations may not be beyond that edge of the map.
  */
 bool ScrollWindowTo(int x, int y, int z, Window *w, bool instant)
 {
 	/* The slope cannot be acquired outside of the map, so make sure we are always within the map. */
+	bool underground = y >= UndergroundVirtOffset();
 	if (z == -1) {
-		if ( x >= 0 && x <= (int)Map::SizeX() * (int)TILE_SIZE - 1
-				&& y >= 0 && y <= (int)Map::SizeY() * (int)TILE_SIZE - 1) {
+		if (underground) {
+			z = 0;
+		} else if ( x >= 0 && x <= (int)Map::SizeX() * (int)TILE_SIZE - 1
+				&& y >= 0) {
 			z = GetSlopePixelZ(x, y);
 		} else {
 			z = TileHeightOutsideMap(x / (int)TILE_SIZE, y / (int)TILE_SIZE);
@@ -2841,7 +3093,10 @@ bool ScrollWindowTo(int x, int y, int z, Window *w, bool instant)
 	Point pt = MapXYZToViewport(*w->viewport, x, y, z);
 	w->viewport->CancelFollow(*w);
 
-	if (w->viewport->dest_scrollpos_x == pt.x && w->viewport->dest_scrollpos_y == pt.y) return false;
+	bool layer_changed = w->viewport->underground != underground;
+	SetViewportUnderground(w, underground);
+
+	if (!layer_changed && w->viewport->dest_scrollpos_x == pt.x && w->viewport->dest_scrollpos_y == pt.y) return false;
 
 	if (instant) {
 		w->viewport->scrollpos_x = pt.x;
@@ -2875,6 +3130,19 @@ bool ScrollWindowToTile(TileIndex tile, Window *w, bool instant)
 bool ScrollMainWindowToTile(TileIndex tile, bool instant)
 {
 	return ScrollMainWindowTo(TileX(tile) * TILE_SIZE + TILE_SIZE / 2, TileY(tile) * TILE_SIZE + TILE_SIZE / 2, -1, instant);
+}
+
+/**
+ * Scrolls the viewport of the main window to a vehicle.
+ * @param v The vehicle.
+ * @param instant Jump to the location instead of slowly moving to it.
+ * @return Destination of the viewport was changed (to activate other actions when the viewport is already at the desired position).
+ */
+bool ScrollMainWindowToVehicle(const Vehicle *v, bool instant)
+{
+	/* Aircraft can fly beyond the edge of the map, but they are not underground. */
+	int y = v->IsUnderground() ? v->y_pos : std::min(v->y_pos, UndergroundVirtOffset() - 1);
+	return ScrollMainWindowTo(v->x_pos, y, v->z_pos, instant);
 }
 
 /**
@@ -3344,14 +3612,15 @@ static int CalcHeightdiff(HighLightStyle style, uint distance, TileIndex start_t
  * Check for underflowing the map.
  * @param test  the variable to test for underflowing
  * @param other the other variable to update to keep the line
+ * @param min   the minimum value for the \c test variable
  * @param mult  the constant to multiply the difference by for \c other
  */
-static void CheckUnderflow(int &test, int &other, int mult)
+static void CheckUnderflow(int &test, int &other, int min, int mult)
 {
-	if (test >= 0) return;
+	if (test >= min) return;
 
-	other += mult * test;
-	test = 0;
+	other += mult * (test - min);
+	test = min;
 }
 
 /**
@@ -3383,6 +3652,7 @@ static void CalcRaildirsDrawstyle(int x, int y, int method)
 	int dy = _thd.selstart.y - (_thd.selend.y & ~TILE_UNIT_MASK);
 	uint w = abs(dx) + TILE_SIZE;
 	uint h = abs(dy) + TILE_SIZE;
+	const int min_y = _thd.selstart.y >= UndergroundVirtOffset() ? UndergroundVirtOffset() : 0;
 
 	if (method & ~(VPM_RAILDIRS | VPM_SIGNALDIRS)) {
 		/* We 'force' a selection direction; first four rail buttons. */
@@ -3427,11 +3697,11 @@ static void CalcRaildirsDrawstyle(int x, int y, int method)
 					}
 
 					/* Make sure we do not overflow the map! */
-					CheckUnderflow(x, y, 1);
-					CheckUnderflow(y, x, 1);
+					CheckUnderflow(x, y, 0, 1);
+					CheckUnderflow(y, x, min_y, 1);
 					CheckOverflow(x, y, (Map::MaxX() - 1) * TILE_SIZE, 1);
-					CheckOverflow(y, x, (Map::MaxY() - 1) * TILE_SIZE, 1);
-					assert(x >= 0 && y >= 0 && x <= (int)(Map::MaxX() * TILE_SIZE) && y <= (int)(Map::MaxY() * TILE_SIZE));
+					CheckOverflow(y, x, min_y + (Map::MaxY() - 1) * TILE_SIZE, 1);
+					assert(x >= 0 && y >= min_y && x <= (int)(Map::MaxX() * TILE_SIZE) && y <= min_y + (int)(Map::MaxY() * TILE_SIZE));
 				}
 				break;
 
@@ -3462,11 +3732,11 @@ static void CalcRaildirsDrawstyle(int x, int y, int method)
 					}
 
 					/* Make sure we do not overflow the map! */
-					CheckUnderflow(x, y, -1);
-					CheckUnderflow(y, x, -1);
+					CheckUnderflow(x, y, 0, -1);
+					CheckUnderflow(y, x, min_y, -1);
 					CheckOverflow(x, y, (Map::MaxX() - 1) * TILE_SIZE, -1);
-					CheckOverflow(y, x, (Map::MaxY() - 1) * TILE_SIZE, -1);
-					assert(x >= 0 && y >= 0 && x <= (int)(Map::MaxX() * TILE_SIZE) && y <= (int)(Map::MaxY() * TILE_SIZE));
+					CheckOverflow(y, x, min_y + (Map::MaxY() - 1) * TILE_SIZE, -1);
+					assert(x >= 0 && y >= min_y && x <= (int)(Map::MaxX() * TILE_SIZE) && y <= min_y + (int)(Map::MaxY() * TILE_SIZE));
 				}
 				break;
 
@@ -3781,7 +4051,11 @@ EventState VpHandlePlaceSizingDrag()
 			_thd.selstart.y = _thd.new_pos.y;
 		}
 
-		w->OnPlaceDrag(_thd.select_method, _thd.select_proc, GetTileBelowCursor());
+		Point pt = GetTileBelowCursor();
+		/* It is not possible to drag from the surface to the underground, which could happen when switching the view. */
+		if (pt.x != -1 && (pt.y >= UndergroundVirtOffset()) != (_thd.selstart.y >= UndergroundVirtOffset())) pt = {-1, -1};
+
+		w->OnPlaceDrag(_thd.select_method, _thd.select_proc, pt);
 		return EventState::Handled;
 	}
 
@@ -3880,7 +4154,7 @@ void ResetObjectToPlace()
 
 Point GetViewportStationMiddle(const Viewport &vp, const Station *st)
 {
-	Point p = RemapTileCoords(st->xy);
+	Point p = RemapTileCoords(vp.underground ? UndergroundTile(st->xy) : st->xy);
 	p.x = UnScaleByZoom(p.x - vp.virtual_left, vp.zoom) + vp.left;
 	p.y = UnScaleByZoom(p.y - vp.virtual_top, vp.zoom) + vp.top;
 	return p;

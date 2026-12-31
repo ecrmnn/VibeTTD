@@ -29,7 +29,7 @@ static const TextEffectID INVALID_TE_ID = UINT16_MAX;
 
 TextEffectID AddTextEffect(EncodedString &&msg, int x, int y, int z, uint8_t duration, TextEffectMode mode);
 void InitTextEffects();
-void DrawTextEffects(DrawPixelInfo *dpi);
+void DrawTextEffects(DrawPixelInfo *dpi, bool underground);
 void UpdateTextEffect(TextEffectID effect_id, EncodedString &&msg);
 void RemoveTextEffect(TextEffectID effect_id);
 void UpdateAllTextEffectVirtCoords();

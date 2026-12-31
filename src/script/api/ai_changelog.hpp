@@ -19,6 +19,18 @@
  *
  * This version is not yet released. The following changes are not set in stone yet.
  *
+ * API additions (VibeTTD only):
+ * \li AIMap::IsUndergroundTile
+ * \li AIMap::GetUndergroundTile
+ * \li AIMap::GetSurfaceTile
+ * \li AITunnel::IsSubwayRampTile
+ * \li AITunnel::BuildSubwayRamp
+ * \li AIRail::IsSubwayEntranceTile
+ * \li AIRail::BuildSubwayEntrance
+ * \li AIRail::ERR_NO_UNDERGROUND_STATION_NEARBY
+ * \li AIRail::ERR_SUBWAY_ENTRANCE_MUST_FACE_ROAD
+ * \li AIRail::ERR_SUBWAY_ENTRANCE_NEEDS_PASSENGERS
+ *
  * \b 16.0
  *
  * API additions:

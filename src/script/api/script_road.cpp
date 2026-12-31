@@ -110,7 +110,7 @@
 	if (!IsRoadTypeAvailable(GetCurrentRoadType())) return false;
 
 	/* Tiles not neighbouring */
-	if (::DistanceManhattan(t1, t2) != 1) return false;
+	if (::DistanceManhattan(t1, t2) != 1 || !::AreOnSameLayer(t1, t2)) return false;
 
 	RoadTramType rtt = ::GetRoadTramType(ScriptObject::GetRoadType());
 	RoadBits r1 = ::GetAnyRoadBits(t1, rtt); // TODO
@@ -417,6 +417,7 @@ static std::optional<RoadPartOrientation> ToRoadPartOrientation(const TileIndex 
 {
 	if (!::IsValidTile(tile) || !::IsValidTile(start) || !::IsValidTile(end)) return -1;
 	if (::DistanceManhattan(tile, start) != 1 || ::DistanceManhattan(tile, end) != 1) return -1;
+	if (!::AreOnSameLayer(tile, start) || !::AreOnSameLayer(tile, end)) return -1;
 
 	const TileIndex neighbours[] = {
 		ScriptMap::GetTileIndex(0, -1), // RoadBit::NW

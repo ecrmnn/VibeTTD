@@ -472,6 +472,12 @@ struct ChunkHandler {
 	virtual ~ChunkHandler() = default;
 
 	/**
+	 * Check whether the chunk has to be saved for the current game.
+	 * @return \c false to leave the chunk out of the savegame.
+	 */
+	virtual bool IsNeeded() const { return true; }
+
+	/**
 	 * Save the chunk.
 	 * Must be overridden, unless Chunk type is ChunkType::ReadOnly.
 	 */

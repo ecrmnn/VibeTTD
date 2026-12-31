@@ -63,6 +63,7 @@ Players' actions use `Command<Commands::X>::Post(...)`, which handles networking
 ### Game state
 
 - **Map:** an array of tiles whose data is packed into the fields `type`, `height` and `m1`-`m8`. Use the accessors in the `*_map.h` files rather than the raw fields. The meaning of every bit is documented in `docs/landscape.html` and `docs/landscape_grid.html`, which must be updated when it changes. Behaviour per `TileType` is dispatched through `TileTypeProcs` (`tile_cmd.h`).
+- **Underground:** VibeTTD has a second layer of tiles below the map, in the same array (`map_func.h`). `Map::Size()`, `Map::SizeY()` and `Map::Iterate()` only cover the surface. Use `SurfaceTile()`, `UndergroundTile()` and `TileSurfaceY()` to convert, and `Map::IterateAll()` for loops that must see everything. Commands refuse underground tiles unless they have `CommandFlag::Underground`. The `xy` and `spread` of stations are always on the surface. A viewport shows one of the two layers (`Viewport::underground`), and scrolling to a tile switches to its layer.
 - **Pools:** vehicles, towns, stations, companies, etc. live in `Pool`s (`core/pool_type.hpp`) and are referred to by typed IDs. Use `Town::Get(id)`, `Town::GetIfValid(id)` and `for (Town *t : Town::Iterate())`. Vehicle types derive from `SpecializedVehicle`, stations and waypoints from `SpecializedStation`.
 - **Timers** (`src/timer/`): `TimerGameCalendar` (dates, vehicle introduction) and `TimerGameEconomy` (production, finances) are separate clocks. `TimerGameTick` counts ticks. `TimerGameRealtime` and `TimerWindow` are not deterministic and are only for things outside the game state.
 
@@ -70,7 +71,7 @@ Players' actions use `Command<Commands::X>::Post(...)`, which handles networking
 
 Every older savegame must stay loadable, and so must savegames from OpenTTD, including versions newer than the fork point once they are merged in. `src/saveload/*_sl.cpp` describes what is stored per chunk, with fields conditional on a `SaveLoadVersion` (`saveload/saveload.h`). Conversions of old data are in `saveload/afterload.cpp`.
 
-Do not add VibeTTD's own entries to `SaveLoadVersion`: upstream will use the same numbers for something else, after which OpenTTD savegames are misread. The comment above `StartPatchpacks` describes how forks should version their changes instead. Nothing like that exists here yet, so discuss the approach with the user before the first change to the savegame format.
+Do not add VibeTTD's own entries to `SaveLoadVersion`: upstream will use the same numbers for something else, after which OpenTTD savegames are misread. Data that OpenTTD does not know belongs to a feature in `saveload/vibettd_sl.cpp`, which has its own version number. A savegame is only marked as a VibeTTD savegame, and only contains the data of a feature, when the game uses that feature; all other savegames must stay loadable by OpenTTD. See "Savegames of VibeTTD" in `docs/savegame_format.md`.
 
 ### Settings
 

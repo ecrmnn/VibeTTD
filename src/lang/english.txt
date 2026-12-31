@@ -481,6 +481,7 @@ STR_MAP_MENU_MAP_OF_WORLD                                       :Map of world
 STR_MAP_MENU_EXTRA_VIEWPORT                                     :Extra viewport
 STR_MAP_MENU_LINGRAPH_LEGEND                                    :Cargo flow legend
 STR_MAP_MENU_SIGN_LIST                                          :Sign list
+STR_MAP_MENU_UNDERGROUND_VIEW                                   :Underground view
 
 # Town menu
 STR_TOWN_MENU_TOWN_DIRECTORY                                    :Town directory
@@ -2353,6 +2354,7 @@ STR_HOTKEY_DIRTY_BLOCKS                                         :Toggle colourin
 STR_HOTKEY_WIDGET_OUTLINES                                      :Toggle widget outlines
 STR_HOTKEY_CENTRE                                               :Centre view on the cursor
 STR_HOTKEY_CENTRE_ZOOM                                          :Centre view on the cursor and zoom in
+STR_HOTKEY_UNDERGROUND_VIEW                                     :Switch between the surface and the underground
 STR_HOTKEY_CANCEL_TOOL                                          :Cancel the current tool
 STR_HOTKEY_CLOSE_WINDOWS                                        :Close all windows, except sticky ones
 STR_HOTKEY_CLOSE_ALL_WINDOWS                                    :Close all windows, also sticky ones
@@ -2446,6 +2448,8 @@ STR_HOTKEY_BUILD_STATION                                        :Build station
 STR_HOTKEY_BUILD_SIGNALS                                        :Build signals
 STR_HOTKEY_BUILD_BRIDGE                                         :Build bridge
 STR_HOTKEY_BUILD_TUNNEL                                         :Build tunnel
+STR_HOTKEY_BUILD_SUBWAY_RAMP                                    :Build subway ramp
+STR_HOTKEY_BUILD_SUBWAY_ENTRANCE                                :Build subway entrance
 STR_HOTKEY_TOGGLE_REMOVE                                        :Toggle build/remove
 STR_HOTKEY_CONVERT_RAIL                                         :Convert rail type
 STR_HOTKEY_PREVIOUS_RAILTYPE                                    :Previous rail type
@@ -3092,6 +3096,8 @@ STR_STATION_BUILD_COVERAGE_ON                                   :{BLACK}On
 STR_STATION_BUILD_COVERAGE_AREA_OFF_TOOLTIP                     :{BLACK}Don't highlight coverage area of proposed site
 STR_STATION_BUILD_COVERAGE_AREA_ON_TOOLTIP                      :{BLACK}Highlight coverage area of proposed site
 STR_STATION_BUILD_ACCEPTS_CARGO                                 :{BLACK}Accepts: {GOLD}{CARGO_LIST}
+STR_STATION_BUILD_NEEDS_SUBWAY_ENTRANCE                         :{BLACK}An underground station serves the area around its entrances. Build these next to a road on the surface afterwards
+STR_STATION_BUILD_UNDERGROUND_PASSENGERS_ONLY                   :{BLACK}Only for passengers. Trains cannot load or unload other cargo here
 STR_STATION_BUILD_SUPPLIES_CARGO                                :{BLACK}Supplies: {GOLD}{CARGO_LIST}
 STR_STATION_BUILD_INFRASTRUCTURE_COST_YEAR                      :{BLACK}Maintenance cost: {GOLD}{CURRENCY_SHORT}/year
 STR_STATION_BUILD_INFRASTRUCTURE_COST_PERIOD                    :{BLACK}Maintenance cost: {GOLD}{CURRENCY_SHORT}/period
@@ -3120,8 +3126,13 @@ STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_STATION                 :{BLACK}Build ra
 STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_SIGNALS                 :{BLACK}Build signal on railway. Ctrl+Click to build the alternate signal style{}Click+Drag to fill the selected section of rail with signals at the chosen spacing. Ctrl+Click+Drag to fill signals up to the next junction, station, or signal. Also press Shift to show cost estimate only
 STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_BRIDGE                  :{BLACK}Build railway bridge. Also press Shift to show cost estimate only
 STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_TUNNEL                  :{BLACK}Build railway tunnel. Also press Shift to show cost estimate only
+STR_RAIL_TOOLBAR_TOOLTIP_BUILD_SUBWAY_RAMP                      :{BLACK}Build a subway ramp, which leads a railway track on a slope down to the underground. Also press Shift to show cost estimate only
+STR_RAIL_TOOLBAR_TOOLTIP_BUILD_SUBWAY_ENTRANCE                  :{BLACK}Build an entrance with escalators to the closest underground station. It must face a road, and enough buildings nearby must accept passengers. Only the area around the entrances of an underground station is served. Ctrl+Click to select another station. Also press Shift to show cost estimate only
 STR_RAIL_TOOLBAR_TOOLTIP_TOGGLE_BUILD_REMOVE_FOR                :{BLACK}Toggle build/remove for railway track, signals, waypoints and stations. Ctrl+Click to also remove the rail of waypoints and stations
 STR_RAIL_TOOLBAR_TOOLTIP_CONVERT_RAIL                           :{BLACK}Convert/Upgrade the type of rail. Also press Shift to show cost estimate only
+
+STR_RAIL_TOOLBAR_TOOLTIP_UNDERGROUND_VIEW                       :{BLACK}Switch between the surface and the underground. Railway track, signals, depots and stations can be built in both
+STR_RAIL_TOOLBAR_DISABLED_UNDERGROUND                           :{BLACK}This can only be built on the surface
 
 STR_RAIL_NAME_RAILROAD                                          :Railway
 STR_RAIL_NAME_ELRAIL                                            :Electrified railway
@@ -3131,6 +3142,12 @@ STR_RAIL_NAME_MAGLEV                                            :Maglev
 # Rail depot construction window
 STR_BUILD_DEPOT_TRAIN_ORIENTATION_CAPTION                       :{WHITE}Train Depot Orientation
 STR_BUILD_DEPOT_TRAIN_ORIENTATION_TOOLTIP                       :{BLACK}Select railway depot orientation
+
+# Subway entrance construction window
+STR_BUILD_SUBWAY_ENTRANCE_CAPTION                               :{WHITE}Subway Entrance
+STR_BUILD_SUBWAY_ENTRANCE_ORIENTATION_TOOLTIP                   :{BLACK}Select the side where people walk in. There must be a road in front of it
+STR_BUILD_SUBWAY_ENTRANCE_STATION                               :{BLACK}Leads to: {GOLD}{STATION}
+STR_BUILD_SUBWAY_ENTRANCE_NO_STATION                            :{BLACK}Leads to: {RED}no underground station nearby
 
 # Rail waypoint construction window
 STR_WAYPOINT_CAPTION                                            :{WHITE}Waypoint
@@ -3507,6 +3524,7 @@ STR_LAI_CLEAR_DESCRIPTION_BARE_LAND                             :Bare land
 STR_LAI_CLEAR_DESCRIPTION_GRASS                                 :Grass
 STR_LAI_CLEAR_DESCRIPTION_FIELDS                                :Fields
 STR_LAI_CLEAR_DESCRIPTION_DESERT                                :Desert
+STR_LAI_CLEAR_DESCRIPTION_SOLID_ROCK                            :Solid rock
 STR_LAI_CLEAR_DESCRIPTION_SNOWY_ROCKS                           :Snow-covered rocks
 STR_LAI_CLEAR_DESCRIPTION_SNOWY_ROUGH_LAND                      :Snow-covered rough land
 STR_LAI_CLEAR_DESCRIPTION_SNOWY_GRASS                           :Snow-covered grass
@@ -3555,6 +3573,7 @@ STR_LAI_STATION_DESCRIPTION_AIRPORT                             :Airport
 STR_LAI_STATION_DESCRIPTION_TRUCK_LOADING_AREA                  :Lorry station
 STR_LAI_STATION_DESCRIPTION_BUS_STATION                         :Bus station
 STR_LAI_STATION_DESCRIPTION_SHIP_DOCK                           :Ship dock
+STR_LAI_STATION_DESCRIPTION_SUBWAY_ENTRANCE                     :Subway entrance
 STR_LAI_STATION_DESCRIPTION_BUOY                                :Buoy
 STR_LAI_STATION_DESCRIPTION_WAYPOINT                            :Waypoint
 
@@ -3571,6 +3590,7 @@ STR_LAI_WATER_DESCRIPTION_COAST_ROCKS                           :Coast or riverb
 
 STR_LAI_TUNNEL_DESCRIPTION_RAILROAD                             :Railway tunnel
 STR_LAI_TUNNEL_DESCRIPTION_ROAD                                 :Road tunnel
+STR_LAI_TUNNEL_DESCRIPTION_SUBWAY_RAMP                          :Subway ramp
 
 STR_LAI_BRIDGE_DESCRIPTION_RAIL_SUSPENSION_STEEL                :Steel suspension rail bridge
 STR_LAI_BRIDGE_DESCRIPTION_RAIL_GIRDER_STEEL                    :Steel girder rail bridge
@@ -4202,6 +4222,7 @@ STR_STATION_VIEW_RESERVED                                       :{YELLOW}({CARGO
 STR_STATION_VIEW_ACCEPTS_BUTTON                                 :{BLACK}Accepts
 STR_STATION_VIEW_ACCEPTS_TOOLTIP                                :{BLACK}Show list of accepted cargo
 STR_STATION_VIEW_ACCEPTS_CARGO                                  :{BLACK}Accepts: {WHITE}{CARGO_LIST}
+STR_STATION_VIEW_NO_SUBWAY_ENTRANCE                             :{RED}No entrance: people cannot reach this station
 
 STR_STATION_VIEW_EXCLUSIVE_RIGHTS_SELF                          :{BLACK}This station has exclusive transport rights in this town.
 STR_STATION_VIEW_EXCLUSIVE_RIGHTS_COMPANY                       :{YELLOW}{COMPANY}{BLACK} bought exclusive transport rights in this town.
@@ -5364,6 +5385,7 @@ STR_GAME_SAVELOAD_ERROR_FILE_NOT_READABLE                       :File not readab
 STR_GAME_SAVELOAD_ERROR_FILE_NOT_WRITEABLE                      :File not writeable
 STR_GAME_SAVELOAD_ERROR_DATA_INTEGRITY_CHECK_FAILED             :Data integrity check failed
 STR_GAME_SAVELOAD_ERROR_PATCHPACK                               :Savegame is made with a modified version
+STR_GAME_SAVELOAD_ERROR_UNKNOWN_FEATURE                         :Savegame is made with a newer version of VibeTTD (it uses '{RAW_STRING}')
 STR_GAME_SAVELOAD_NOT_AVAILABLE                                 :<not available>
 STR_WARNING_LOADGAME_REMOVED_TRAMS                              :{WHITE}Game was saved in version without tram support. All trams have been removed
 
@@ -5419,6 +5441,10 @@ STR_ERROR_TREE_PLANT_LIMIT_REACHED                              :tree planting l
 STR_ERROR_NAME_MUST_BE_UNIQUE                                   :name must be unique
 STR_ERROR_GENERIC_OBJECT_IN_THE_WAY                             :{STRING} in the way
 STR_ERROR_NOT_ALLOWED_WHILE_PAUSED                              :not allowed while paused
+STR_ERROR_CAN_T_DO_UNDERGROUND                                  :not possible underground
+STR_ERROR_ALREADY_SOLID_ROCK                                    :there is nothing but solid rock
+STR_ERROR_CAN_T_BUILD_BELOW_WATER                               :not possible under water
+STR_ERROR_SUBWAY_BELOW                                          :there is a subway below
 
 # Local authority errors
 STR_ERROR_LOCAL_AUTHORITY_REFUSES_TO_ALLOW_THIS                 :{TOWN} local authority refuses to allow this
@@ -5496,6 +5522,7 @@ STR_ERROR_CAN_T_BUILD_TRUCK_STATION                             :Can't build lor
 STR_ERROR_CAN_T_BUILD_PASSENGER_TRAM_STATION                    :Can't build passenger tram station...
 STR_ERROR_CAN_T_BUILD_CARGO_TRAM_STATION                        :Can't build freight tram station...
 STR_ERROR_CAN_T_BUILD_DOCK_HERE                                 :Can't build dock here...
+STR_ERROR_CAN_T_BUILD_SUBWAY_ENTRANCE_HERE                      :{WHITE}Can't build subway entrance here...
 STR_ERROR_CAN_T_BUILD_AIRPORT_HERE                              :Can't build airport here...
 
 STR_ERROR_ADJOINS_MORE_THAN_ONE_EXISTING                        :adjoins more than one existing station/loading area
@@ -5531,6 +5558,10 @@ STR_ERROR_MUST_DEMOLISH_TRUCK_STATION_FIRST                     :must demolish l
 STR_ERROR_MUST_DEMOLISH_PASSENGER_TRAM_STATION_FIRST            :must demolish passenger tram station first
 STR_ERROR_MUST_DEMOLISH_CARGO_TRAM_STATION_FIRST                :must demolish freight tram station first
 STR_ERROR_MUST_DEMOLISH_DOCK_FIRST                              :must demolish dock first
+STR_ERROR_MUST_DEMOLISH_SUBWAY_ENTRANCE_FIRST                   :must demolish subway entrance first
+STR_ERROR_NO_UNDERGROUND_STATION_NEARBY                         :no underground station of yours is close enough
+STR_ERROR_SUBWAY_ENTRANCE_MUST_FACE_ROAD                        :entrance must face a road at the same height
+STR_ERROR_SUBWAY_ENTRANCE_NEEDS_PASSENGERS                      :not enough buildings nearby that accept passengers
 STR_ERROR_MUST_DEMOLISH_AIRPORT_FIRST                           :must demolish airport first
 
 # Waypoint related errors
@@ -5657,6 +5688,7 @@ STR_ERROR_BRIDGE_TOO_LOW_FOR_DOCK                               :bridge is {HEIG
 STR_ERROR_BRIDGE_TOO_LOW_FOR_BUOY                               :bridge is {HEIGHT} too low for buoy
 STR_ERROR_BRIDGE_TOO_LOW_FOR_RAIL_WAYPOINT                      :bridge is {HEIGHT} too low for rail waypoint
 STR_ERROR_BRIDGE_TOO_LOW_FOR_ROAD_WAYPOINT                      :bridge is {HEIGHT} too low for road waypoint
+STR_ERROR_BRIDGE_TOO_LOW_FOR_SUBWAY_ENTRANCE                    :bridge is {HEIGHT} too low for subway entrance
 STR_ERROR_BRIDGE_TOO_LOW_FOR_LOCK                               :bridge is {HEIGHT} too low for lock
 STR_ERROR_BRIDGE_TOO_LOW_FOR_TRAIN_DEPOT                        :bridge is {HEIGHT} too low for train depot
 STR_ERROR_BRIDGE_TOO_LOW_FOR_ROADVEH_DEPOT                      :bridge is {HEIGHT} too low for road vehicle depot
@@ -5665,6 +5697,7 @@ STR_ERROR_BRIDGE_TOO_LOW_FOR_OBJECT                             :bridge is {HEIG
 
 # Tunnel related errors
 STR_ERROR_CAN_T_BUILD_TUNNEL_HERE                               :Can't build tunnel here...
+STR_ERROR_CAN_T_BUILD_SUBWAY_RAMP_HERE                          :Can't build subway ramp here...
 STR_ERROR_SITE_UNSUITABLE_FOR_TUNNEL                            :site unsuitable for tunnel entrance
 STR_ERROR_MUST_DEMOLISH_TUNNEL_FIRST                            :must demolish tunnel first
 STR_ERROR_ANOTHER_TUNNEL_IN_THE_WAY                             :another tunnel in the way

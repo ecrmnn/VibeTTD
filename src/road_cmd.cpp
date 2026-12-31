@@ -20,6 +20,7 @@
 #include "newgrf.h"
 #include "autoslope.h"
 #include "tunnelbridge_map.h"
+#include "station_func.h"
 #include "strings_func.h"
 #include "vehicle_func.h"
 #include "sound_func.h"
@@ -353,6 +354,12 @@ static CommandCost RemoveRoad(TileIndex tile, DoCommandFlags flags, RoadBits pie
 	CommandCost ret = CheckAllowRemoveRoad(tile, pieces, GetRoadOwner(tile, rtt), rtt, flags, town_check);
 	if (ret.Failed()) return ret;
 
+	/* The road on crossings and drive-through stops is always removed completely. */
+	if (rtt == RoadTramType::Road && !IsNormalRoadTile(tile)) {
+		ret = CheckRoadNeededBySubwayEntrance(tile);
+		if (ret.Failed()) return ret;
+	}
+
 	if (!IsTileType(tile, TileType::Road)) {
 		/* If it's the last roadtype, just clear the whole tile */
 		if (GetRoadType(tile, OtherRoadTramType(rtt)) == INVALID_ROADTYPE) return Command<Commands::LandscapeClear>::Do(flags, tile);
@@ -431,6 +438,11 @@ static CommandCost RemoveRoad(TileIndex tile, DoCommandFlags flags, RoadBits pie
 
 			/* Now set present what it will be after the remove */
 			present.Flip(pieces);
+
+			if (rtt == RoadTramType::Road && present.None()) {
+				ret = CheckRoadNeededBySubwayEntrance(tile);
+				if (ret.Failed()) return ret;
+			}
 
 			/* Check for invalid RoadBit combinations on slopes */
 			if (tileh != SLOPE_FLAT && present.Any() &&
@@ -1326,7 +1338,7 @@ static constexpr NonSteepSlopeIndexArray<uint8_t> _road_sloped_sprites = {
  * @param bits Roadbits
  * @return Offset for the sprite within the spritegroup.
  */
-static uint GetRoadSpriteOffset(Slope slope, RoadBits bits)
+uint GetRoadSpriteOffset(Slope slope, RoadBits bits)
 {
 	if (slope != SLOPE_FLAT) {
 		switch (slope) {

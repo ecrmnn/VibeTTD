@@ -12,6 +12,7 @@
 #include "../3rdparty/catch2/catch.hpp"
 
 #include "../core/geometry_type.hpp"
+#include "../tilearea_bitmap.h"
 #include "../tilearea_spiral.h"
 #include "../map_func.h"
 
@@ -104,4 +105,19 @@ TEST_CASE("SpiralTileSequence - normal hole")
 		{4, 2}, {3, 2}, {2, 2}, {2, 3}, {2, 4}, {2, 5}, {3, 5}, {4, 5}, {4, 4}, {4, 3},
 	};
 	TestSpiralTileSequence({2, 2}, 1, 1, 2, expected);
+}
+
+TEST_CASE("BitmapTileArea - only iterates over tiles that are set")
+{
+	Map::Allocate(64, 64);
+
+	BitmapTileArea area(TileArea(TileXY(10, 10), 4, 4));
+	CHECK(area.begin() == area.end());
+
+	area.Add(TileXY(12, 11));
+	area.Add(TileXY(13, 13));
+
+	std::vector<TileIndex> result;
+	for (TileIndex tile : area) result.push_back(tile);
+	CHECK(result == std::vector<TileIndex>{TileXY(12, 11), TileXY(13, 13)});
 }

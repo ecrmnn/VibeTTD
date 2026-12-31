@@ -483,6 +483,7 @@ static inline uint32_t GetSmallMapRoutesPixels(TileIndex tile, TileType t)
 	switch (t) {
 		case TileType::Station:
 			switch (GetStationType(tile)) {
+				case StationType::SubwayEntrance:
 				case StationType::Rail:    return MKCOLOUR_XXXX(PC_VERY_DARK_BROWN);
 				case StationType::Airport: return MKCOLOUR_XXXX(PC_RED);
 				case StationType::Truck:   return MKCOLOUR_XXXX(PC_ORANGE);
@@ -629,6 +630,20 @@ uint32_t GetSmallMapOwnerPixels(TileIndex tile, TileType t, IncludeHeightmap inc
 static constexpr VehicleTypeIndexArray<PixelColour, VehicleType::End> _vehicle_type_colours = {
 	PC_RED, PC_YELLOW, PC_LIGHT_BLUE, PC_WHITE, PC_BLACK, PC_RED
 };
+
+/**
+ * Get the location on the surface that is shown at a position in a viewport, or that is above it when the viewport shows the underground.
+ * @param vp The viewport.
+ * @param x X viewport 2D coordinate.
+ * @param y Y viewport 2D coordinate.
+ * @return The location.
+ */
+static Point GetSurfaceLocation(const Viewport &vp, int x, int y)
+{
+	Point pt = InverseRemapCoords2(x, y, false, nullptr, vp.underground);
+	if (vp.underground) pt.y -= UndergroundVirtOffset();
+	return pt;
+}
 
 /** Class managing the smallmap window. */
 class SmallMapWindow : public Window {
@@ -889,8 +904,8 @@ protected:
 		/* Find main viewport. */
 		const Viewport &vp = *GetMainWindow()->viewport;
 
-		Point upper_left_smallmap_coord  = InverseRemapCoords2(vp.virtual_left, vp.virtual_top);
-		Point lower_right_smallmap_coord = InverseRemapCoords2(vp.virtual_left + vp.virtual_width - 1, vp.virtual_top + vp.virtual_height - 1);
+		Point upper_left_smallmap_coord  = GetSurfaceLocation(vp, vp.virtual_left, vp.virtual_top);
+		Point lower_right_smallmap_coord = GetSurfaceLocation(vp, vp.virtual_left + vp.virtual_width - 1, vp.virtual_top + vp.virtual_height - 1);
 
 		Point upper_left = this->RemapTile(upper_left_smallmap_coord.x / (int)TILE_SIZE, upper_left_smallmap_coord.y / (int)TILE_SIZE);
 		upper_left.x -= this->subscroll;
@@ -977,7 +992,7 @@ protected:
 	void DrawVehicles(const DrawPixelInfo *dpi, Blitter *blitter) const
 	{
 		for (const Vehicle *v : Vehicle::Iterate()) {
-			if (v->type == VehicleType::Effect) continue;
+			if (v->type == VehicleType::Effect || v->IsUnderground()) continue;
 			if (v->vehstatus.Any({VehState::Hidden, VehState::Unclickable})) continue;
 
 			/* Remap into flat coordinates. */
@@ -1509,7 +1524,7 @@ public:
 	void SmallMapCenterOnCurrentPos()
 	{
 		const Viewport &vp = *GetMainWindow()->viewport;
-		Point viewport_center = InverseRemapCoords2(vp.virtual_left + vp.virtual_width / 2, vp.virtual_top + vp.virtual_height / 2);
+		Point viewport_center = GetSurfaceLocation(vp, vp.virtual_left + vp.virtual_width / 2, vp.virtual_top + vp.virtual_height / 2);
 		this->CenterOnTile(viewport_center.x / (int)TILE_SIZE, viewport_center.y / (int)TILE_SIZE);
 	}
 
@@ -1762,6 +1777,8 @@ public:
 				int sub;
 				pt = this->PixelToTile(pt.x - wid->pos_x, pt.y - wid->pos_y, &sub);
 				pt = SubTileToWorld(this->scroll_x + pt.x * TILE_SIZE, this->scroll_y + pt.y * TILE_SIZE);
+				pt.y = std::min(pt.y, UndergroundVirtOffset() - 1);
+				if (w->viewport->underground) pt.y = std::max(pt.y, 0) + UndergroundVirtOffset();
 				ScrollWindowTo(pt.x, pt.y, -1, w);
 
 				this->SetDirty();

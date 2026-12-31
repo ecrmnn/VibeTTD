@@ -42,12 +42,31 @@
 /* static */ SQInteger ScriptMap::GetTileY(TileIndex t)
 {
 	if (!::IsValidTile(t)) return -1;
-	return ::TileY(t);
+	return ::TileSurfaceY(t);
 }
 
 /* static */ TileIndex ScriptMap::GetTileIndex(SQInteger x, SQInteger y)
 {
-	return ::TileXY(x, y);
+	TileIndex tile = ::TileXY(x, y);
+	/* Beyond the last row of the surface starts the underground, but that is not what the caller asked for. */
+	return ::IsUndergroundTile(tile) ? INVALID_TILE : tile;
+}
+
+/* static */ bool ScriptMap::IsUndergroundTile(TileIndex t)
+{
+	return ::IsValidTile(t) && ::IsUndergroundTile(t);
+}
+
+/* static */ TileIndex ScriptMap::GetUndergroundTile(TileIndex t)
+{
+	if (!::IsValidTile(t)) return INVALID_TILE;
+	return ::UndergroundTile(t);
+}
+
+/* static */ TileIndex ScriptMap::GetSurfaceTile(TileIndex t)
+{
+	if (!::IsValidTile(t)) return INVALID_TILE;
+	return ::SurfaceTile(t);
 }
 
 /* static */ SQInteger ScriptMap::DistanceManhattan(TileIndex t1, TileIndex t2)

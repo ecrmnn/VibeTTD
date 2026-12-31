@@ -508,6 +508,8 @@ public:
 		}
 	}
 
+	bool IsUnderground() const;
+
 	/**
 	 * Check if the vehicle is a ground vehicle.
 	 * @return True iff the vehicle is a train or a road vehicle.

@@ -73,7 +73,7 @@ uint8_t GoodsEntry::ConvertState() const
  * @param st The rail station or rail waypoint.
  * @param tile Origin tile.
  * @param ta Trigger area type.
- * @return The tile area.
+ * @return The tile area. For the whole station, this is the part on the surface.
  */
 static TileArea GetRailTileArea(const BaseStation *st, TileIndex tile, TriggerArea ta)
 {
@@ -99,6 +99,26 @@ static TileArea GetRailTileArea(const BaseStation *st, TileIndex tile, TriggerAr
 	}
 }
 
+
+/**
+ * Call a function for all tiles of a rail station that a trigger applies to, including the underground ones.
+ * @param st The rail station or rail waypoint.
+ * @param tile Origin tile.
+ * @param ta Trigger area type.
+ * @param func The function to call for each tile that belongs to the station.
+ * @tparam Tfunc The type of the function.
+ */
+template <typename Tfunc>
+static void ForAllTriggeredTiles(const BaseStation *st, TileIndex tile, TriggerArea ta, Tfunc func)
+{
+	for (TileIndex t : GetRailTileArea(st, tile, ta)) {
+		if (st->TileBelongsToRailStation(t)) func(t);
+	}
+	if (ta != TriggerArea::Whole) return;
+	for (TileIndex t : st->underground_station) {
+		if (st->TileBelongsToRailStation(t)) func(t);
+	}
+}
 
 /**
  * Evaluate a tile's position within a station, and return the result in a bit-stuffed format.
@@ -542,12 +562,14 @@ uint32_t Waypoint::GetNewGRFVariable(const ResolverObject &ro, uint8_t variable,
 
 	if (this->station_scope.statspec->flags.Test(StationSpecFlag::DivByStationArea)) {
 		uint area = 0;
-		for (const TileIndex &tile : st->train_station) {
-			if (st->TileBelongsToRailStation(tile)) ++area;
+		for (const TileArea &ta : {st->train_station, st->underground_station}) {
+			for (TileIndex tile : ta) {
+				if (st->TileBelongsToRailStation(tile)) ++area;
+			}
 		}
 		cargo /= area;
 	} else if (this->station_scope.statspec->flags.Test(StationSpecFlag::DivByStationSize)) {
-		cargo /= (st->train_station.w + st->train_station.h); // Old code that uses half of the perimeter as the station size, compatible with TTDPatch.
+		cargo /= (st->train_station.w + st->train_station.h + st->underground_station.w + st->underground_station.h); // Old code that uses half of the perimeter as the station size, compatible with TTDPatch.
 	}
 	cargo = std::min(0xfffu, cargo);
 
@@ -949,18 +971,16 @@ void TriggerStationAnimation(BaseStation *st, TileIndex trigger_tile, StationAni
 	uint16_t random_bits = Random();
 
 	/* Check all tiles over the station to check if the specindex is still in use */
-	for (TileIndex tile : GetRailTileArea(st, trigger_tile, tas[trigger])) {
-		if (st->TileBelongsToRailStation(tile)) {
-			const StationSpec *ss = GetStationSpec(tile);
-			if (ss != nullptr && ss->animation.triggers.Test(trigger)) {
-				uint8_t var18_extra = 0;
-				if (IsValidCargoType(cargo_type)) {
-					var18_extra |= ss->grf_prop.grffile->cargo_map[cargo_type] << 8;
-				}
-				StationAnimationBase::ChangeAnimationFrame(CBID_STATION_ANIMATION_TRIGGER, ss, st, tile, (random_bits << 16) | GB(Random(), 0, 16), to_underlying(trigger) | var18_extra);
+	ForAllTriggeredTiles(st, trigger_tile, tas[trigger], [&](TileIndex tile) {
+		const StationSpec *ss = GetStationSpec(tile);
+		if (ss != nullptr && ss->animation.triggers.Test(trigger)) {
+			uint8_t var18_extra = 0;
+			if (IsValidCargoType(cargo_type)) {
+				var18_extra |= ss->grf_prop.grffile->cargo_map[cargo_type] << 8;
 			}
+			StationAnimationBase::ChangeAnimationFrame(CBID_STATION_ANIMATION_TRIGGER, ss, st, tile, (random_bits << 16) | GB(Random(), 0, 16), to_underlying(trigger) | var18_extra);
 		}
-	}
+	});
 }
 
 /**
@@ -998,45 +1018,43 @@ void TriggerStationRandomisation(BaseStation *st, TileIndex trigger_tile, Statio
 	StationRandomTriggers used_random_triggers;
 
 	/* Check all tiles over the station to check if the specindex is still in use */
-	for (TileIndex tile : GetRailTileArea(st, trigger_tile, ta)) {
-		if (st->TileBelongsToRailStation(tile)) {
-			/* Store triggers now for var 5F */
-			st->tile_waiting_random_triggers[tile].Set(trigger);
+	ForAllTriggeredTiles(st, trigger_tile, ta, [&](TileIndex tile) {
+		/* Store triggers now for var 5F */
+		st->tile_waiting_random_triggers[tile].Set(trigger);
 
-			const StationSpec *ss = GetStationSpec(tile);
-			if (ss == nullptr) continue;
+		const StationSpec *ss = GetStationSpec(tile);
+		if (ss == nullptr) return;
 
-			/* Cargo taken "will only be triggered if all of those
-			 * cargo types have no more cargo waiting." */
-			if (trigger == StationRandomTrigger::CargoTaken) {
-				if (ss->cargo_triggers.Any(cargo_waiting)) continue;
-			}
+		/* Cargo taken "will only be triggered if all of those
+		 * cargo types have no more cargo waiting." */
+		if (trigger == StationRandomTrigger::CargoTaken) {
+			if (ss->cargo_triggers.Any(cargo_waiting)) return;
+		}
 
-			if (!IsValidCargoType(cargo_type) || ss->cargo_triggers.Test(cargo_type)) {
-				StationResolverObject object(ss, st, tile, CBID_RANDOM_TRIGGER, 0);
-				object.SetWaitingRandomTriggers(st->waiting_random_triggers | st->tile_waiting_random_triggers[tile]);
+		if (!IsValidCargoType(cargo_type) || ss->cargo_triggers.Test(cargo_type)) {
+			StationResolverObject object(ss, st, tile, CBID_RANDOM_TRIGGER, 0);
+			object.SetWaitingRandomTriggers(st->waiting_random_triggers | st->tile_waiting_random_triggers[tile]);
 
-				object.ResolveRerandomisation();
+			object.ResolveRerandomisation();
 
-				st->tile_waiting_random_triggers[tile].Reset(object.GetUsedRandomTriggers());
-				used_random_triggers.Set(object.GetUsedRandomTriggers());
+			st->tile_waiting_random_triggers[tile].Reset(object.GetUsedRandomTriggers());
+			used_random_triggers.Set(object.GetUsedRandomTriggers());
 
-				uint32_t reseed = object.GetReseedSum();
-				if (reseed != 0) {
-					whole_reseed |= reseed;
-					reseed >>= 16;
+			uint32_t reseed = object.GetReseedSum();
+			if (reseed != 0) {
+				whole_reseed |= reseed;
+				reseed >>= 16;
 
-					/* Set individual tile random bits */
-					uint8_t random_bits = GetStationTileRandomBits(tile);
-					random_bits &= ~reseed;
-					random_bits |= Random() & reseed;
-					SetStationTileRandomBits(tile, random_bits);
+				/* Set individual tile random bits */
+				uint8_t random_bits = GetStationTileRandomBits(tile);
+				random_bits &= ~reseed;
+				random_bits |= Random() & reseed;
+				SetStationTileRandomBits(tile, random_bits);
 
-					MarkTileDirtyByTile(tile);
-				}
+				MarkTileDirtyByTile(tile);
 			}
 		}
-	}
+	});
 
 	/* Update whole station random bits */
 	st->waiting_random_triggers.Reset(used_random_triggers);

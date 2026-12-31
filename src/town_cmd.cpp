@@ -384,7 +384,7 @@ static void AnimateTile_Town(TileIndex tile)
 static bool IsCloseToTown(TileIndex tile, uint dist)
 {
 	if (_town_kdtree.Count() == 0) return false;
-	Town *t = Town::Get(_town_kdtree.FindNearest(TileX(tile), TileY(tile)));
+	Town *t = Town::Get(_town_kdtree.FindNearest(TileX(tile), TileSurfaceY(tile)));
 	return DistanceManhattan(tile, t->xy) < dist;
 }
 
@@ -394,6 +394,7 @@ void Town::UpdateVirtCoord()
 	Point pt = RemapTileCoords(this->xy);
 
 	if (this->cache.sign.kdtree_valid) _viewport_sign_kdtree.Remove(ViewportSignKdtreeItem::MakeTown(this->index));
+	if (this->cache.underground_sign.kdtree_valid) _viewport_sign_kdtree.Remove(ViewportSignKdtreeItem::MakeUndergroundTown(this->index));
 
 	std::string town_string;
 	if (this->larger_town) {
@@ -408,6 +409,10 @@ void Town::UpdateVirtCoord()
 );
 
 	_viewport_sign_kdtree.Insert(ViewportSignKdtreeItem::MakeTown(this->index));
+
+	pt = RemapTileCoords(UndergroundTile(this->xy));
+	this->cache.underground_sign.UpdatePosition(pt.x, pt.y - 24 * ZOOM_BASE, town_string, GetString(STR_TOWN_NAME, this->index, this->cache.population));
+	_viewport_sign_kdtree.Insert(ViewportSignKdtreeItem::MakeUndergroundTown(this->index));
 
 	SetWindowDirty(WindowClass::TownView, this->index);
 }
@@ -540,7 +545,7 @@ static void TownGenerateCargo(Town *t, CargoType cargo, uint amount, StationFind
 	/* Actually generate cargo and update town statistics. */
 	auto &supplied = t->GetOrCreateCargoSupplied(cargo);
 	supplied.history[THIS_MONTH].production += amount;
-	supplied.history[THIS_MONTH].transported += MoveGoodsToStation(cargo, amount, {t->index, SourceType::Town}, stations.GetStations());;
+	supplied.history[THIS_MONTH].transported += MoveGoodsToStation(cargo, amount, {t->index, SourceType::Town}, stations.GetStations(cargo));
 }
 
 /**
@@ -3472,6 +3477,7 @@ CommandCost CmdDeleteTown(DoCommandFlags flags, TownID town_id)
 	if (flags.Test(DoCommandFlag::Execute)) {
 		_town_kdtree.Remove(t->index);
 		if (t->cache.sign.kdtree_valid) _viewport_sign_kdtree.Remove(ViewportSignKdtreeItem::MakeTown(t->index));
+		if (t->cache.underground_sign.kdtree_valid) _viewport_sign_kdtree.Remove(ViewportSignKdtreeItem::MakeUndergroundTown(t->index));
 		delete t;
 	}
 
@@ -4037,7 +4043,7 @@ Town *CalcClosestTownFromTile(TileIndex tile, uint threshold)
 {
 	if (Town::GetNumItems() == 0) return nullptr;
 
-	TownID tid = _town_kdtree.FindNearest(TileX(tile), TileY(tile));
+	TownID tid = _town_kdtree.FindNearest(TileX(tile), TileSurfaceY(tile));
 	Town *town = Town::Get(tid);
 	if (DistanceManhattan(tile, town->xy) < threshold) return town;
 	return nullptr;

@@ -212,6 +212,8 @@ enum class Commands : uint8_t {
 	BuildObject, ///< build an object
 	BuildObjectArea, ///< build an area of objects
 	BuildTunnel, ///< build a tunnel
+	BuildSubwayRamp, ///< build a ramp from the surface to the underground
+	BuildSubwayEntrance, ///< build an entrance to an underground station
 
 	RemoveFromRailStation, ///< remove a (rectangle of) tiles from a rail station
 	ConvertRail, ///< convert a rail type
@@ -424,6 +426,7 @@ enum class CommandFlag : uint8_t {
 	StrCtrl, ///< the command's string may contain control strings
 	NoEst, ///< the command is never estimated.
 	Location, ///< the command has implicit location argument.
+	Underground, ///< Allow this command also on underground tiles.
 };
 
 /** Bitset of \c CommandFlag elements. */

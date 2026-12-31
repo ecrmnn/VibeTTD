@@ -515,7 +515,7 @@ bool CheckSubsidised(CargoType cargo_type, CompanyID company, Source src, const 
 			if (s->IsAwarded() && s->awarded != company) continue;
 
 			for (TileIndex tile : st->catchment_tiles) {
-				if (!IsTileType(tile, TileType::House)) continue;
+				if (!IsTileType(tile, TileType::House) || !st->TileIsInCatchment(tile, cargo_type)) continue;
 				const Town *t = Town::GetByTile(tile);
 				if (t->cache.part_of_subsidy.Test(PartOfSubsidy::Destination)) include(towns_near, t);
 			}
@@ -532,7 +532,7 @@ bool CheckSubsidised(CargoType cargo_type, CompanyID company, Source src, const 
 			switch (s->dst.type) {
 				case SourceType::Industry:
 					for (const auto &i : st->industries_near) {
-						if (s->dst.ToIndustryID() == i.industry->index) {
+						if (s->dst.ToIndustryID() == i.industry->index && st->CatchmentCoversIndustry(i.industry, cargo_type)) {
 							assert(i.industry->part_of_subsidy.Test(PartOfSubsidy::Destination));
 							subsidised = true;
 							if (!s->IsAwarded()) s->AwardTo(company);

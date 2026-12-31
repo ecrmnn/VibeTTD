@@ -464,7 +464,7 @@ void ChangeOwnershipOfCompanyItems(Owner old_owner, Owner new_owner)
 
 	/*  Change ownership of tiles */
 	{
-		for (const auto tile : Map::Iterate()) {
+		for (const auto tile : Map::IterateAll()) {
 			ChangeTileOwner(tile, old_owner, new_owner);
 		}
 
@@ -473,7 +473,7 @@ void ChangeOwnershipOfCompanyItems(Owner old_owner, Owner new_owner)
 			 * and signals were not propagated
 			 * Similar with crossings - it is needed to bar crossings that weren't before
 			 * because of different owner of crossing and approaching train */
-			for (const auto tile : Map::Iterate()) {
+			for (const auto tile : Map::IterateAll()) {
 				if (IsTileType(tile, TileType::Railway) && IsTileOwner(tile, new_owner) && HasSignals(tile)) {
 					for (Track track : GetTrackBits(tile)) {
 						if (IsSignalPresent(tile, SignalOnTrack(track))) AddTrackToSignalBuffer(tile, track, new_owner);
@@ -1037,6 +1037,9 @@ static uint DeliverGoodsToIndustry(const Station *st, CargoType cargo_type, uint
 		/* Check if matching cargo has been found */
 		if (it == std::end(ind->accepted)) continue;
 
+		/* Around subway entrances only passengers are delivered */
+		if (!st->CatchmentCoversIndustry(ind, cargo_type)) continue;
+
 		/* Check if industry temporarily refuses acceptance */
 		if (IndustryTemporarilyRefusesCargo(ind, cargo_type)) continue;
 
@@ -1237,6 +1240,17 @@ Money CargoPayment::PayTransfer(CargoType cargo, const CargoPacket *cp, uint cou
 }
 
 /**
+ * Check whether a cargo can be loaded and unloaded where a vehicle stands. At underground platforms that is only possible for passengers.
+ * @param front The front of the vehicle in the station.
+ * @param cargo The cargo to check.
+ * @return \c true iff the cargo can be loaded and unloaded.
+ */
+static bool CanHandleCargoAtStop(const Vehicle *front, CargoType cargo)
+{
+	return !IsUndergroundTile(front->GetMovingFront()->tile) || IsCargoInClass(cargo, CargoClass::Passengers);
+}
+
+/**
  * Prepare the vehicle to be unloaded.
  * @param front_v the vehicle to be unloaded
  */
@@ -1264,7 +1278,7 @@ void PrepareUnload(Vehicle *front_v)
 		Station *st = Station::Get(front_v->last_station_visited);
 		for (Vehicle *v = front_v; v != nullptr; v = v->Next()) {
 			const GoodsEntry *ge = &st->goods[v->cargo_type];
-			if (v->cargo_cap > 0 && v->cargo.TotalCount() > 0) {
+			if (v->cargo_cap > 0 && v->cargo.TotalCount() > 0 && CanHandleCargoAtStop(front_v, v->cargo_type)) {
 				v->cargo.Stage(
 						ge->status.Test(GoodsEntry::State::Acceptance),
 						front_v->last_station_visited, next_station,
@@ -1443,7 +1457,7 @@ struct FinalizeRefitAction
 	 */
 	bool operator()(Vehicle *v)
 	{
-		if (this->do_reserve) {
+		if (this->do_reserve && CanHandleCargoAtStop(v->First(), v->cargo_type)) {
 			this->st->goods[v->cargo_type].GetOrCreateData().cargo.Reserve(v->cargo_cap - v->cargo.RemainingCount(),
 					&v->cargo, this->next_station, v->GetCargoTile());
 		}
@@ -1477,6 +1491,7 @@ static void HandleStationRefit(Vehicle *v, CargoArray &consist_capleft, Station 
 		/* Get a refittable cargo type with waiting cargo for next_station or StationID::Invalid(). */
 		new_cargo_type = v_start->cargo_type;
 		for (CargoType cargo_type : refit_mask) {
+			if (!CanHandleCargoAtStop(v->First(), cargo_type)) continue;
 			if (st->goods[cargo_type].HasData() && st->goods[cargo_type].GetData().cargo.HasCargoFor(next_station)) {
 				/* Try to find out if auto-refitting would succeed. In case the refit is allowed,
 				 * the returned refit capacity will be greater than zero. */
@@ -1532,7 +1547,7 @@ struct ReserveCargoAction {
 
 	bool operator()(Vehicle *v)
 	{
-		if (v->cargo_cap > v->cargo.RemainingCount() && MayLoadUnderExclusiveRights(st, v)) {
+		if (v->cargo_cap > v->cargo.RemainingCount() && MayLoadUnderExclusiveRights(st, v) && CanHandleCargoAtStop(v->First(), v->cargo_type)) {
 			st->goods[v->cargo_type].GetOrCreateData().cargo.Reserve(v->cargo_cap - v->cargo.RemainingCount(),
 					&v->cargo, next_station, v->GetCargoTile());
 		}
@@ -1724,6 +1739,9 @@ static void LoadUnloadVehicle(Vehicle *front)
 			HandleStationRefit(v, consist_capleft, st, next_station, front->current_order.GetRefitCargo());
 			ge = &st->goods[v->cargo_type];
 		}
+
+		/* The vehicle does not try to load this cargo here, so the station gets no rating for it and nobody waits for a full load. */
+		if (!CanHandleCargoAtStop(front, v->cargo_type)) continue;
 
 		/* As we're loading here the following link can carry the full capacity of the vehicle. */
 		v->refit_cap = v->cargo_cap;

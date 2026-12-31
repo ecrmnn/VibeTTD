@@ -169,6 +169,7 @@ enum StringControlCode : uint16_t {
 
 	/* Special printable symbols.
 	 * These are mapped to the original glyphs */
+	SCC_SUBWAY           = SCC_SPRITE_START + 0x01, ///< Not an original glyph, as there are none below 0x20. @see InitializeUnicodeGlyphMap
 	SCC_LESS_THAN        = SCC_SPRITE_START + 0x3C,
 	SCC_GREATER_THAN     = SCC_SPRITE_START + 0x3E,
 	SCC_TOWN             = SCC_SPRITE_START + 0x9B,

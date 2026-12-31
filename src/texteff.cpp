@@ -135,7 +135,12 @@ void InitTextEffects()
 	_text_effects.shrink_to_fit();
 }
 
-void DrawTextEffects(DrawPixelInfo *dpi)
+/**
+ * Draw the text effects that are visible in a part of a viewport.
+ * @param dpi The area to draw.
+ * @param underground Whether the viewport shows the underground.
+ */
+void DrawTextEffects(DrawPixelInfo *dpi, bool underground)
 {
 	/* Don't draw the text effects when zoomed out a lot */
 	if (dpi->zoom > ZoomLevel::TextEffect) return;
@@ -146,6 +151,7 @@ void DrawTextEffects(DrawPixelInfo *dpi)
 
 	for (const TextEffect &te : _text_effects) {
 		if (!te.IsValid()) continue;
+		if ((te.pos.y >= UndergroundVirtOffset()) != underground) continue;
 
 		if (te.mode == TextEffectMode::Rising || _settings_client.gui.loading_indicators) {
 			std::string *str = ViewportAddString(dpi, &te, flags, Colours::Invalid);

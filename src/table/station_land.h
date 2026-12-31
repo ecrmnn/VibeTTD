@@ -666,6 +666,19 @@ static const DrawTileSeqStruct _station_display_datas_waypoint_Y[] = {
 	TILE_SEQ_LINE(11,  0,  0,  5, 16, 16, SPR_WAYPOINT_Y_2 | (1U << PALETTE_MODIFIER_COLOUR))
 };
 
+/**
+ * Layout of the building of a subway entrance.
+ * @param img The sprite of the building.
+ */
+#define SUBWAY_ENTRANCE_LINE(img) { TILE_SEQ_LINE(0, 0, 0, 16, 16, 18, img | (1U << PALETTE_MODIFIER_COLOUR)) }
+
+static const DrawTileSeqStruct _station_display_datas_subway_entrance_ne[] = SUBWAY_ENTRANCE_LINE(SPR_SUBWAY_ENTRANCE_NE_BUILD); ///< Subway entrance with its front at the north-east.
+static const DrawTileSeqStruct _station_display_datas_subway_entrance_se[] = SUBWAY_ENTRANCE_LINE(SPR_SUBWAY_ENTRANCE_SE_BUILD); ///< Subway entrance with its front at the south-east.
+static const DrawTileSeqStruct _station_display_datas_subway_entrance_sw[] = SUBWAY_ENTRANCE_LINE(SPR_SUBWAY_ENTRANCE_SW_BUILD); ///< Subway entrance with its front at the south-west.
+static const DrawTileSeqStruct _station_display_datas_subway_entrance_nw[] = SUBWAY_ENTRANCE_LINE(SPR_SUBWAY_ENTRANCE_NW_BUILD); ///< Subway entrance with its front at the north-west.
+
+#undef SUBWAY_ENTRANCE_LINE
+
 #undef TILE_SEQ_LINE
 #undef TILE_SEQ_LINE_PAL
 #undef TILE_SEQ_CHILD
@@ -883,6 +896,14 @@ static const DrawTileSpriteSpan _station_display_datas_waypoint[] = {
 	TILE_SPRITE_LINE(SPR_RAIL_TRACK_Y,               _station_display_datas_waypoint_Y)
 };
 
+/** Layouts of subway entrances, by the direction of their front. */
+static const DrawTileSpriteSpan _station_display_datas_subway_entrance[] = {
+	TILE_SPRITE_LINE(SPR_SUBWAY_ENTRANCE_NE_GROUND, _station_display_datas_subway_entrance_ne)
+	TILE_SPRITE_LINE(SPR_SUBWAY_ENTRANCE_SE_GROUND, _station_display_datas_subway_entrance_se)
+	TILE_SPRITE_LINE(SPR_SUBWAY_ENTRANCE_SW_GROUND, _station_display_datas_subway_entrance_sw)
+	TILE_SPRITE_LINE(SPR_SUBWAY_ENTRANCE_NW_GROUND, _station_display_datas_subway_entrance_nw)
+};
+
 #undef TILE_SPRITE_LINE
 #undef TILE_SPRITE_LINE_NOTHING
 #undef TILE_SPRITE_NULL
@@ -901,6 +922,7 @@ static constexpr EnumIndexArray<std::span<const DrawTileSpriteSpan>, StationType
 	_station_display_datas_buoy,
 	_station_display_datas_waypoint,
 	_station_display_datas_road_waypoint,
+	_station_display_datas_subway_entrance,
 };
 
 static const BridgeableTileInfo _station_bridgeable_info_rail[] = {
@@ -950,6 +972,14 @@ static const BridgeableTileInfo _station_bridgeable_info_road_waypoint[] = {
 	{2, {BridgePillarFlag::EdgeNW, BridgePillarFlag::EdgeSE}}, // Y-axis waypoint.
 };
 
+/** Bridges above subway entrances, by the direction of their front. */
+static const BridgeableTileInfo _station_bridgeable_info_subway_entrance[] = {
+	{3, BRIDGEPILLARFLAGS_ALL}, // NE entrance.
+	{3, BRIDGEPILLARFLAGS_ALL}, // SE entrance.
+	{3, BRIDGEPILLARFLAGS_ALL}, // SW entrance.
+	{3, BRIDGEPILLARFLAGS_ALL}, // NW entrance.
+};
+
 static constexpr EnumIndexArray<std::span<const BridgeableTileInfo>, StationType, StationType::End> _station_bridgeable_info{
 	_station_bridgeable_info_rail, // Rail
 	{}, // Airport
@@ -960,4 +990,5 @@ static constexpr EnumIndexArray<std::span<const BridgeableTileInfo>, StationType
 	_station_bridgeable_info_buoy, // Buoy
 	_station_bridgeable_info_waypoint, // RailWaypoint
 	_station_bridgeable_info_road_waypoint, // RoadWaypoint
+	_station_bridgeable_info_subway_entrance, // SubwayEntrance
 };

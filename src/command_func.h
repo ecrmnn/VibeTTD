@@ -34,6 +34,7 @@ bool IsValidCommand(Commands cmd);
 CommandFlags GetCommandFlags(Commands cmd);
 std::string_view GetCommandName(Commands cmd);
 bool IsCommandAllowedWhilePaused(Commands cmd);
+CommandCost CheckCommandLayer(TileIndex tile, CommandFlags flags);
 
 template <Commands Tcmd>
 constexpr CommandFlags GetCommandFlags()
@@ -92,6 +93,7 @@ class CommandHelperBase {
 protected:
 	static void InternalDoBefore(bool top_level, bool test);
 	static void InternalDoAfter(CommandCost &res, DoCommandFlags flags, bool top_level, bool test);
+	static bool InternalIsTileAllowed(TileIndex tile, bool all_tiles);
 	static std::tuple<bool, bool, bool> InternalPostBefore(Commands cmd, CommandFlags flags, TileIndex tile, StringID err_message, bool network_command);
 	static void InternalPostResult(CommandCost &res, TileIndex tile, bool estimate_only, bool only_sending, StringID err_message, bool my_cmd);
 	static bool InternalExecutePrepTest(CommandFlags cmd_flags, Backup<CompanyID> &cur_company);
@@ -169,7 +171,8 @@ public:
 		if constexpr (std::is_same_v<TileIndex, std::tuple_element_t<0, std::tuple<Targs...>>>) {
 			/* Do not even think about executing out-of-bounds tile-commands. */
 			TileIndex tile = std::get<0>(std::make_tuple(args...));
-			if (tile != 0 && (tile >= Map::Size() || (!IsValidTile(tile) && !flags.Test(DoCommandFlag::AllTiles)))) return MakeResult(CMD_ERROR);
+			if (!InternalIsTileAllowed(tile, flags.Test(DoCommandFlag::AllTiles))) return MakeResult(CMD_ERROR);
+			if (CommandCost res = CheckCommandLayer(tile, GetCommandFlags<Tcmd>()); res.Failed()) return MakeResult(res);
 		}
 
 		RecursiveCommandCounter counter{};
@@ -326,7 +329,11 @@ protected:
 	static bool InternalPost(StringID err_message, Tcallback *callback, bool my_cmd, bool network_command, TileIndex tile, std::tuple<Targs...> args)
 	{
 		/* Do not even think about executing out-of-bounds tile-commands. */
-		if (tile != 0 && (tile >= Map::Size() || (!IsValidTile(tile) && !GetCommandFlags<Tcmd>().Test(CommandFlag::AllTiles)))) return false;
+		if (!InternalIsTileAllowed(tile, GetCommandFlags<Tcmd>().Test(CommandFlag::AllTiles))) return false;
+		if (CommandCost res = CheckCommandLayer(tile, GetCommandFlags<Tcmd>()); res.Failed()) {
+			InternalPostResult(res, tile, false, false, err_message, my_cmd);
+			return false;
+		}
 
 		auto [err, estimate_only, only_sending] = InternalPostBefore(Tcmd, GetCommandFlags<Tcmd>(), tile, err_message, network_command);
 		if (err) return false;

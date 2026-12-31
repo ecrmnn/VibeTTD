@@ -42,6 +42,14 @@ static CommandCost ClearTile_Clear(TileIndex tile, DoCommandFlags flags)
 	};
 	CommandCost price(ExpensesType::Construction);
 
+	if (IsUndergroundTile(tile)) {
+		/* This is solid rock. Making room in it is only possible, and paid for, by building something. */
+		if (!flags.Test(DoCommandFlag::Auto)) return CommandCost(STR_ERROR_ALREADY_SOLID_ROCK);
+		if (IsTileBelowWater(tile)) return CommandCost(STR_ERROR_CAN_T_BUILD_BELOW_WATER);
+		price.AddCost(_price[Price::BuildTunnel]);
+		return price;
+	}
+
 	ClearGround ground = GetClearGround(tile);
 	uint8_t density = GetClearDensity(tile);
 	if (IsSnowTile(tile)) {
@@ -469,6 +477,12 @@ void GenerateClearTile()
 /** @copydoc GetTileDescProc */
 static void GetTileDesc_Clear(TileIndex tile, TileDesc &td)
 {
+	if (IsUndergroundTile(tile)) {
+		td.str = STR_LAI_CLEAR_DESCRIPTION_SOLID_ROCK;
+		td.owner[0] = GetTileOwner(tile);
+		return;
+	}
+
 	/* Each pair holds a normal and a snowy ClearGround description. */
 	static constexpr EnumIndexArray<std::pair<StringID, StringID>, ClearGround, ClearGround::MaxSize> clear_land_str{{{
 		{STR_LAI_CLEAR_DESCRIPTION_GRASS,      STR_LAI_CLEAR_DESCRIPTION_SNOWY_GRASS}, // Description for grass.

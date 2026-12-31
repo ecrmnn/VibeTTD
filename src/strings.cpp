@@ -1873,6 +1873,7 @@ static void FormatString(StringBuilder &builder, std::string_view str_arg, Strin
 static void StationGetSpecialString(StringBuilder &builder, StationFacilities x)
 {
 	if (x.Test(StationFacility::Train)) builder.PutUtf8(SCC_TRAIN);
+	if (x.Test(STATION_FACILITY_SUBWAY)) builder.PutUtf8(SCC_SUBWAY);
 	if (x.Test(StationFacility::TruckStop)) builder.PutUtf8(SCC_LORRY);
 	if (x.Test(StationFacility::BusStop)) builder.PutUtf8(SCC_BUS);
 	if (x.Test(StationFacility::Dock)) builder.PutUtf8(SCC_SHIP);

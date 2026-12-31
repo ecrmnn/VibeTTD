@@ -99,6 +99,10 @@ void InitializeUnicodeGlyphMap(FontSize fs)
 			SetUnicodeGlyph(fs, unicode_map.code, sprite);
 		}
 	}
+
+	/* The symbols that the base graphics do not have. */
+	SpriteID subway = fs == FontSize::Small ? SPR_SUBWAY_SYMBOL_SMALL : SPR_SUBWAY_SYMBOL;
+	if (SpriteExists(subway)) SetUnicodeGlyph(fs, SCC_SUBWAY, subway);
 }
 
 /**

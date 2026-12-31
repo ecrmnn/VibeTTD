@@ -84,6 +84,8 @@ public:
 				int x = this->viewport->scrollpos_x; // Where is the main looking at
 				int y = this->viewport->scrollpos_y;
 
+				SetViewportUnderground(w, this->viewport->underground);
+
 				/* set this view to same location. Based on the center, adjusting for zoom */
 				w->viewport->dest_scrollpos_x =  x - (w->viewport->virtual_width -  this->viewport->virtual_width) / 2;
 				w->viewport->dest_scrollpos_y =  y - (w->viewport->virtual_height - this->viewport->virtual_height) / 2;
@@ -96,6 +98,7 @@ public:
 				int x = w->viewport->scrollpos_x;
 				int y = w->viewport->scrollpos_y;
 
+				SetViewportUnderground(this, w->viewport->underground);
 				this->viewport->dest_scrollpos_x =  x + (w->viewport->virtual_width -  this->viewport->virtual_width) / 2;
 				this->viewport->dest_scrollpos_y =  y + (w->viewport->virtual_height - this->viewport->virtual_height) / 2;
 				break;

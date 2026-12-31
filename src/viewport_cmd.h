@@ -15,6 +15,6 @@
 
 CommandCost CmdScrollViewport(DoCommandFlags flags, TileIndex tile, ViewportScrollTarget target, uint32_t ref);
 
-DEF_CMD_TRAIT(Commands::ScrollViewport, CmdScrollViewport, CommandFlag::Deity, CommandType::OtherManagement)
+DEF_CMD_TRAIT(Commands::ScrollViewport, CmdScrollViewport, CommandFlags({CommandFlag::Deity, CommandFlag::Underground}), CommandType::OtherManagement)
 
 #endif /* VIEWPORT_CMD_H */

@@ -1,0 +1,233 @@
+
+--Map--
+  Map size is the size of the surface: true
+  Tiles: surface 10,20 / underground 10,20
+  Back to the surface: surface 10,20
+  Already on that layer: surface 10,20 / underground 10,20
+  Invalid tile: invalid
+  Borders: invalid / invalid / invalid
+  Distances: 0 7 25 10
+  Slope and height: 0 0 0
+  Buildable below land: true true, below the sea: false false
+  Closest town: Ketford
+  Same coverage as above: true
+
+--Refused underground--
+  Road: failed, ERR_SITE_UNSUITABLE
+  Road stop: failed, ERR_SITE_UNSUITABLE
+  Road depot: failed, ERR_SITE_UNSUITABLE
+  Raising land: failed, ERR_PRECONDITION_FAILED
+  Lowering land: failed, ERR_PRECONDITION_FAILED
+  Trees: failed, ERR_SITE_UNSUITABLE
+  Canal: failed, ERR_SITE_UNSUITABLE
+  Tunnel: failed, ERR_SITE_UNSUITABLE
+  Bridge: failed, ERR_SITE_UNSUITABLE
+  Rail waypoint: failed, ERR_PRECONDITION_FAILED
+  Sign: failed, ERR_SITE_UNSUITABLE
+  Demolishing rock: failed, ERR_UNKNOWN
+  Ramp from below: failed, ERR_PRECONDITION_FAILED
+  There is a lake: true, buildable below it: false
+  Track below water: failed, ERR_SITE_UNSUITABLE
+  Station below water: failed, ERR_SITE_UNSUITABLE
+  Depot below water: failed, ERR_SITE_UNSUITABLE
+  Ramp on flat land: failed, ERR_TUNNEL_START_SITE_UNSUITABLE
+  Rail to the other layer: failed, ERR_PRECONDITION_FAILED
+  Rail over the border: failed, ERR_PRECONDITION_FAILED
+  Station over the border: failed, ERR_UNKNOWN
+  Tiles in a rectangle between layers: 0
+  Tiles in an underground rectangle: 9
+
+--Building--
+  City station: ok
+  City platform exits: ok
+  City signals: ok
+  City platform exits: ok
+  City signals: ok
+  City junctions: ok
+  Line west: ok
+  Curve: ok
+  Line north: ok
+  Town station: ok
+  Depot: ok
+  Depot junction: ok
+  Slope for the ramp: ok
+  Test ramp: ok
+  Not built by a test: true
+  Ramp: ok
+  Estimate is right: true
+  Ends: underground 74,72 / surface 75,72
+  Both ends are ramps: true true, also tunnels: true
+  Nothing else changed: false false
+  Ramp on a ramp: failed, ERR_AREA_NOT_CLEAR
+  Line east: ok
+  Surface station: ok
+  Surface line: ok
+  Surface depot: ok
+  Signal: true
+  Connected: true
+  City station is at surface 54,72, Ketford
+  City station tiles: 8
+  City station covers 0 tiles, the first is invalid
+  Rail pieces: 124, signals: 4, stations: 16
+
+--Joining--
+  Underground is not adjacent to the surface: false
+  Surface platform: ok
+  Same station: true, tiles: 10
+  Too far away: failed, ERR_STATION_TOO_SPREAD_OUT
+  Remove surface platform: ok
+  Underground platforms are still there: true, tiles: 8
+
+--Entrances--
+  Tiles covered without entrance: 0 0
+  In front of it is a road: true
+  Facing away from the road: failed, ERR_SUBWAY_ENTRANCE_MUST_FACE_ROAD
+  Without a road: failed, ERR_SUBWAY_ENTRANCE_MUST_FACE_ROAD
+  Not built by a test: true
+  City entrance at surface 55,68 facing surface 56,68: ok
+  Is an entrance: true, of the city station: true, a rail station: false
+  Infrastructure: 1
+  Tiles covered by one entrance: 81, accepts passengers: true
+  Second entrance at surface 60,74 for the closest station: ok
+  Of the city station: true, tiles covered: 150
+  On top of an entrance: failed, ERR_AREA_NOT_CLEAR
+  Rail over an entrance: failed, ERR_AREA_NOT_CLEAR
+  Underground: failed, ERR_PRECONDITION_FAILED
+  Front is not adjacent: failed, ERR_PRECONDITION_FAILED
+  Front is the tile itself: failed, ERR_PRECONDITION_FAILED
+  As a new station: failed, ERR_PRECONDITION_FAILED
+  Too far from the city station: failed, ERR_STATION_TOO_SPREAD_OUT
+  No station nearby: failed, ERR_NO_UNDERGROUND_STATION_NEARBY
+  For a station without underground platforms: failed, ERR_NO_UNDERGROUND_STATION_NEARBY
+  Remove the second entrance: ok
+  Is gone: true, tiles covered: 81
+  Town entrance at surface 22,47: ok
+
+--Trains--
+  Metro in the depot at underground 48,73: ok
+  Length: 56, wagons: 5
+  Orders: ok
+  Order destinations: underground 54,72 / underground 22,47
+  Start: ok
+  Suburban in the depot at surface 77,73: ok
+  Length: 72, wagons: 7
+  Orders: ok
+  Order destinations: surface 79,72 / underground 54,72
+  Start: ok
+
+--Running--
+  Metro was underground: true, on the surface: false
+  Suburban was underground: true, on the surface: true
+  Metro made at least 3 stops: true
+    surface 22,47 (underground platform)
+    surface 54,72 (underground platform)
+    surface 22,47 (underground platform)
+    Carries passengers: true
+  Suburban made at least 3 stops: true
+    surface 79,72 (surface platform)
+    surface 54,72 (underground platform)
+    surface 79,72 (surface platform)
+    Carries passengers: true
+  Paid for passengers: true
+  Passengers are served at Ketford: true, mail: false, waiting mail: false
+    Accepts: PASS
+  Passengers are served at Sardingham: true, mail: false, waiting mail: false
+    Accepts: PASS
+  Passengers are served at Ketford Woods: false, mail: false, waiting mail: false
+    Accepts:
+  Add a surface platform: ok
+    Accepts: GOOD MAIL PASS
+  Remove it: ok
+
+--Reversing in the ramp--
+  Reversed in the ramp: 12
+  Metro was underground: true, on the surface: false
+  Suburban was underground: true, on the surface: true
+
+--Removing--
+  Ramp with a train inside: failed, ERR_VEHICLE_IN_THE_WAY
+  Rail below a train: failed, ERR_VEHICLE_IN_THE_WAY
+  Sell Metro: ok
+  Sell Suburban: ok
+  Ramp from below: ok
+  Both ends are gone: true true
+  The tile below is rock again: true
+  Convert rail: ok
+  Converted: true, only underground: true
+  Town station: ok
+  Platforms are gone: true
+  The entrance remains: true, tiles covered: 0
+  Second entrance without platforms: failed, ERR_NO_UNDERGROUND_STATION_NEARBY
+  Entrance: ok
+  Is gone: true
+
+--Ordinary tunnels--
+  Ridge: ok
+  Tunnel: ok
+  Track crossing below the tunnel: ok
+  Track below the entrance: ok
+  Track first: ok
+  Tunnel above that track: ok
+  Ramp on an entrance: failed, ERR_AREA_NOT_CLEAR
+  Ramp next to a tunnel: ok
+  Tunnel on a ramp: failed, ERR_AREA_NOT_CLEAR
+  Tunnel ending on a ramp: failed, ERR_TUNNEL_END_SITE_UNSUITABLE
+  Other ends: surface 99,96 / underground 97,97 / surface 99,98
+
+--Water above a subway--
+  Track: ok
+  Canal above the track: failed, ERR_AREA_NOT_CLEAR
+  Canal next to it: ok
+  Track below the canal: failed, ERR_SITE_UNSUITABLE
+  Remove the track: ok
+  Canal without the track: ok
+  Track below the upper end of a lock: ok
+  Lock above the track: failed, ERR_AREA_NOT_CLEAR
+  Remove the track: ok
+  Lock without the track: ok
+
+--Entrances on a hill--
+  Without houses nearby: failed, ERR_SUBWAY_ENTRANCE_NEEDS_PASSENGERS
+  Found flat land in a town: true
+  Hill: ok
+  Road over the hill: ok
+  Road next to the hill: ok
+  Station: ok
+  At the foot of the hill: ok
+  Next to a road going up: ok
+  At the top of the hill: ok
+  Above a road: failed, ERR_SUBWAY_ENTRANCE_MUST_FACE_ROAD
+  Demolish the road at the top: failed, ERR_AREA_NOT_CLEAR
+  Remove the whole road: ok
+  What remains: true true true false false
+  Bus stop at the top: ok
+  Demolish the bus stop with the road: failed, ERR_AREA_NOT_CLEAR
+  Remove the bus stop only: ok
+  The road is still there: true
+  Demolish the entrance: ok
+  Demolish the road at the top: ok
+  Entrance at the other road: ok
+  Level crossing in front of it: ok
+  Demolish the crossing: failed, ERR_AREA_NOT_CLEAR
+  Remove the rails: ok
+  The road is still there: true
+
+--Freight at stations with both levels--
+  Surface platform outside the city: ok
+  Depot next to it: ok
+  Mail around the platform: 0 0
+  Mail around the entrance: true true
+    Accepts: PASS
+  Mail train stops on the surface
+  Convert the line back: ok
+  Ramp: ok
+  Line to an underground platform: ok
+  Underground platform: ok
+  Depot underground: ok
+  Passenger train stops underground
+  Mail train stops on the surface
+  Disconnect the surface platform: ok
+  Mail train stops underground
+  Mail is served in the city: false, mail from around the entrance: 0
+END
+ERROR: The script died unexpectedly.

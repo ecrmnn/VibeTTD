@@ -1029,9 +1029,32 @@
          </table>
         </td>
        </tr>
+       <tr>
+        <td nowrap valign=top><tt>00</tt>..<tt>03</tt>&nbsp; </td>
+        <td align=left>subway entrance (VibeTTD only), by the side where people walk in
+         <table>
+          <tr>
+           <td><tt>00</tt>&nbsp; </td>
+           <td align=left>NE side</td>
+          </tr>
+          <tr>
+           <td><tt>01</tt>&nbsp; </td>
+           <td align=left>SE side</td>
+          </tr>
+          <tr>
+           <td><tt>02</tt>&nbsp; </td>
+           <td align=left>SW side</td>
+          </tr>
+          <tr>
+           <td><tt>03</tt>&nbsp; </td>
+           <td align=left>NW side</td>
+          </tr>
+         </table>
+        </td>
+       </tr>
       </table>
      </li>
-     <li>m6 bits 6..3: the station type (rail, airport, truck, bus, oilrig, dock, buoy, waypoint, road waypoint)</li>
+     <li>m6 bits 6..3: the station type (rail, airport, truck, bus, oilrig, dock, buoy, waypoint, road waypoint, subway entrance)</li>
      <li>m6 bit 2: pbs reservation state for railway stations/waypoints</li>
      <li>m6 bits 1..0: animated tile state</li>
 
@@ -1506,7 +1529,11 @@
      <li>m3 bits 7..4: <a href="#OwnershipInfo">owner</a> of tram</li>
      <li>m4: <a href="#RoadType">Roadtype</a></li>
      <li>m5 bit 4: pbs reservation state for railway</li>
-     <li>m5 bits 7 clear: tunnel entrance/exit</li>
+     <li>m5 bits 7 clear: tunnel entrance/exit
+      <ul>
+       <li>m2 bit 0: set for the two ends of a subway ramp, whose other end is on the next tile on the other layer of the map (VibeTTD)</li>
+      </ul>
+     </li>
      <li>m5 bit 7 set: bridge ramp
       <ul>
        <li>m6 bits 5..2: <a name="BridgeType">bridge type</a>:

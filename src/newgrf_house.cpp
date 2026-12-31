@@ -401,7 +401,7 @@ static uint32_t GetDistanceFromNearbyHouse(uint8_t parameter, TileIndex start_ti
 
 			/* Collect acceptance stats. */
 			uint32_t res = 0;
-			for (Station *st : stations.GetStations()) {
+			for (Station *st : stations.GetStations(cargo_type)) {
 				res |= st->goods[cargo_type].ConvertState();
 			}
 

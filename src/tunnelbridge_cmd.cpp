@@ -807,6 +807,53 @@ CommandCost CmdBuildTunnel(DoCommandFlags flags, TileIndex start_tile, Transport
 
 
 /**
+ * Build a ramp that connects the surface with the underground.
+ * One end is on the given slope, the other end is underground on the next tile in uphill direction.
+ * @param flags Type of operation.
+ * @param tile The sloped tile for the end on the surface.
+ * @param railtype Rail type for the ramp.
+ * @return The cost of this operation or an error.
+ */
+CommandCost CmdBuildSubwayRamp(DoCommandFlags flags, TileIndex tile, RailType railtype)
+{
+	if (!ValParamRailType(railtype)) return CMD_ERROR;
+
+	DiagDirection direction = GetInclinedSlopeDirection(GetTileSlope(tile));
+	if (direction == DiagDirection::Invalid) return CommandCost(STR_ERROR_SITE_UNSUITABLE_FOR_TUNNEL);
+	if (HasTileWaterGround(tile)) return CommandCost(STR_ERROR_CAN_T_BUILD_ON_WATER);
+
+	TileIndex next_tile = TileAddByDiagDir(tile, direction);
+	if (!IsValidTile(next_tile)) return CommandCost(STR_ERROR_TUNNEL_THROUGH_MAP_BORDER);
+	TileIndex underground_tile = UndergroundTile(next_tile);
+	if (!IsValidTile(underground_tile)) return CommandCost(STR_ERROR_TUNNEL_THROUGH_MAP_BORDER);
+
+	CommandCost cost(ExpensesType::Construction, _price[Price::BuildTunnel]);
+	for (TileIndex t : {tile, underground_tile}) {
+		CommandCost ret = Command<Commands::LandscapeClear>::Do(flags, t);
+		if (ret.Failed()) return ret;
+		cost.AddCost(ret.GetCost());
+	}
+	cost.AddCost(2 * RailBuildCost(railtype));
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		Company *c = Company::GetIfValid(_current_company);
+		if (c != nullptr) c->infrastructure.rail[railtype] += 2 * TUNNELBRIDGE_TRACKBIT_FACTOR;
+
+		MakeSubwayRamp(tile, _current_company, direction, railtype);
+		MakeSubwayRamp(underground_tile, _current_company, ReverseDiagDir(direction), railtype);
+		MarkTileDirtyByTile(tile);
+		MarkTileDirtyByTile(underground_tile);
+
+		AddSideToSignalBuffer(tile, DiagDirection::Invalid, _current_company);
+		YapfNotifyTrackLayoutChange(tile, DiagDirToDiagTrack(direction));
+		DirtyCompanyInfrastructureWindows(_current_company);
+	}
+
+	return cost;
+}
+
+
+/**
  * Are we allowed to remove the tunnel or bridge at \a tile?
  * @param tile End point of the tunnel or bridge.
  * @return A succeeded command if the tunnel or bridge may be removed, a failed command otherwise.
@@ -1343,7 +1390,12 @@ static void DrawTile_TunnelBridge(TileInfo *ti)
 		if (HasTunnelBridgeSnowOrDesert(ti->tile)) image += railtype_overlay != 0 ? 8 : 32;
 
 		image += to_underlying(tunnelbridge_direction) * 2;
-		DrawGroundSprite(image, PAL_NONE);
+		/* Underground there is no grass and little light, so a ramp is made of dark stone. */
+		bool underground = IsUndergroundTile(ti->tile);
+		PaletteID pal = underground ? PALETTE_NEWSPAPER : PAL_NONE;
+		int darkness = underground ? 2 : 0;
+		DrawGroundSprite(image, pal);
+		for (int i = 0; i < darkness; i++) DrawGroundSprite(image | (1U << PALETTE_MODIFIER_TRANSPARENT), PALETTE_TO_TRANSPARENT);
 
 		if (transport_type == TransportType::Road) {
 			RoadType road_rt = GetRoadTypeRoad(ti->tile);
@@ -1404,8 +1456,8 @@ static void DrawTile_TunnelBridge(TileInfo *ti)
 				if (surface != 0) DrawGroundSprite(surface + to_underlying(tunnelbridge_direction), PAL_NONE);
 			}
 
-			/* PBS debugging, draw reserved tracks darker */
-			if (_game_mode != GameMode::Menu && _settings_client.gui.show_track_reservation && HasTunnelBridgeReservation(ti->tile)) {
+			/* PBS debugging, draw reserved tracks darker. Underground there is no hill to hide the part of the track that is inside the tunnel. */
+			if (_game_mode != GameMode::Menu && _settings_client.gui.show_track_reservation && HasTunnelBridgeReservation(ti->tile) && !IsUndergroundTile(ti->tile)) {
 				if (rti->UsesOverlay()) {
 					SpriteID overlay = GetCustomRailSprite(rti, ti->tile, RailSpriteType::Overlay);
 					DrawGroundSprite(overlay + RailTrackOffset::X + to_underlying(DiagDirToAxis(tunnelbridge_direction)), PALETTE_CRASH);
@@ -1425,13 +1477,14 @@ static void DrawTile_TunnelBridge(TileInfo *ti)
 			}
 		}
 
-		if (railtype_overlay != 0 && !catenary) StartSpriteCombine();
+		if ((railtype_overlay != 0 || underground) && !catenary) StartSpriteCombine();
 
-		AddSortableSpriteToDraw(image + 1, PAL_NONE, *ti, roof_bounds[tunnelbridge_direction], false);
+		AddSortableSpriteToDraw(image + 1, pal, *ti, roof_bounds[tunnelbridge_direction], false);
+		for (int i = 0; i < darkness; i++) AddSortableSpriteToDraw(image + 1, PAL_NONE, *ti, roof_bounds[tunnelbridge_direction], true);
 		/* Draw railtype tunnel portal overlay if defined. */
 		if (railtype_overlay != 0) AddSortableSpriteToDraw(railtype_overlay + to_underlying(tunnelbridge_direction), PAL_NONE, *ti, roof_bounds[tunnelbridge_direction], false);
 
-		if (catenary || railtype_overlay != 0) EndSpriteCombine();
+		if (catenary || railtype_overlay != 0 || underground) EndSpriteCombine();
 
 		/* Add helper BB for sprite sorting that separates the tunnel from things beside of it. */
 		AddSortableSpriteToDraw(SPR_EMPTY_BOUNDING_BOX, PAL_NONE, *ti, rear_sep[tunnelbridge_direction]);
@@ -1766,7 +1819,11 @@ static void GetTileDesc_TunnelBridge(TileIndex tile, TileDesc &td)
 	TransportType tt = GetTunnelBridgeTransportType(tile);
 
 	if (IsTunnel(tile)) {
-		td.str = (tt == TransportType::Rail) ? STR_LAI_TUNNEL_DESCRIPTION_RAILROAD : STR_LAI_TUNNEL_DESCRIPTION_ROAD;
+		if (IsSubwayRamp(tile)) {
+			td.str = STR_LAI_TUNNEL_DESCRIPTION_SUBWAY_RAMP;
+		} else {
+			td.str = (tt == TransportType::Rail) ? STR_LAI_TUNNEL_DESCRIPTION_RAILROAD : STR_LAI_TUNNEL_DESCRIPTION_ROAD;
+		}
 	} else { // IsBridge(tile)
 		td.str = (tt == TransportType::Water) ? STR_LAI_BRIDGE_DESCRIPTION_AQUEDUCT : GetBridgeSpec(GetBridgeType(tile))->transport_name[to_underlying(tt)];
 	}

@@ -8,6 +8,7 @@
 /** @file gfxinit.cpp Initializing of the (GRF) graphics. */
 
 #include "stdafx.h"
+#include "fileio_func.h"
 #include "newgrf.h"
 #include "newgrf_config.h"
 #include "3rdparty/md5/md5.h"
@@ -171,6 +172,18 @@ static std::unique_ptr<GRFConfig> GetBasesetExtraGRFConfig()
 	return gc;
 }
 
+/**
+ * Get the file with the sprites that VibeTTD adds. A graphics set can have its own version of it in its folder.
+ * @param set The graphics set being used.
+ * @return Name of the file, relative to the baseset folder.
+ */
+static std::string GetVibeTTDSpriteFile(const GraphicsSet &set)
+{
+	const std::string &base = set.files[to_underlying(GraphicsFileType::Base)].filename;
+	std::string filename = base.substr(0, base.find_last_of(PATHSEPCHAR) + 1) + "vibettd.grf";
+	return FioCheckFileExists(filename, Subdirectory::Baseset) ? filename : "vibettd.grf";
+}
+
 /** Actually load the sprite tables. */
 static void LoadSpriteTables()
 {
@@ -200,7 +213,7 @@ static void LoadSpriteTables()
 	}
 
 	/* Load the sprites that are not in any base graphics. */
-	[[maybe_unused]] uint vibettd_sprites = LoadGrfFile("vibettd.grf", SPR_VIBETTD_BASE, false);
+	[[maybe_unused]] uint vibettd_sprites = LoadGrfFile(GetVibeTTDSpriteFile(*used_set), SPR_VIBETTD_BASE, false);
 	assert(vibettd_sprites == VIBETTD_SPRITE_COUNT);
 
 	/* Initialize the unicode to sprite mapping table */
@@ -383,6 +396,7 @@ void SwitchGraphicsSet(const GraphicsSet &set)
 	for (size_t i = 0; i < set.files.size(); i++) {
 		ReplaceSpriteFile(old_set->files[i].filename, set.files[i].filename, Subdirectory::Baseset);
 	}
+	ReplaceSpriteFile(GetVibeTTDSpriteFile(*old_set), GetVibeTTDSpriteFile(set), Subdirectory::Baseset);
 	BaseGraphics::SetSet(&set);
 
 	/* A set with 32bpp images may need another blitter. */

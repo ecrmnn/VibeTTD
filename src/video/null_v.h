@@ -16,6 +16,7 @@
 class VideoDriver_Null : public VideoDriver {
 private:
 	uint ticks = 0; ///< Amount of ticks to run.
+	std::vector<uint8_t> buffer{}; ///< Memory to render to, when drawing is enabled.
 
 public:
 	std::optional<std::string_view> Start(const StringList &param) override;

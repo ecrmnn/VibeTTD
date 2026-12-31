@@ -36,6 +36,14 @@ std::optional<std::string_view> VideoDriver_Null::Start(const StringList &parm)
 	_screen.dst_ptr = nullptr;
 	ScreenSizeChanged();
 
+	if (GetDriverParamBool(parm, "draw")) {
+		/* Render to memory, so that screenshots can be made without a window. */
+		this->buffer.resize(static_cast<size_t>(_screen.pitch) * _screen.height * BlitterFactory::GetCurrentBlitter()->GetScreenDepth() / 8);
+		_screen.dst_ptr = this->buffer.data();
+		BlitterFactory::GetCurrentBlitter()->PostResize();
+		return std::nullopt;
+	}
+
 	/* Do not render, nor blit */
 	Debug(Facility::Misc, Severity::Error, "Forcing blitter 'null'...");
 	BlitterFactory::SelectBlitter("null");
@@ -51,6 +59,7 @@ void VideoDriver_Null::MainLoop()
 	uint i;
 
 	for (i = 0; i < this->ticks; i++) {
+		this->DrainCommandQueue();
 		::GameLoop();
 		::InputLoop();
 		::UpdateWindows();

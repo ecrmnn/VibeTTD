@@ -10,6 +10,11 @@
 #ifndef GFXINIT_H
 #define GFXINIT_H
 
+struct GraphicsSet;
+
 void GfxLoadSprites();
+bool CanSwitchGraphicsSet(const GraphicsSet &set);
+const GraphicsSet *FindSwitchableGraphicsSet(std::string_view shortname);
+void SwitchGraphicsSet(const GraphicsSet &set);
 
 #endif /* GFXINIT_H */

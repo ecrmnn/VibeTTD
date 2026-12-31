@@ -19,6 +19,9 @@
 #include "video/video_driver.hpp"
 #include "window_func.h"
 #include "palette_func.h"
+#include "vehicle_func.h"
+#include "viewport_func.h"
+#include "gfxinit.h"
 #include "base_media_func.h"
 #include "base_media_graphics.h"
 #include "base_media_sounds.h"
@@ -333,6 +336,66 @@ void CheckBlitter()
 	FontCache::ClearFontCaches(FONTSIZES_ALL);
 	GfxClearSpriteCache();
 	ReInitAllWindows(false);
+}
+
+/**
+ * Check whether the game can change to another graphics set without loading everything again. That is the case
+ * when both sets only differ in their images, such as the same graphics at another resolution.
+ * @param set The set to change to.
+ * @return True iff SwitchGraphicsSet can be used for this set.
+ */
+bool CanSwitchGraphicsSet(const GraphicsSet &set)
+{
+	const GraphicsSet *used_set = BaseGraphics::GetUsedSet();
+	if (used_set == nullptr || set.palette != used_set->palette) return false;
+	if (set.GetNumMissing() != 0 || set.GetNumInvalid() != 0) return false;
+
+	/* The checksums of GRF files only cover their data section, not the images. */
+	return std::ranges::equal(set.files, used_set->files, {}, &MD5File::hash, &MD5File::hash);
+}
+
+/**
+ * Find an installed graphics set which the game can change to while it keeps running.
+ * @param shortname Short name of the set.
+ * @return The set, or \c nullptr when there is no such set or it cannot be changed to now.
+ */
+const GraphicsSet *FindSwitchableGraphicsSet(std::string_view shortname)
+{
+	for (const auto &set : BaseGraphics::GetAvailableSets()) {
+		if (set->shortname == DecodeShortName(shortname) && CanSwitchGraphicsSet(*set)) return set.get();
+	}
+	return nullptr;
+}
+
+/**
+ * Change to another graphics set while the game keeps running. Only what is drawn changes, so this is safe in multiplayer.
+ * @param set The set to change to, for which CanSwitchGraphicsSet must be true.
+ */
+void SwitchGraphicsSet(const GraphicsSet &set)
+{
+	assert(CanSwitchGraphicsSet(set));
+	const GraphicsSet *old_set = BaseGraphics::GetUsedSet();
+	if (old_set == &set) return;
+
+	/* The sets have the same extra GRF, so its parameters keep their meaning. */
+	if (const GRFConfig *old_cfg = old_set->GetExtraConfig(); old_cfg != nullptr) set.GetOrCreateExtraConfig().param = old_cfg->param;
+
+	for (size_t i = 0; i < set.files.size(); i++) {
+		ReplaceSpriteFile(old_set->files[i].filename, set.files[i].filename, Subdirectory::Baseset);
+	}
+	BaseGraphics::SetSet(&set);
+
+	/* A set with 32bpp images may need another blitter. */
+	SwitchNewGRFBlitter();
+	FontCache::ClearFontCaches(FONTSIZES_ALL);
+	GfxClearSpriteCache();
+	UpdateCursorSize();
+
+	/* The images may differ in size. Windows keep the sizes they got from the old ones, unless treated as after a change of zoom. */
+	UpdateAllVehiclesInView();
+	UpdateAllVirtCoords();
+	ReInitAllWindows(true);
+	MarkWholeScreenDirty();
 }
 
 /** Initialise and load all the sprites. */

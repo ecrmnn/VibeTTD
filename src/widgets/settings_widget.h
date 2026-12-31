@@ -41,6 +41,8 @@ enum GameOptionsWidgets : WidgetID {
 	WID_GO_BASE_GRF_OPEN_URL,      ///< Open base GRF URL.
 	WID_GO_BASE_GRF_TEXTFILE,      ///< Open base GRF readme, changelog (+1) or license (+2).
 	WID_GO_BASE_GRF_DESCRIPTION = WID_GO_BASE_GRF_TEXTFILE + to_underlying(TextfileType::ContentEnd), ///< Description of selected base GRF.
+	WID_GO_SPRITES_ORIGINAL,       ///< Show the sprites of OpenGFX.
+	WID_GO_SPRITES_UPSCALED,       ///< Show the upscaled sprites.
 	WID_GO_BASE_SFX_DROPDOWN,      ///< Use to select a base SFX.
 	WID_GO_BASE_SFX_CONTENT_DOWNLOAD, ///< 'Get Content' button for base SFX.
 	WID_GO_TEXT_SFX_VOLUME,        ///< Sound effects volume label.

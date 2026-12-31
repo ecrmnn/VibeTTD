@@ -1137,6 +1137,11 @@ STR_GAME_OPTIONS_REFRESH_RATE_WARNING                           :{WHITE}Refresh 
 STR_GAME_OPTIONS_BASE_GRF                                       :Base graphics set
 STR_GAME_OPTIONS_BASE_GRF_TOOLTIP                               :Select the base graphics set to use (cannot be changed in-game, only from the main menu)
 STR_GAME_OPTIONS_BASE_GRF_DESCRIPTION_TOOLTIP                   :Additional information about the base graphics set
+STR_GAME_OPTIONS_SPRITES                                        :Detail
+STR_GAME_OPTIONS_SPRITES_ORIGINAL                               :Original
+STR_GAME_OPTIONS_SPRITES_ORIGINAL_TOOLTIP                       :Show the OpenGFX graphics as they are
+STR_GAME_OPTIONS_SPRITES_UPSCALED                               :Upscaled
+STR_GAME_OPTIONS_SPRITES_UPSCALED_TOOLTIP                       :Show the OpenGFX graphics upscaled to four times the resolution (needs the VibeGFX-upscaled set)
 
 STR_GAME_OPTIONS_BASE_SFX                                       :Base sounds set
 STR_GAME_OPTIONS_BASE_SFX_TOOLTIP                               :Select the base sounds set to use

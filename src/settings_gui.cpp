@@ -23,6 +23,7 @@
 #include "base_media_graphics.h"
 #include "base_media_music.h"
 #include "base_media_sounds.h"
+#include "gfxinit.h"
 #include "viewport_func.h"
 #include "core/backup_type.hpp"
 #include "core/geometry_func.hpp"
@@ -391,6 +392,12 @@ static void ResetAllSettingsConfirmationCallback(Window *w, bool confirmed)
 
 static void ResetAllHotkeysConfirmationCallback(Window *w, bool confirmed);
 static void ReassignHotkeyConfirmationCallback(Window *w, bool confirmed);
+
+/** The graphics sets to switch between while playing, to choose the detail of the sprites. */
+static constexpr std::pair<WidgetID, std::string_view> _sprite_detail_sets[] = {
+	{WID_GO_SPRITES_ORIGINAL, "OGFX"},
+	{WID_GO_SPRITES_UPSCALED, "VGFU"},
+};
 
 struct GameOptionsWindow : Window {
 	GameSettings *settings_ptr; ///< Pointer to the game settings being displayed and modified.
@@ -1107,6 +1114,19 @@ struct GameOptionsWindow : Window {
 				break;
 			}
 
+			case WID_GO_SPRITES_ORIGINAL:
+			case WID_GO_SPRITES_UPSCALED:
+				for (const auto &[button, shortname] : _sprite_detail_sets) {
+					if (button != widget) continue;
+					const GraphicsSet *set = FindSwitchableGraphicsSet(shortname);
+					if (set == nullptr) break;
+
+					CloseWindowByClass(WindowClass::NewGRFParameters);
+					SwitchGraphicsSet(*set);
+					this->InvalidateData();
+				}
+				break;
+
 			case WID_GO_BASE_GRF_PARAMETERS: {
 				auto *used_set = BaseGraphics::GetUsedSet();
 				if (used_set == nullptr || !used_set->IsConfigurable()) break;
@@ -1583,6 +1603,12 @@ struct GameOptionsWindow : Window {
 
 		this->SetWidgetDisabledState(WID_GO_BASE_GRF_DROPDOWN, _game_mode != GameMode::Menu);
 
+		for (const auto &[widget, shortname] : _sprite_detail_sets) {
+			const GraphicsSet *set = FindSwitchableGraphicsSet(shortname);
+			this->SetWidgetDisabledState(widget, set == nullptr);
+			this->SetWidgetLoweredState(widget, set != nullptr && set == BaseGraphics::GetUsedSet());
+		}
+
 		this->SetWidgetDisabledState(WID_GO_BASE_GRF_PARAMETERS, BaseGraphics::GetUsedSet() == nullptr || !BaseGraphics::GetUsedSet()->IsConfigurable());
 
 		this->SetWidgetDisabledState(WID_GO_BASE_GRF_OPEN_URL, BaseGraphics::GetUsedSet() == nullptr || BaseGraphics::GetUsedSet()->url.empty());
@@ -1775,6 +1801,13 @@ static constexpr std::initializer_list<NWidgetPart> _nested_game_options_widgets
 							NWidget(WWT_DROPDOWN, GAME_OPTIONS_BUTTON, WID_GO_BASE_GRF_DROPDOWN), SetToolTip(STR_GAME_OPTIONS_BASE_GRF_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
 							NWidget(WWT_PUSHTXTBTN, GAME_OPTIONS_BUTTON, WID_GO_BASE_GRF_PARAMETERS), SetStringTip(STR_NEWGRF_SETTINGS_SET_PARAMETERS),
 							NWidget(WWT_PUSHTXTBTN, GAME_OPTIONS_BUTTON, WID_GO_BASE_GRF_CONTENT_DOWNLOAD), SetStringTip(STR_GAME_OPTIONS_ONLINE_CONTENT, STR_GAME_OPTIONS_ONLINE_CONTENT_TOOLTIP),
+						EndContainer(),
+						NWidget(NWID_HORIZONTAL), SetPIP(0, WidgetDimensions::unscaled.hsep_wide, 0),
+							NWidget(WWT_TEXT, Colours::Invalid), SetStringTip(STR_GAME_OPTIONS_SPRITES), SetTextStyle(GAME_OPTIONS_LABEL),
+							NWidget(NWID_HORIZONTAL, NWidContainerFlag::EqualSize),
+								NWidget(WWT_TEXTBTN, GAME_OPTIONS_BUTTON, WID_GO_SPRITES_ORIGINAL), SetStringTip(STR_GAME_OPTIONS_SPRITES_ORIGINAL, STR_GAME_OPTIONS_SPRITES_ORIGINAL_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
+								NWidget(WWT_TEXTBTN, GAME_OPTIONS_BUTTON, WID_GO_SPRITES_UPSCALED), SetStringTip(STR_GAME_OPTIONS_SPRITES_UPSCALED, STR_GAME_OPTIONS_SPRITES_UPSCALED_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
+							EndContainer(),
 						EndContainer(),
 						NWidget(WWT_TEXT, Colours::Invalid, WID_GO_BASE_GRF_DESCRIPTION), SetStringTip(STR_EMPTY, STR_GAME_OPTIONS_BASE_GRF_DESCRIPTION_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
 						NWidget(NWID_VERTICAL),

@@ -77,7 +77,14 @@ def build(job):
     if m.shape != im.shape[:2]: raise ValueError(f'{mp}: size differs from the sprite')
     px = np.dstack([im, m]).copy(); px[px[..., 3] == 0] = 0
     out = [entry(sid, 1, px, xo, yo)]
-    for k, z in enumerate(ZOOM[1:], 1): out.append(entry(sid, z, *shrink(px, xo, yo, 2 ** k)))
+    h, w = px.shape[:2]
+    for k, z in enumerate(ZOOM[1:], 1):
+        f = 2 ** k
+        # The game makes a sprite as large as its largest zoom level, so a smaller one must not be rounded outwards:
+        # menus would get bigger buttons. Levels left out here are made by the game. 2x and 1x are exact for all
+        # sprites with the size of the original, and off by less than one pixel of 1x for the others.
+        if f > 4 and (xo % f or yo % f or w % f or h % f): continue
+        out.append(entry(sid, z, *shrink(px, xo, yo, f)))
     return sid, b''.join(out)
 
 def main():
